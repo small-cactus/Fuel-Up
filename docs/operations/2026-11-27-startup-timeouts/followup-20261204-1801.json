@@ -1,0 +1,1218 @@
+{
+  "observedAt": "2026-12-04T18:01:22.688332+00:00",
+  "status": {
+    "config": {
+      "approved_lookups_per_hour": 161660,
+      "archive_budget_bytes": 900000000,
+      "catalog_id": "4d220708-04f3-4c27-bdae-88d1aa45ebe2",
+      "catalog_valid_until": "2026-10-07T18:19:00+00:00",
+      "continuous": true,
+      "enabled": true,
+      "ends_at": "2026-10-07T18:19:00+00:00",
+      "halt_reason": "UPSTREAM_TRANSIENT_GRAPHQL",
+      "id": true,
+      "last_dispatch_at": "2026-12-04T18:01:00.342579+00:00",
+      "last_request_at": "2026-12-04T18:01:12.535336+00:00",
+      "max_requests_per_hour": 92,
+      "operational_raw_hours": 48,
+      "operational_starts_at": "2026-10-07T19:00:00+00:00",
+      "provider_backoff_until": "2026-12-04T16:05:46.763727+00:00",
+      "request_interval_seconds": 10,
+      "starts_at": "2026-09-30T22:00:00+00:00"
+    },
+    "cron": [
+      {
+        "active": true,
+        "name": "fuel-national-dispatch",
+        "schedule": "* * * * *"
+      },
+      {
+        "active": true,
+        "name": "fuel-national-watchdog",
+        "schedule": "*/5 * * * *"
+      },
+      {
+        "active": true,
+        "name": "fuel-national-trends-cache",
+        "schedule": "* * * * *"
+      },
+      {
+        "active": true,
+        "name": "fuel-national-projection-repair",
+        "schedule": "* * * * *"
+      },
+      {
+        "active": true,
+        "name": "fuel-national-retention",
+        "schedule": "*/10 * * * *"
+      },
+      {
+        "active": true,
+        "name": "fuel-local-history-retention",
+        "schedule": "17 * * * *"
+      }
+    ],
+    "operational_slots": {
+      "complete": 189,
+      "current_absent": 0,
+      "expected": 192,
+      "expired_absent": 0,
+      "expired_running": 0,
+      "partial": 2
+    },
+    "regions": [
+      {
+        "enabled": true,
+        "function_name": "fuel-national-east",
+        "last_dispatch_at": "2026-12-04T17:14:00.344924+00:00",
+        "region": "us-east-1"
+      },
+      {
+        "enabled": true,
+        "function_name": "fuel-national-northwest",
+        "last_dispatch_at": "2026-12-04T18:00:00.103971+00:00",
+        "region": "us-west-2"
+      },
+      {
+        "enabled": true,
+        "function_name": "fuel-national-southwest",
+        "last_dispatch_at": "2026-12-04T18:01:00.342579+00:00",
+        "region": "us-west-1"
+      }
+    ],
+    "hours": [
+      {
+        "archive_bytes": 220426,
+        "completed_at": null,
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 90033,
+        "missed_batches": 0,
+        "observed_stations": 8213,
+        "priced_stations": 5266,
+        "slot_at": "2026-12-04T18:00:00+00:00",
+        "status": "running",
+        "succeeded_batches": 5
+      },
+      {
+        "archive_bytes": 3658094,
+        "completed_at": "2026-12-04T17:14:47.89217+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 89973,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 93003,
+        "slot_at": "2026-12-04T17:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      },
+      {
+        "archive_bytes": 3658440,
+        "completed_at": "2026-12-04T16:15:48.938599+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 89913,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 92909,
+        "slot_at": "2026-12-04T16:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      },
+      {
+        "archive_bytes": 3658557,
+        "completed_at": "2026-12-04T15:15:25.569432+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 89853,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 92999,
+        "slot_at": "2026-12-04T15:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      },
+      {
+        "archive_bytes": 3658313,
+        "completed_at": "2026-12-04T14:14:45.261448+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 89793,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 93090,
+        "slot_at": "2026-12-04T14:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      },
+      {
+        "archive_bytes": 3657868,
+        "completed_at": "2026-12-04T13:14:47.251161+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 89733,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 93133,
+        "slot_at": "2026-12-04T13:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      },
+      {
+        "archive_bytes": 3661631,
+        "completed_at": "2026-12-04T12:16:24.521164+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 89673,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 93019,
+        "slot_at": "2026-12-04T12:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      },
+      {
+        "archive_bytes": 3667200,
+        "completed_at": "2026-12-04T11:15:06.922703+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 89613,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 93242,
+        "slot_at": "2026-12-04T11:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      },
+      {
+        "archive_bytes": 3667561,
+        "completed_at": "2026-12-04T10:17:06.49185+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 89553,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 93282,
+        "slot_at": "2026-12-04T10:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      },
+      {
+        "archive_bytes": 3669522,
+        "completed_at": "2026-12-04T09:14:35.751168+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 89493,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 93309,
+        "slot_at": "2026-12-04T09:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      },
+      {
+        "archive_bytes": 3674941,
+        "completed_at": "2026-12-04T08:16:14.475185+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 89433,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 93352,
+        "slot_at": "2026-12-04T08:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      },
+      {
+        "archive_bytes": 3674349,
+        "completed_at": "2026-12-04T07:14:34.273+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 89373,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 93390,
+        "slot_at": "2026-12-04T07:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      },
+      {
+        "archive_bytes": 3670339,
+        "completed_at": "2026-12-04T06:14:35.671419+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 89313,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 93396,
+        "slot_at": "2026-12-04T06:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      },
+      {
+        "archive_bytes": 3667001,
+        "completed_at": "2026-12-04T05:15:10.063998+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 89253,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 93373,
+        "slot_at": "2026-12-04T05:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      },
+      {
+        "archive_bytes": 3667639,
+        "completed_at": "2026-12-04T04:17:35.815813+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 89193,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 93339,
+        "slot_at": "2026-12-04T04:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      },
+      {
+        "archive_bytes": 3666471,
+        "completed_at": "2026-12-04T03:14:37.929507+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 89133,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 93256,
+        "slot_at": "2026-12-04T03:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      },
+      {
+        "archive_bytes": 3667609,
+        "completed_at": "2026-12-04T02:14:36.08301+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 89073,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 93139,
+        "slot_at": "2026-12-04T02:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      },
+      {
+        "archive_bytes": 3666227,
+        "completed_at": "2026-12-04T01:14:37.530067+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 89013,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 93203,
+        "slot_at": "2026-12-04T01:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      },
+      {
+        "archive_bytes": 3650251,
+        "completed_at": "2026-12-04T00:14:36.432094+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 88953,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 92897,
+        "slot_at": "2026-12-04T00:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      },
+      {
+        "archive_bytes": 3648323,
+        "completed_at": "2026-12-03T23:41:44.560886+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 88893,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 92862,
+        "slot_at": "2026-12-03T23:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      },
+      {
+        "archive_bytes": 3653607,
+        "completed_at": "2026-12-03T22:16:24.805894+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 88833,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 92944,
+        "slot_at": "2026-12-03T22:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      },
+      {
+        "archive_bytes": 3657424,
+        "completed_at": "2026-12-03T21:15:07.713433+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 88773,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 92954,
+        "slot_at": "2026-12-03T21:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      },
+      {
+        "archive_bytes": 3656510,
+        "completed_at": "2026-12-03T20:14:34.665711+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 88713,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 92957,
+        "slot_at": "2026-12-03T20:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      },
+      {
+        "archive_bytes": 3657657,
+        "completed_at": "2026-12-03T19:15:35.710781+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 88653,
+        "missed_batches": 0,
+        "observed_stations": 141660,
+        "priced_stations": 93036,
+        "slot_at": "2026-12-03T19:00:00+00:00",
+        "status": "complete",
+        "succeeded_batches": 72
+      }
+    ],
+    "projection_backlog": {
+      "completed_at": "2026-12-04T17:14:47.89217+00:00",
+      "missing_batches": 0,
+      "run_id": 89973,
+      "slot_at": "2026-12-04T17:00:00+00:00"
+    },
+    "regional_hours": [
+      {
+        "execution_region": "us-west-1",
+        "expected_batches": 9,
+        "observed_stations": 2000,
+        "run_id": 90033,
+        "slot_at": "2026-12-04T18:00:00+00:00",
+        "succeeded_batches": 1,
+        "wrong_region_jobs": 0
+      },
+      {
+        "execution_region": "us-east-1",
+        "expected_batches": 59,
+        "observed_stations": 0,
+        "run_id": 90033,
+        "slot_at": "2026-12-04T18:00:00+00:00",
+        "succeeded_batches": 0,
+        "wrong_region_jobs": 0
+      },
+      {
+        "execution_region": "us-west-2",
+        "expected_batches": 4,
+        "observed_stations": 6213,
+        "run_id": 90033,
+        "slot_at": "2026-12-04T18:00:00+00:00",
+        "succeeded_batches": 4,
+        "wrong_region_jobs": 0
+      },
+      {
+        "execution_region": "us-west-1",
+        "expected_batches": 9,
+        "observed_stations": 17747,
+        "run_id": 89973,
+        "slot_at": "2026-12-04T17:00:00+00:00",
+        "succeeded_batches": 9,
+        "wrong_region_jobs": 0
+      },
+      {
+        "execution_region": "us-west-2",
+        "expected_batches": 4,
+        "observed_stations": 6213,
+        "run_id": 89973,
+        "slot_at": "2026-12-04T17:00:00+00:00",
+        "succeeded_batches": 4,
+        "wrong_region_jobs": 0
+      },
+      {
+        "execution_region": "us-east-1",
+        "expected_batches": 59,
+        "observed_stations": 117700,
+        "run_id": 89973,
+        "slot_at": "2026-12-04T17:00:00+00:00",
+        "succeeded_batches": 59,
+        "wrong_region_jobs": 0
+      }
+    ],
+    "trends_cache": {
+      "age_minutes": 46.2523645,
+      "behind_latest_complete": false,
+      "published_at": "2026-12-04T17:15:00.413798+00:00",
+      "run_id": 89973,
+      "scopes": 10
+    },
+    "retention": {
+      "eligible_objects": 0
+    },
+    "retention_metadata": {
+      "oldest_deadline": null,
+      "past_age_threshold_runs": 0
+    },
+    "retention_worker": [
+      {
+        "created": "2026-12-04T18:00:00.316677+00:00",
+        "result": {
+          "deferred_operational_hours": 0,
+          "detached_content_references": 92,
+          "marked_archives": 72,
+          "providerRequests": 0,
+          "removedObjects": 72,
+          "removed_operational_hours": 1,
+          "status": "retained"
+        },
+        "status_code": 200,
+        "timed_out": false
+      },
+      {
+        "created": "2026-12-04T17:50:00.276231+00:00",
+        "result": {
+          "deferred_operational_hours": 0,
+          "detached_content_references": 0,
+          "marked_archives": 0,
+          "providerRequests": 0,
+          "removedObjects": 0,
+          "removed_operational_hours": 0,
+          "status": "idle"
+        },
+        "status_code": 200,
+        "timed_out": false
+      },
+      {
+        "created": "2026-12-04T17:40:00.207639+00:00",
+        "result": {
+          "deferred_operational_hours": 0,
+          "detached_content_references": 0,
+          "marked_archives": 0,
+          "providerRequests": 0,
+          "removedObjects": 0,
+          "removed_operational_hours": 0,
+          "status": "idle"
+        },
+        "status_code": 200,
+        "timed_out": false
+      },
+      {
+        "created": "2026-12-04T17:30:00.370533+00:00",
+        "result": {
+          "deferred_operational_hours": 0,
+          "detached_content_references": 0,
+          "marked_archives": 0,
+          "providerRequests": 0,
+          "removedObjects": 0,
+          "removed_operational_hours": 0,
+          "status": "idle"
+        },
+        "status_code": 200,
+        "timed_out": false
+      },
+      {
+        "created": "2026-12-04T17:20:00.261785+00:00",
+        "result": {
+          "deferred_operational_hours": 0,
+          "detached_content_references": 0,
+          "marked_archives": 0,
+          "providerRequests": 0,
+          "removedObjects": 0,
+          "removed_operational_hours": 0,
+          "status": "idle"
+        },
+        "status_code": 200,
+        "timed_out": false
+      },
+      {
+        "created": "2026-12-04T17:10:00.43594+00:00",
+        "result": {
+          "deferred_operational_hours": 0,
+          "detached_content_references": 0,
+          "marked_archives": 0,
+          "providerRequests": 0,
+          "removedObjects": 0,
+          "removed_operational_hours": 0,
+          "status": "idle"
+        },
+        "status_code": 200,
+        "timed_out": false
+      },
+      {
+        "created": "2026-12-04T17:00:00.52521+00:00",
+        "result": {
+          "deferred_operational_hours": 0,
+          "detached_content_references": 73,
+          "marked_archives": 72,
+          "providerRequests": 0,
+          "removedObjects": 72,
+          "removed_operational_hours": 1,
+          "status": "retained"
+        },
+        "status_code": 200,
+        "timed_out": false
+      },
+      {
+        "created": "2026-12-04T16:50:00.326345+00:00",
+        "result": {
+          "deferred_operational_hours": 0,
+          "detached_content_references": 0,
+          "marked_archives": 0,
+          "providerRequests": 0,
+          "removedObjects": 0,
+          "removed_operational_hours": 0,
+          "status": "idle"
+        },
+        "status_code": 200,
+        "timed_out": false
+      },
+      {
+        "created": "2026-12-04T16:40:00.286506+00:00",
+        "result": {
+          "deferred_operational_hours": 0,
+          "detached_content_references": 0,
+          "marked_archives": 0,
+          "providerRequests": 0,
+          "removedObjects": 0,
+          "removed_operational_hours": 0,
+          "status": "idle"
+        },
+        "status_code": 200,
+        "timed_out": false
+      },
+      {
+        "created": "2026-12-04T16:30:00.276476+00:00",
+        "result": {
+          "deferred_operational_hours": 0,
+          "detached_content_references": 0,
+          "marked_archives": 0,
+          "providerRequests": 0,
+          "removedObjects": 0,
+          "removed_operational_hours": 0,
+          "status": "idle"
+        },
+        "status_code": 200,
+        "timed_out": false
+      },
+      {
+        "created": "2026-12-04T16:20:00.321921+00:00",
+        "result": {
+          "deferred_operational_hours": 0,
+          "detached_content_references": 0,
+          "marked_archives": 0,
+          "providerRequests": 0,
+          "removedObjects": 0,
+          "removed_operational_hours": 0,
+          "status": "idle"
+        },
+        "status_code": 200,
+        "timed_out": false
+      },
+      {
+        "created": "2026-12-04T16:10:00.432348+00:00",
+        "result": {
+          "deferred_operational_hours": 0,
+          "detached_content_references": 0,
+          "marked_archives": 0,
+          "providerRequests": 0,
+          "removedObjects": 0,
+          "removed_operational_hours": 0,
+          "status": "idle"
+        },
+        "status_code": 200,
+        "timed_out": false
+      }
+    ],
+    "local_trends_history": {
+      "bytes": 306880512,
+      "newest_day": "2026-12-04",
+      "oldest_day": "2026-11-27",
+      "past_retention_rows": 0,
+      "rows": 700742
+    },
+    "accounted_archive_bytes": 746835521,
+    "database_bytes": 2724949139,
+    "maintenance_indexes": [
+      {
+        "bytes": 55803904,
+        "name": "fuel_national_price_order",
+        "ready": true,
+        "valid": true
+      },
+      {
+        "bytes": 27762688,
+        "name": "fuel_station_price_lookup_pkey",
+        "ready": true,
+        "valid": true
+      },
+      {
+        "bytes": 28803072,
+        "name": "fuel_station_retention_reference_compact",
+        "ready": true,
+        "valid": true
+      }
+    ],
+    "storage_bytes": 751110469,
+    "events": [
+      {
+        "code": "SERVING_DEFERRED_CLIENT_TIMEOUT",
+        "created_at": "2026-12-04T17:13:09.563951+00:00",
+        "job_id": 6471653,
+        "retry_after_seconds": 0
+      },
+      {
+        "code": "SERVING_DEFERRED_CLIENT_TIMEOUT",
+        "created_at": "2026-12-04T17:01:50.207283+00:00",
+        "job_id": 6471665,
+        "retry_after_seconds": 0
+      },
+      {
+        "code": "SERVING_DEFERRED_CLIENT_TIMEOUT",
+        "created_at": "2026-12-04T17:01:27.193825+00:00",
+        "job_id": 6471663,
+        "retry_after_seconds": 0
+      },
+      {
+        "code": "SERVING_DEFERRED_CLIENT_TIMEOUT",
+        "created_at": "2026-12-04T17:01:14.834989+00:00",
+        "job_id": 6471662,
+        "retry_after_seconds": 0
+      },
+      {
+        "code": "SERVING_DEFERRED_CLIENT_TIMEOUT",
+        "created_at": "2026-12-04T17:00:18.737772+00:00",
+        "job_id": 6471671,
+        "retry_after_seconds": 0
+      },
+      {
+        "code": "SERVING_DEFERRED_CLIENT_TIMEOUT",
+        "created_at": "2026-12-04T16:13:50.472378+00:00",
+        "job_id": 6467331,
+        "retry_after_seconds": 0
+      },
+      {
+        "code": "UPSTREAM_TRANSIENT_GRAPHQL",
+        "created_at": "2026-12-04T16:04:46.763727+00:00",
+        "job_id": 6467292,
+        "retry_after_seconds": 60
+      },
+      {
+        "code": "PROVIDER_RESPONSE",
+        "created_at": "2026-12-04T16:04:46.446967+00:00",
+        "job_id": 6467292,
+        "retry_after_seconds": 0
+      },
+      {
+        "code": "SERVING_DEFERRED_CLIENT_TIMEOUT",
+        "created_at": "2026-12-04T16:01:49.504652+00:00",
+        "job_id": 6467345,
+        "retry_after_seconds": 0
+      },
+      {
+        "code": "SERVING_DEFERRED_CLIENT_TIMEOUT",
+        "created_at": "2026-12-04T16:01:25.703861+00:00",
+        "job_id": 6467343,
+        "retry_after_seconds": 0
+      },
+      {
+        "code": "SERVING_DEFERRED_CLIENT_TIMEOUT",
+        "created_at": "2026-12-04T16:01:13.475171+00:00",
+        "job_id": 6467342,
+        "retry_after_seconds": 0
+      },
+      {
+        "code": "SERVING_DEFERRED_CLIENT_TIMEOUT",
+        "created_at": "2026-12-04T15:13:22.904524+00:00",
+        "job_id": 6463011,
+        "retry_after_seconds": 0
+      },
+      {
+        "code": "SERVING_DEFERRED_CLIENT_TIMEOUT",
+        "created_at": "2026-12-04T15:10:13.859734+00:00",
+        "job_id": 6462990,
+        "retry_after_seconds": 0
+      },
+      {
+        "code": "NETWORK_OR_RUNTIME_ERROR",
+        "created_at": "2026-12-04T15:08:46.96472+00:00",
+        "job_id": 6462990,
+        "retry_after_seconds": 0
+      },
+      {
+        "code": "SERVING_DEFERRED_CLIENT_TIMEOUT",
+        "created_at": "2026-12-04T15:04:44.394916+00:00",
+        "job_id": 6462971,
+        "retry_after_seconds": 0
+      },
+      {
+        "code": "SERVING_DEFERRED_CLIENT_TIMEOUT",
+        "created_at": "2026-12-04T15:00:33.426323+00:00",
+        "job_id": 6463032,
+        "retry_after_seconds": 0
+      },
+      {
+        "code": "SERVING_DEFERRED_CLIENT_TIMEOUT",
+        "created_at": "2026-12-04T15:00:21.990206+00:00",
+        "job_id": 6463031,
+        "retry_after_seconds": 0
+      },
+      {
+        "code": "SERVING_DEFERRED_CLIENT_TIMEOUT",
+        "created_at": "2026-12-04T14:14:23.779882+00:00",
+        "job_id": 6458699,
+        "retry_after_seconds": 0
+      },
+      {
+        "code": "SERVING_DEFERRED_CLIENT_TIMEOUT",
+        "created_at": "2026-12-04T14:09:09.223995+00:00",
+        "job_id": 6458673,
+        "retry_after_seconds": 0
+      },
+      {
+        "code": "SERVING_DEFERRED_CLIENT_TIMEOUT",
+        "created_at": "2026-12-04T14:01:43.608196+00:00",
+        "job_id": 6458705,
+        "retry_after_seconds": 0
+      }
+    ],
+    "projection_repairs": [
+      {
+        "attempts": 1,
+        "completed_at": "2026-12-04T14:15:06.889382+00:00",
+        "job_id": 6458699,
+        "last_error": null,
+        "lease_until": null,
+        "next_attempt_at": "2026-12-04T14:16:06.889382+00:00"
+      },
+      {
+        "attempts": 1,
+        "completed_at": "2026-12-04T13:15:05.728086+00:00",
+        "job_id": 6454362,
+        "last_error": null,
+        "lease_until": null,
+        "next_attempt_at": "2026-12-04T13:16:05.728086+00:00"
+      },
+      {
+        "attempts": 1,
+        "completed_at": "2026-12-04T12:17:06.696701+00:00",
+        "job_id": 6450035,
+        "last_error": null,
+        "lease_until": null,
+        "next_attempt_at": "2026-12-04T12:18:06.696701+00:00"
+      },
+      {
+        "attempts": 1,
+        "completed_at": "2026-12-04T03:15:09.129772+00:00",
+        "job_id": 6411162,
+        "last_error": null,
+        "lease_until": null,
+        "next_attempt_at": "2026-12-04T03:16:09.129772+00:00"
+      }
+    ]
+  },
+  "supplemental": {
+    "groups": {
+      "brief": {
+        "ok": true,
+        "elapsedMs": 2664
+      },
+      "budgets": {
+        "ok": true,
+        "elapsedMs": 2288
+      },
+      "projections": {
+        "ok": true,
+        "elapsedMs": 4671
+      },
+      "gaps": {
+        "ok": true,
+        "elapsedMs": 3539
+      }
+    },
+    "data": {
+      "brief": {
+        "activity": [
+          {
+            "count": 1,
+            "state": null,
+            "wait_event": null,
+            "wait_event_type": null
+          },
+          {
+            "count": 1,
+            "state": null,
+            "wait_event": "WalWriterMain",
+            "wait_event_type": "Activity"
+          },
+          {
+            "count": 1,
+            "state": null,
+            "wait_event": "LogicalLauncherMain",
+            "wait_event_type": "Activity"
+          },
+          {
+            "count": 1,
+            "state": null,
+            "wait_event": "AutovacuumMain",
+            "wait_event_type": "Activity"
+          },
+          {
+            "count": 1,
+            "state": null,
+            "wait_event": "CheckpointerMain",
+            "wait_event_type": "Activity"
+          },
+          {
+            "count": 1,
+            "state": "active",
+            "wait_event": null,
+            "wait_event_type": null
+          },
+          {
+            "count": 1,
+            "state": null,
+            "wait_event": "BgwriterMain",
+            "wait_event_type": "Activity"
+          },
+          {
+            "count": 15,
+            "state": "idle",
+            "wait_event": "ClientRead",
+            "wait_event_type": "Client"
+          },
+          {
+            "count": 1,
+            "state": null,
+            "wait_event": "ArchiverMain",
+            "wait_event_type": "Activity"
+          },
+          {
+            "count": 1,
+            "state": null,
+            "wait_event": "Extension",
+            "wait_event_type": "Extension"
+          }
+        ],
+        "campaign": [
+          {
+            "ends_at": "2026-10-07T18:19:00+00:00",
+            "status": "complete"
+          }
+        ],
+        "index_structure": "CREATE INDEX fuel_station_retention_reference_compact ON public.fuel_station_latest USING btree (job_id, observation_catalog_id, observation_ordinal, observed_at)",
+        "observed_at": "2026-12-04T18:01:13.45141+00:00",
+        "postmaster_start": "2026-11-27T07:21:21.66143+00:00"
+      },
+      "budgets": {
+        "budgets": [
+          {
+            "deadline_at": "2026-12-04T18:00:00+00:00",
+            "id": 89973,
+            "lookups": 141660,
+            "requests": 72,
+            "slot_at": "2026-12-04T17:00:00+00:00",
+            "status": "complete"
+          },
+          {
+            "deadline_at": "2026-12-04T19:00:00+00:00",
+            "id": 90033,
+            "lookups": 10213,
+            "requests": 6,
+            "slot_at": "2026-12-04T18:00:00+00:00",
+            "status": "running"
+          }
+        ]
+      },
+      "projections": {
+        "retained_projection_gaps": 0
+      },
+      "gaps": {
+        "current": {
+          "archive_bytes": 276671,
+          "completed_at": null,
+          "expected_batches": 72,
+          "expected_stations": 141660,
+          "id": 90033,
+          "missed_batches": 0,
+          "observed_stations": 10213,
+          "priced_stations": 6580,
+          "slot_at": "2026-12-04T18:00:00+00:00",
+          "status": "running",
+          "succeeded_batches": 6
+        },
+        "local_retention": [
+          {
+            "end_time": "2026-12-04T17:17:00.560902+00:00",
+            "return_message": "1 row",
+            "start_time": "2026-12-04T17:17:00.401367+00:00",
+            "status": "succeeded"
+          }
+        ],
+        "observed_at": "2026-12-04T18:01:22.688332+00:00",
+        "partials": [
+          {
+            "archive_bytes": 853943,
+            "completed_at": "2026-11-27T02:03:00.448075+00:00",
+            "expected_batches": 72,
+            "expected_stations": 141660,
+            "id": 78965,
+            "missed_batches": 55,
+            "observed_stations": 32213,
+            "priced_stations": 19927,
+            "slot_at": "2026-11-27T01:00:00+00:00",
+            "status": "partial",
+            "succeeded_batches": 17
+          },
+          {
+            "archive_bytes": 0,
+            "completed_at": "2026-11-27T03:00:05.498443+00:00",
+            "expected_batches": 72,
+            "expected_stations": 141660,
+            "id": 78993,
+            "missed_batches": 72,
+            "observed_stations": 0,
+            "priced_stations": 0,
+            "slot_at": "2026-11-27T02:00:00+00:00",
+            "status": "partial",
+            "succeeded_batches": 0
+          }
+        ]
+      }
+    }
+  },
+  "pressure": {
+    "sampledAt": "2026-12-04T18:02:08.676Z",
+    "project": "vjindchxfebaltbslqwc",
+    "elapsedSeconds": 60.606,
+    "rebooted": false,
+    "countersAdvanced": true,
+    "limitation": null,
+    "memoryBytes": {
+      "total": 431304704,
+      "available": 116600832,
+      "free": 5148672,
+      "cached": 146890752,
+      "buffers": 274432,
+      "swapTotal": 1073737728,
+      "swapFree": 554115072
+    },
+    "swapInPages": 103328,
+    "swapOutPages": 115327,
+    "swapInBytesAt4KiB": 423231488,
+    "swapOutBytesAt4KiB": 472379392,
+    "majorFaults": 55229,
+    "oomKills": 0,
+    "cpuModePercent": {
+      "idle": 58.27205882352453,
+      "iowait": 29.79612299465681,
+      "irq": 0,
+      "nice": 0,
+      "softirq": 0.09191176470589833,
+      "steal": 0.18382352941179667,
+      "system": 3.7767379679142317,
+      "user": 7.879344919786732
+    },
+    "cpuIoWaitPercent": 29.79612299465681,
+    "disks": {
+      "nvme0n1": {
+        "read_bytes": 704499712,
+        "io_time_seconds": 24.077000000004773,
+        "written_bytes": 474599424
+      },
+      "nvme1n1": {
+        "read_bytes": 490848256,
+        "io_time_seconds": 10.135000000000218,
+        "written_bytes": 76431360
+      }
+    }
+  },
+  "archiveReadback": {
+    "verifiedAt": "2026-12-04T18:01:57.841Z",
+    "verified": true,
+    "providerRequests": 0,
+    "runId": 89973,
+    "slotAt": "2026-12-04T17:00:00+00:00",
+    "runStatusAtSelection": "complete",
+    "batches": [
+      {
+        "jobId": 6471661,
+        "objectPath": "89973/6471661/e0982a18-0b37-49c7-ae7d-ac555e49e181.json.gz",
+        "sha256": "bfa97688039c7263d59fa9637d096b4b2671e58d3e39e5bf5fdf630f7f2babb2",
+        "stations": 1700,
+        "priced": 1097,
+        "bytes": 40552,
+        "executionRegion": "us-east-1",
+        "startedAt": "2026-12-04T17:14:46.045Z",
+        "observedAt": "2026-12-04T17:14:47.599Z",
+        "responseEvidence": {
+          "status": 200,
+          "observedAt": "2026-12-04T17:14:47.552Z",
+          "elapsedMs": 1508,
+          "headers": {
+            "age": "0",
+            "cf-ray": "a64c7305c86a1697-IAD",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Fri, 04 Dec 2026 17:14:47 GMT",
+            "server": "cloudflare",
+            "via": "1.1 varnish-v4",
+            "x-cache": "MISS"
+          },
+          "decodedBodyBytes": 635534,
+          "fullElapsedMs": 1542
+        }
+      },
+      {
+        "jobId": 6471670,
+        "objectPath": "89973/6471670/aed3dbc1-3898-436c-ad09-fb3077ac0e97.json.gz",
+        "sha256": "17ee72e5d1d6cdbaebcc7fe3009b1ce99e93283b2b75eaa1906fed877af070eb",
+        "stations": 1747,
+        "priced": 1336,
+        "bytes": 58907,
+        "executionRegion": "us-west-1",
+        "startedAt": "2026-12-04T17:03:43.824Z",
+        "observedAt": "2026-12-04T17:03:46.203Z",
+        "responseEvidence": {
+          "status": 200,
+          "observedAt": "2026-12-04T17:03:45.822Z",
+          "elapsedMs": 1997,
+          "headers": {
+            "age": "0",
+            "cf-ray": "a64c62daef96e7eb-SJC",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Fri, 04 Dec 2026 17:03:45 GMT",
+            "server": "cloudflare",
+            "via": "1.1 varnish-v4",
+            "x-cache": "MISS"
+          },
+          "decodedBodyBytes": 784574,
+          "fullElapsedMs": 2369
+        }
+      },
+      {
+        "jobId": 6471674,
+        "objectPath": "89973/6471674/728bea76-b3ac-415b-a476-8f5b4aab8fb4.json.gz",
+        "sha256": "37162b4960307eaf04ace510de76ba5233973a4389f28d8faa0a44d8f8b39774",
+        "stations": 213,
+        "priced": 149,
+        "bytes": 6577,
+        "executionRegion": "us-west-2",
+        "startedAt": "2026-12-04T17:00:41.195Z",
+        "observedAt": "2026-12-04T17:00:42.585Z",
+        "responseEvidence": {
+          "status": 200,
+          "observedAt": "2026-12-04T17:00:42.439Z",
+          "elapsedMs": 1244,
+          "headers": {
+            "age": "0",
+            "cf-ray": "a64c5e657cb24598-PDX",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Fri, 04 Dec 2026 17:00:42 GMT",
+            "server": "cloudflare",
+            "via": "1.1 varnish-v4",
+            "x-cache": "MISS"
+          },
+          "decodedBodyBytes": 89486,
+          "fullElapsedMs": 1389
+        }
+      }
+    ],
+    "limitation": "Three immutable regional samples; not all 72 objects and not verified pump truth. No operator repair this check."
+  },
+  "assertionsPassed": true,
+  "statusReadMode": "seven protected groups selected after prior-day full-query timeout",
+  "splitStatusGroups": [
+    {
+      "keys": [
+        "config",
+        "operational_slots",
+        "cron",
+        "regions"
+      ],
+      "ok": true,
+      "elapsedMs": 2444
+    },
+    {
+      "keys": [
+        "hours",
+        "regional_hours",
+        "trends_cache",
+        "projection_backlog"
+      ],
+      "ok": true,
+      "elapsedMs": 5107
+    },
+    {
+      "keys": [
+        "retention"
+      ],
+      "ok": true,
+      "elapsedMs": 3008
+    },
+    {
+      "keys": [
+        "retention_metadata",
+        "retention_worker"
+      ],
+      "ok": true,
+      "elapsedMs": 2598
+    },
+    {
+      "keys": [
+        "local_trends_history"
+      ],
+      "ok": true,
+      "elapsedMs": 3299
+    },
+    {
+      "keys": [
+        "accounted_archive_bytes",
+        "storage_bytes",
+        "database_bytes",
+        "maintenance_indexes"
+      ],
+      "ok": true,
+      "elapsedMs": 3512
+    },
+    {
+      "keys": [
+        "events",
+        "projection_repairs"
+      ],
+      "ok": true,
+      "elapsedMs": 2235
+    }
+  ],
+  "repairAttemptsThisCheck": 0,
+  "monitorProviderRequests": 0,
+  "retainedMissedBatches": 127,
+  "agedOutPartial": {
+    "runId": 77620,
+    "slotAt": "2026-11-26T02:00:00+00:00",
+    "missedBatches": 34,
+    "disposition": "Aged out of operational metadata; historical gap remains documented, not repaired."
+  },
+  "limitations": [
+    "Retained-window counts are not all-time operational totals; older gaps remain in saved evidence.",
+    "Current 18:00 run is incomplete and allowed until 19:00 UTC.",
+    "Three regional archive samples do not verify all 72 objects or establish pump truth.",
+    "Fixed inventory is unchanged; price observations do not establish complete national station coverage.",
+    "Resource pressure persists; successful service checks do not establish permanent resolution."
+  ]
+}
