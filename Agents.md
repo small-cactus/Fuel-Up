@@ -185,6 +185,12 @@ remove only verified obsolete, regenerable outputs, not source or QA evidence.
 
 ---
 
+# App Store Connect
+
+The App Store Connect CLI (`asc`) is installed and configured. Prefer `asc` for all App Store Connect changes, updates, and modifications.
+
+---
+
 # Commit and Push Changes
 
 The user frequently deletes local project folders. Work that has not been pushed may be permanently lost.
