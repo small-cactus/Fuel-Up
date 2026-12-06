@@ -11,6 +11,7 @@ const wordmarks = require.context('../../../modules/fuel-up-map-kit-routing/ios/
 export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, isDark, themeColors, national = false }) {
     const { fontScale } = useWindowDimensions();
     const scale = Math.min(fontScale, 2);
+    const logoScale = 1.3 * scale;
     const stacked = fontScale > 1.3;
     const textColor = { color: themeColors.text };
     const secondaryColor = { color: themeColors.textOpacity };
@@ -38,7 +39,7 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
                             <View style={styles.nameRow}>
                                 <Text maxFontSizeMultiplier={2} style={styles.rank}>{formatRankLabel(index + 1)}</Text>
                                 {source ? <Image source={source} accessibilityLabel={name} accessible resizeMode="contain"
-                                    style={{ width: logoWidth * scale, height: 36 * scale }} />
+                                    style={{ width: logoWidth * logoScale, height: 36 * logoScale, flexShrink: 1 }} />
                                     : <Text style={[styles.name, textColor, { fontWeight: isDark ? '600' : '700' }]}>{name}</Text>}
                             </View>
                             <View style={[styles.addressRow, stacked && styles.stacked]}>

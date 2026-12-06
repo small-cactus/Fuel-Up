@@ -8,9 +8,13 @@ import { font, foregroundStyle, padding, glassEffect, fixedSize, layoutPriority 
 
 // One SwiftUI host owns the card, its glass surface, and all row layout.
 export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, isDark, themeColors, national = false }) {
-    const { fontScale } = useWindowDimensions();
+    const { fontScale, width } = useWindowDimensions();
     const scale = Math.min(fontScale, 2);
+    const logoScale = 1.3 * scale;
     const stacked = fontScale > 1.3;
+    // Leave room for the card insets, rank, and inline price on narrow screens.
+    const titleWidth = width - 80 - 48 * scale - (stacked ? 0 : 24 + 66 * scale);
+    const logoWidth = Math.max(1, Math.min(92 * logoScale, titleWidth));
     const HeaderStack = stacked || national ? VStack : HStack;
     const RowStack = stacked ? VStack : HStack;
     const NameStack = stacked ? VStack : HStack;
@@ -51,7 +55,7 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
                                     <HStack alignment="center" spacing={6 * scale}>
                                         <StationRankSticker label={formatRankLabel(index + 1)} scale={scale} />
                                         {artwork
-                                            ? <StationWordmark artwork={artwork} stationName={name} scale={scale} slotWidth={92 * scale} />
+                                            ? <StationWordmark artwork={artwork} stationName={name} scale={logoScale} slotWidth={logoWidth} />
                                             : <Text modifiers={text(16, isDark ? 'semibold' : 'bold')}>{name}</Text>}
                                     </HStack>
                                     <NameStack alignment={stacked ? 'leading' : 'center'} spacing={6}>
