@@ -13,7 +13,7 @@ function configure(project, root, version = '1.0.0', build = '1') {
     CFBundleDisplayName: 'Fuel Up', CFBundleExecutable: '$(EXECUTABLE_NAME)',
     CFBundleIdentifier: '$(PRODUCT_BUNDLE_IDENTIFIER)', CFBundleInfoDictionaryVersion: '6.0',
     CFBundleName: '$(PRODUCT_NAME)', CFBundlePackageType: 'XPC!',
-    CFBundleShortVersionString: version, CFBundleVersion: build,
+    CFBundleShortVersionString: '$(MARKETING_VERSION)', CFBundleVersion: '$(CURRENT_PROJECT_VERSION)',
     NSExtension: { NSExtensionPointIdentifier: 'com.apple.usernotifications.service', NSExtensionPrincipalClass: '$(PRODUCT_MODULE_NAME).NotificationService' },
   }));
   const targets = project.pbxNativeTargetSection();
@@ -29,6 +29,7 @@ function configure(project, root, version = '1.0.0', build = '1') {
     const settings = project.pbxXCBuildConfigurationSection()[value].buildSettings;
     Object.assign(settings, {
       DEVELOPMENT_TEAM: '39XZ43SJ93', CODE_SIGN_STYLE: 'Automatic',
+      MARKETING_VERSION: version, CURRENT_PROJECT_VERSION: build,
       IPHONEOS_DEPLOYMENT_TARGET: '26.0', SWIFT_VERSION: '5.0',
       TARGETED_DEVICE_FAMILY: '"1,2"', SKIP_INSTALL: 'YES',
       APPLICATION_EXTENSION_API_ONLY: 'YES', GENERATE_INFOPLIST_FILE: 'NO',

@@ -23,7 +23,7 @@
 
 ## Development
 
-Fuel Up uses Expo 55, React Native 0.83 and Expo Router. The production iOS Home tab uses native MapKit, with Swift map code in `modules/fuel-up-map-kit-routing/`. Nearby prices and Trends come from the Supabase national price cache. [Gas price service](FuelApiAggregation.md)
+Fuel Up uses Expo 55, React Native 0.83 and Expo Router. The production iOS Home tab uses native MapKit, with Swift map code in `modules/fuel-up-map-kit-routing/`. As of `1.0.6`, nearby prices, instant pre-bundled Trends, memberships, telemetry, driving research, health checks and remote runtime config are served from the $0/month [Cloudflare Workers + R2 backend](cloudflare/fuel-api/README.md) (with hourly dual-write sync from the legacy Supabase collector during transition). [Gas price service](FuelApiAggregation.md)
 
 Use Node.js 22 and npm to run the app and its test suites. Native iOS development requires Xcode and an iOS 26 or later simulator. From a fresh checkout, install dependencies and build the local native app:
 
@@ -40,8 +40,9 @@ With the native app already installed, `npm run ios:sim` starts the Expo develop
 | --- | --- |
 | Routes and native tabs | `app/` |
 | Screens, components, state and app services | `src/` |
+| Cloudflare Workers + R2 edge API (`1.0.6+` backend) | `cloudflare/fuel-api/` |
 | Native modules and iOS build configuration | `modules/`, `plugins/`, `app.json` |
-| Edge Functions, shared server code and database migrations | `supabase/` |
+| Legacy Supabase Edge Functions, dual-write sync (`fuel-cloudflare-sync`), shared code and migrations | `supabase/` |
 | Collection, diagnostics, research and build tools | `scripts/` |
 | Automated tests and native QA harness | `tests/`, `qa/ios/` |
 | Historical investigations, QA evidence and release records | `docs/operations/`, `docs/research/`, `docs/qa/`, `docs/releases/` |
@@ -56,6 +57,7 @@ Other entry points include [predictive fueling](PredictiveFuelingBackend.md), [l
 | `npm run test:extended` | Everyday checks plus the previous host suite and price API monitor regression checks |
 | `npm run test:fuel-cloud` | Generated module parity, price contracts, cache and repair behavior |
 | `npm run test:trends` | Local and national Trends |
+| `node --test cloudflare/fuel-api/test/worker.test.mjs tests/remoteConfigDecoupling.test.cjs tests/serviceChecks.test.cjs` | Cloudflare Workers + R2 API, runtime remote config, unified `/v1/health`, and server-driven decoupling |
 | `npm run test:predictive` | Predictive fueling, route selection and simulation |
 | `npm run test:cluster` | Cluster animation math and the live iOS simulator probe |
 | `npm run test:cluster:native` | Native map routing, camera persistence, map launch and cluster lab probes |
