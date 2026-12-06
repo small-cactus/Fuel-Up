@@ -350,15 +350,11 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
 
   @discardableResult
   func fitCamera(to stations: [ClusterLabStation], animated: Bool = false, mode: String = "initial_overview") -> Bool {
-    guard !isFittingCamera, !stations.isEmpty else { return false }
-    let framingStations = probe == nil
-      ? ClusterLabZoomPolicy.overviewFramingStations(stations, userLocation: framingLocation)
-      : stations
-    guard let first = framingStations.first else { return false }
+    guard !isFittingCamera, let first = stations.first else { return false }
     let world = MKMapRect.world.width
     let location = framingLocation.map(MKMapPoint.init)
     let locationKey = location.map { CGPoint(x: $0.x, y: $0.y) }
-    let xs = (framingStations.map { $0.mapPoint.x } + (location.map { [$0.x] } ?? [])).sorted()
+    let xs = (stations.map { $0.mapPoint.x } + (location.map { [$0.x] } ?? [])).sorted()
     // Unwrap the shortest longitude interval, including searches at ±180°.
     let gapIndex = xs.indices.max { a, b in
       let gapA = (a + 1 < xs.count ? xs[a + 1] : xs[0] + world) - xs[a]
@@ -366,7 +362,7 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
       return gapA < gapB
     }!
     let start = xs[(gapIndex + 1) % xs.count]
-    let points = framingStations.map { station -> LabProjectedStation in
+    let points = stations.map { station -> LabProjectedStation in
       let p = station.mapPoint
       return LabProjectedStation(id: station.id, price: station.comparisonPrice,
         point: CGPoint(x: p.x < start ? p.x + world : p.x, y: p.y), isRecommended: station.isRecommended, highlightE85: station.highlightE85)
@@ -414,22 +410,8 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
                               y: fit.minY + center.y * unitsPerPoint).coordinate
       let latitudeScale = MKMetersPerMapPointAtLatitude(target.latitude) /
         MKMetersPerMapPointAtLatitude(camera.centerCoordinate.latitude)
-      let rawDistance = camera.centerCoordinateDistance * (unitsPerPoint / currentUnitsPerPoint) * latitudeScale
-      let clampedDistance = probe == nil
-        ? ClusterLabZoomPolicy.clampedOverviewDistance(rawDistance)
-        : rawDistance
-      var resolvedCenter = target
-      if probe == nil && abs(clampedDistance - rawDistance) > 1 && rawDistance > 0 {
-        let clampedUnitsPerPoint = unitsPerPoint * (clampedDistance / rawDistance)
-        let anchorPoint = MKMapPoint(
-          x: fit.minX + Double(fitBounds.midX) * unitsPerPoint,
-          y: fit.minY + Double(fitBounds.midY) * unitsPerPoint)
-        resolvedCenter = MKMapPoint(
-          x: anchorPoint.x + Double(center.x - fitBounds.midX) * clampedUnitsPerPoint,
-          y: anchorPoint.y + Double(center.y - fitBounds.midY) * clampedUnitsPerPoint).coordinate
-      }
-      camera.centerCoordinateDistance = clampedDistance
-      camera.centerCoordinate = resolvedCenter; camera.heading = 0; camera.pitch = 0
+      camera.centerCoordinateDistance *= unitsPerPoint / currentUnitsPerPoint * latitudeScale
+      camera.centerCoordinate = target; camera.heading = 0; camera.pitch = 0
       overviewDestination = camera.copy() as? MKMapCamera
       fittedOverview = (stations, fitBounds, locationKey, camera.copy() as! MKMapCamera)
       setOverview(true)
@@ -446,20 +428,6 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     map.setCamera(camera, animated: false)
     mapAnchor.prepareForCameraJump(to: MKMapPoint(x: rect.midX, y: rect.midY).coordinate)
     map.setVisibleMapRect(rect, animated: false)
-    if probe == nil, let fitted = map.camera.copy() as? MKMapCamera {
-      let rawDistance = fitted.centerCoordinateDistance
-      let clampedDistance = ClusterLabZoomPolicy.clampedOverviewDistance(rawDistance)
-      if abs(clampedDistance - rawDistance) > 1 {
-        let cameraCenter = map.convert(fitted.centerCoordinate, toPointTo: map)
-        let zoomScale = rawDistance / clampedDistance
-        fitted.centerCoordinate = map.convert(CGPoint(
-          x: fitBounds.midX + (cameraCenter.x - fitBounds.midX) / zoomScale,
-          y: fitBounds.midY + (cameraCenter.y - fitBounds.midY) / zoomScale), toCoordinateFrom: map)
-        fitted.centerCoordinateDistance = clampedDistance
-        mapAnchor.prepareForCameraJump(to: fitted.centerCoordinate)
-        map.setCamera(fitted, animated: false)
-      }
-    }
     fittedOverview = (stations, fitBounds, locationKey, map.camera.copy() as! MKMapCamera)
     lastProgrammaticCameraAt = CACurrentMediaTime()
     lastCameraMode = mode

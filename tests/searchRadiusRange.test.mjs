@@ -227,8 +227,8 @@ test('onboarding radius defaults and native map zoom bounds stay aligned across 
         path.join(REPO_ROOT, 'modules', 'fuel-up-map-kit-routing', 'ios', 'ClusterLab', 'ClusterLabCameraFit.swift'),
         'utf8'
     );
-    assert.ok(/overviewMinDistance:\s*CLLocationDistance\s*=\s*4_000/.test(cameraFit));
-    assert.ok(/overviewTargetStationCount\s*=\s*16/.test(cameraFit));
+    assert.ok(!/overviewFramingStations/.test(cameraFit));
+    assert.ok(!/clampedOverviewDistance/.test(cameraFit));
     assert.ok(/focusPreferredMinDistance:\s*CLLocationDistance\s*=\s*6_000/.test(cameraFit));
     assert.ok(/focusHardMinDistance:\s*CLLocationDistance\s*=\s*3_500/.test(cameraFit));
 });

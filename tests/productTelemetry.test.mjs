@@ -181,7 +181,7 @@ test('go_return_bounce and firstSessionTracker fire cleanly once within window',
     assert.equal(firstSessionTracker.consumeSummary(t0 + 20_000), null);
 });
 
-test('native telemetry policy, anti-DDoS batching, and density-normalized zoom invariants stay intact', () => {
+test('native telemetry policy, anti-DDoS batching, and experiment tag invariants stay intact', () => {
     const policy = fs.readFileSync(
         path.join(REPO_ROOT, 'modules/fuel-up-driving-activity/ios/Telemetry/InstallationEventPolicy.swift'),
         'utf8'
