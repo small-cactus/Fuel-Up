@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import * as Location from 'expo-location';
-import { supabase } from '../../lib/supabase';
+import { invokeFuelApi } from '../../lib/cloudflareApi';
 import { normalizeUSState } from '../../lib/usStates';
 import { createMembershipRequestCache, membershipCoordinateKey } from './membershipRequestCache';
 
 const requests = createMembershipRequestCache({
     reverseGeocode: coordinate => Location.reverseGeocodeAsync(coordinate),
-    fetchMembershipIDs: state => supabase.rpc('fuel_memberships_for_state', { p_state: state }),
+    fetchMembershipIDs: async state => {
+        const { data, error } = await invokeFuelApi(
+            `/v1/memberships?state=${encodeURIComponent(state)}`,
+            null,
+            { method: 'GET', serviceId: 'memberships' }
+        );
+        return { data: Array.isArray(data?.ids) ? data.ids : null, error };
+    },
     normalizeState: normalizeUSState,
 });
 export default function useMembershipOptions(coordinate, active) {

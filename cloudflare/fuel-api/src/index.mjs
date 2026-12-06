@@ -1,12 +1,26 @@
-// Fuel Up Cloudflare Workers + R2 Alpha API entry point.
+// Fuel Up Cloudflare Workers + R2 Alpha API entry point (full backend pivot).
 import { ServiceError } from '../../../supabase/functions/_shared/gasPrices.mjs';
-import { handleIngestBatch, handleLocalHistory, handleNational, handleNearby, handleStats, handleSyncComplete } from './serving.mjs';
+import {
+  handleIngestBatch,
+  handleLocalHistory,
+  handleNational,
+  handleNearby,
+  handleStats,
+  handleSyncComplete,
+} from './serving.mjs';
+import {
+  handleDrivingResearch,
+  handleInstallationTelemetry,
+  handleMemberships,
+  handlePushToken,
+} from './appEndpoints.mjs';
 
 const BASE_HEADERS = {
   'Content-Type': 'application/json',
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info, x-region, x-fuel-ingest-key',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers':
+    'authorization, apikey, content-type, x-client-info, x-region, x-fuel-ingest-key, x-installation-token, x-research-token',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, HEAD, OPTIONS',
 };
 
 function jsonResponse(body, { status = 200, cacheControl = 'no-store', extraHeaders = {} } = {}) {
@@ -36,57 +50,108 @@ export default {
     const url = new URL(request.url);
     const cache = typeof caches !== 'undefined' ? caches.default : null;
 
-    if (request.method === 'GET' && (url.pathname === '/health' || url.pathname === '/')) {
-      const manifestObj = env.FUEL_TILES ? await env.FUEL_TILES.get('manifest.json') : null;
-      const manifest = manifestObj ? await manifestObj.json() : null;
-      return jsonResponse({
-        ok: true,
-        service: 'fuel-up-api-alpha',
-        runtime: 'cloudflare-workers-r2',
-        liveRefreshEnabled: String(env.LIVE_REFRESH_ENABLED || 'false') === 'true',
-        manifest,
-      });
-    }
-
-    if (request.method === 'GET' && url.pathname === '/stats') {
-      const stats = await handleStats({ env });
-      return jsonResponse(stats, { cacheControl: 'no-store' });
-    }
-
-    if (request.method === 'PUT' && url.pathname.startsWith('/internal/r2/')) {
-      const expected = env.INGEST_SECRET;
-      const provided = request.headers.get('x-fuel-ingest-key') || '';
-      if (!expected || !timingSafeEqual(provided, expected)) {
-        return jsonResponse({ error: 'UNAUTHORIZED' }, { status: 401 });
-      }
-      const key = url.pathname.slice('/internal/r2/'.length);
-      const allowed =
-        key === 'manifest.json' ||
-        /^tiles\/v1\/-?\d+\/-?\d+\.json\.gz$/.test(key) ||
-        /^national\/v1\/[a-z0-9]+-(all|e85)\.json$/.test(key);
-      if (!allowed) {
-        return jsonResponse({ error: 'INVALID_KEY' }, { status: 400 });
-      }
-      const bytes = await request.arrayBuffer();
-      const isGz = key.endsWith('.gz');
-      await env.FUEL_TILES.put(key, bytes, {
-        httpMetadata: {
-          contentType: 'application/json',
-          ...(isGz ? { contentEncoding: 'gzip' } : {}),
-          cacheControl: 'public, max-age=300',
-        },
-      });
-      if (cache) {
-        await cache.delete(`https://fuel-up-tiles.local/${key}`);
-      }
-      return jsonResponse({ ok: true, key, bytes: bytes.byteLength });
-    }
-
-    if (request.method !== 'POST') {
-      return jsonResponse({ error: 'METHOD_NOT_ALLOWED' }, { status: 405 });
-    }
-
     try {
+      // Health & operational stats
+      if ((request.method === 'GET' || request.method === 'HEAD') && (url.pathname === '/health' || url.pathname === '/')) {
+        const manifestObj = env.FUEL_TILES ? await env.FUEL_TILES.get('manifest.json') : null;
+        const manifest = manifestObj ? await manifestObj.json() : null;
+        return jsonResponse({
+          ok: true,
+          service: 'fuel-up-api-alpha',
+          runtime: 'cloudflare-workers-r2',
+          tileDegrees: 1.0,
+          liveRefreshEnabled: String(env.LIVE_REFRESH_ENABLED || 'false') === 'true',
+          manifest,
+        });
+      }
+
+      if (request.method === 'GET' && url.pathname === '/stats') {
+        const stats = await handleStats({ env });
+        return jsonResponse(stats, { cacheControl: 'no-store' });
+      }
+
+      // Health check aliases compatible with serviceChecks.js
+      if (
+        (request.method === 'HEAD' || request.method === 'GET') &&
+        (url.pathname === '/rest/v1/station_prices' ||
+          url.pathname === '/rest/v1/push_tokens' ||
+          url.pathname === '/auth/v1/health')
+      ) {
+        return jsonResponse({ ok: true }, { cacheControl: 'no-store' });
+      }
+
+      // Memberships by US state (GET /v1/memberships, POST /v1/memberships, or RPC alias)
+      if (url.pathname === '/v1/memberships' || url.pathname === '/rest/v1/rpc/fuel_memberships_for_state') {
+        const body = request.method === 'POST' ? await request.json().catch(() => ({})) : null;
+        const state = request.method === 'GET' ? url.searchParams.get('state') : body?.state ?? body?.p_state;
+        const res = await handleMemberships({ state, env, cache });
+        return jsonResponse(url.pathname.includes('/rpc/') ? res.ids : res, {
+          cacheControl: 'public, max-age=86400',
+        });
+      }
+
+      // Driving research (health + actions)
+      if (
+        url.pathname === '/functions/v1/driving-research/health' ||
+        url.pathname === '/v1/driving-research/health' ||
+        url.pathname === '/functions/v1/driving-research' ||
+        url.pathname === '/v1/driving-research'
+      ) {
+        const res = await handleDrivingResearch({ request, env, cache });
+        return jsonResponse(res, { cacheControl: 'no-store' });
+      }
+
+      // Installation telemetry + price watches + push device registration
+      if (
+        request.method === 'POST' &&
+        (url.pathname === '/functions/v1/installation-telemetry' || url.pathname === '/v1/installation-telemetry')
+      ) {
+        const res = await handleInstallationTelemetry({ request, env });
+        return jsonResponse(res, { cacheControl: 'no-store' });
+      }
+
+      // Legacy push token registration
+      if (request.method === 'POST' && url.pathname === '/v1/push-tokens') {
+        const body = await request.json().catch(() => ({}));
+        const res = await handlePushToken({ body, env });
+        return jsonResponse(res, { cacheControl: 'no-store' });
+      }
+
+      // Authenticated R2 bulk upload endpoint
+      if (request.method === 'PUT' && url.pathname.startsWith('/internal/r2/')) {
+        const expected = env.INGEST_SECRET;
+        const provided = request.headers.get('x-fuel-ingest-key') || '';
+        if (!expected || !timingSafeEqual(provided, expected)) {
+          return jsonResponse({ error: 'UNAUTHORIZED' }, { status: 401 });
+        }
+        const key = url.pathname.slice('/internal/r2/'.length);
+        const allowed =
+          key === 'manifest.json' ||
+          key === 'memberships/v1/by-state.json' ||
+          /^tiles\/v[12]\/-?\d+\/-?\d+\.json\.gz$/.test(key) ||
+          /^national\/v1\/[a-z0-9]+-(all|e85)\.json$/.test(key);
+        if (!allowed) {
+          return jsonResponse({ error: 'INVALID_KEY' }, { status: 400 });
+        }
+        const bytes = await request.arrayBuffer();
+        const isGz = key.endsWith('.gz');
+        await env.FUEL_TILES.put(key, bytes, {
+          httpMetadata: {
+            contentType: 'application/json',
+            ...(isGz ? { contentEncoding: 'gzip' } : {}),
+            cacheControl: 'public, max-age=300',
+          },
+        });
+        if (cache) {
+          await cache.delete(`https://fuel-up-tiles.local/${key}`);
+        }
+        return jsonResponse({ ok: true, key, bytes: bytes.byteLength });
+      }
+
+      if (request.method !== 'POST') {
+        return jsonResponse({ error: 'METHOD_NOT_ALLOWED' }, { status: 405 });
+      }
+
       if (url.pathname === '/internal/sync-complete') {
         const expected = env.INGEST_SECRET;
         const provided = request.headers.get('x-fuel-ingest-key') || '';

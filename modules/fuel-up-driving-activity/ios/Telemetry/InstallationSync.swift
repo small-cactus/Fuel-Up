@@ -109,7 +109,7 @@ import CoreLocation
     let identity = try InstallationIdentity.load()
     var body = fields
     body["action"] = action; body["installationId"] = identity.id
-    var request = URLRequest(url: URL(string: "https://vjindchxfebaltbslqwc.supabase.co/functions/v1/installation-telemetry")!)
+    var request = URLRequest(url: URL(string: "https://fuel-up-api-alpha.antmannacho.workers.dev/functions/v1/installation-telemetry")!)
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.setValue(identity.token, forHTTPHeaderField: "x-installation-token")

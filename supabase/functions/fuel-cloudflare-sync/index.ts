@@ -11,7 +11,7 @@ const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SE
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
-const TILE_DEG = 0.5;
+const TILE_DEG = 1.0;
 const tileBucketKey = (lat: number, lon: number) => `${Math.floor(lat / TILE_DEG)}/${Math.floor(lon / TILE_DEG)}`;
 
 async function runPool<T>(items: T[], concurrency: number, fn: (item: T) => Promise<void>) {
@@ -138,8 +138,9 @@ Deno.serve(async (request: Request) => {
     let stationsMerged = 0;
     let errors = 0;
 
-    const stationChunks = chunkTileMap(tileGroups, 10, 200);
-    await runPool(stationChunks, 10, async (stations) => {
+    // 1 tile per Worker call keeps every Cloudflare Free-tier invocation well under the 10ms CPU limit.
+    const stationChunks = chunkTileMap(tileGroups, 1, 2500);
+    await runPool(stationChunks, 16, async (stations) => {
       try {
         const res = await fetch(`${cfUrl}/internal/ingest-batch`, {
           method: 'POST',
@@ -206,8 +207,8 @@ Deno.serve(async (request: Request) => {
         if (rows.length < 1000) break;
       }
 
-      const dailyChunks = chunkTileMap(dailyByTile, 10, 400);
-      await runPool(dailyChunks, 10, async (dailySnapshots) => {
+      const dailyChunks = chunkTileMap(dailyByTile, 1, 5000);
+      await runPool(dailyChunks, 16, async (dailySnapshots) => {
         try {
           const res = await fetch(`${cfUrl}/internal/ingest-batch`, {
             method: 'POST',

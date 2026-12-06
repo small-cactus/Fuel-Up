@@ -136,29 +136,18 @@ export async function registerForPushNotificationsAsync() {
  */
 export async function savePushTokenToSupabase(token) {
     if (!token) return { success: false, error: 'No token' };
-    const supabase = getSupabaseClient();
-    if (!supabase) return { success: false, error: 'Supabase not configured' };
-
-    const environment = getConfiguredApnsEnvironment();
-    const payload = environment ? { token, environment } : { token };
-
+    const environment = getConfiguredApnsEnvironment() || 'production';
     try {
-        let { error } = await supabase
-            .from('push_tokens')
-            .upsert(payload, { onConflict: 'token' });
-
-        // Keep token registration working until the DB migration has been applied.
-        if (error && environment && isMissingEnvironmentColumnError(error)) {
-            ({ error } = await supabase
-                .from('push_tokens')
-                .upsert({ token }, { onConflict: 'token' }));
-        }
-
+        const { invokeFuelApi } = require('./cloudflareApi');
+        const { error } = await invokeFuelApi(
+            '/v1/push-tokens',
+            { token, environment },
+            { serviceId: 'notifications' }
+        );
         if (error) {
             console.error('Error saving push token:', error);
             return { success: false, error: error.message };
         }
-
         return { success: true };
     } catch (err) {
         console.error('Exception saving push token:', err);

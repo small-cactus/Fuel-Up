@@ -1,7 +1,7 @@
-// Safe, bounded Tier-2 live refresh for active tiles via GasBuddy GraphQL batch API.
+// Safe, bounded Tier-2 live refresh for active 1.0° compact tiles via GasBuddy GraphQL batch API.
 import { buildGasBuddyGraphQLRequest } from '../../../supabase/functions/_shared/core.mjs';
 import { priceQuery, validatePriceBatch } from '../../../supabase/functions/_shared/nationalPriceBatch.mjs';
-import { gzipJson } from './tiles.mjs';
+import { gzipJson, packStationEntry, unpackStationRow } from './tiles.mjs';
 
 const DEFAULT_CSRF = '1.Y2RjCddx4SvvGneh';
 const MAX_LIVE_STATIONS_PER_REFRESH = 400;
@@ -32,6 +32,7 @@ export function shouldLiveRefreshTile(tile, { now = Date.now(), ttlMs = 300_000,
 export async function refreshTileLive({
   tile,
   key,
+  focusIds = null,
   env,
   cache = null,
   fetchImpl = fetch,
@@ -40,18 +41,27 @@ export async function refreshTileLive({
   if (!env?.FUEL_TILES || !tile?.stations?.length) return { refreshed: false, reason: 'no_tile' };
   if (await isInCooldown(cache)) return { refreshed: false, reason: 'cooldown' };
 
-  // Deduplicate concurrent edge refreshes for the same tile within 45s.
   const lockUrl = `${LOCK_URL_PREFIX}${encodeURIComponent(key)}`;
   if (cache) {
     if (await cache.match(lockUrl)) return { refreshed: false, reason: 'locked' };
     await cache.put(lockUrl, new Response('1', { headers: { 'Cache-Control': 'public, max-age=45' } }));
   }
 
-  // Only refresh GasBuddy numeric station IDs (skip AFDC-only E85 directory markers).
-  const candidateRecords = tile.stations.filter((r) => /^\d+$/.test(String(r?.station?.id || '')));
-  if (!candidateRecords.length) return { refreshed: false, reason: 'no_gasbuddy_ids' };
+  // Prefer refreshing the stations near the user first (up to 400 per live batch).
+  const allGasBuddyIds = tile.stations
+    .map((r) => (Array.isArray(r) ? r[0] : String(r?.station?.id || '')))
+    .filter((id) => /^\d+$/.test(id));
+  if (!allGasBuddyIds.length) return { refreshed: false, reason: 'no_gasbuddy_ids' };
 
-  const ids = candidateRecords.slice(0, MAX_LIVE_STATIONS_PER_REFRESH).map((r) => String(r.station.id));
+  let ids;
+  if (focusIds && focusIds.size > 0) {
+    const prioritized = allGasBuddyIds.filter((id) => focusIds.has(id));
+    const rest = allGasBuddyIds.filter((id) => !focusIds.has(id));
+    ids = [...prioritized, ...rest].slice(0, MAX_LIVE_STATIONS_PER_REFRESH);
+  } else {
+    ids = allGasBuddyIds.slice(0, MAX_LIVE_STATIONS_PER_REFRESH);
+  }
+
   const csrf = env.GASBUDDY_CSRF || DEFAULT_CSRF;
 
   try {
@@ -80,21 +90,20 @@ export async function refreshTileLive({
     const observedAt = new Date(now).toISOString();
 
     let updatedCount = 0;
-    const nextStations = tile.stations.map((entry) => {
-      const id = String(entry?.station?.id || '');
+    const isV2 = tile.v === 2;
+    const nextStations = tile.stations.map((raw) => {
+      const id = Array.isArray(raw) ? raw[0] : String(raw?.station?.id || '');
       const prices = byId.get(id);
-      if (!prices) return entry;
+      if (!prices) return raw;
       updatedCount += 1;
-      const offersE85 = entry.station.offersE85 === true || prices.some((p) => p?.fuelProduct === 'e85');
-      return {
-        ...entry,
+      const unpacked = unpackStationRow(raw);
+      const offersE85 = unpacked.station.offersE85 === true || prices.some((p) => p?.fuelProduct === 'e85');
+      const nextEntry = {
+        ...unpacked,
         observedAt,
-        station: {
-          ...entry.station,
-          offersE85,
-          prices,
-        },
+        station: { ...unpacked.station, offersE85, prices },
       };
+      return isV2 ? packStationEntry(nextEntry) : nextEntry;
     });
 
     const nextTile = {

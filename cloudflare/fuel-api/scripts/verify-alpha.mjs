@@ -38,11 +38,12 @@ async function callApi(url, body, extraHeaders = {}) {
 const supaHeaders = { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}`, 'x-region': 'us-east-2' };
 
 const CITIES = [
-  { name: 'Orlando', latitude: 28.5383, longitude: -81.3792 },
+  { name: 'Houston', latitude: 29.7604, longitude: -95.3698 },
+  { name: 'New York', latitude: 40.7128, longitude: -74.006 },
   { name: 'Los Angeles', latitude: 34.0522, longitude: -118.2437 },
+  { name: 'Orlando', latitude: 28.5383, longitude: -81.3792 },
   { name: 'Chicago', latitude: 41.8781, longitude: -87.6298 },
   { name: 'Clearwater', latitude: 27.9659, longitude: -82.8001 },
-  { name: 'New York', latitude: 40.7128, longitude: -74.006 },
   { name: 'Seattle', latitude: 47.6062, longitude: -122.3321 },
   { name: 'Honolulu', latitude: 21.3069, longitude: -157.8583 },
   { name: 'Anchorage', latitude: 61.2181, longitude: -149.9003 },

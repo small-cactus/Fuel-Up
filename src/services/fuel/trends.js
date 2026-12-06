@@ -1,5 +1,6 @@
 import { rankStationQuotes } from '../../lib/stationPreferences.js';
-import { supabase } from '../../lib/supabase.js';
+import { supabase, isRealSupabaseModule } from '../../lib/supabase.js';
+import { invokeGasPrices, getBundledLocalHistory, clearBundledLocalHistory } from '../../lib/cloudflareApi.js';
 import { buildVisibleStations } from '../../lib/visibleStations.js';
 import { buildFuelSearchRequestKey } from '../../lib/fuelSearchState.js';
 const { refreshFuelPriceSnapshot, getCachedFuelPriceSnapshot, getInFlightFuelPriceSnapshot } = require('./index');
@@ -48,6 +49,7 @@ export function isTrendCacheGenerationCurrent(generation) {
 
 export function clearTrendDataCache(fuelType = null) {
     trendCacheGeneration += 1;
+    clearBundledLocalHistory();
     void trendSnapshotStore.clear();
     clearObjectValues(cachedTrendDataByRequestKey, fuelType);
     clearObjectValues(lastResolvedTrendDataByRequestKey, fuelType);
@@ -108,18 +110,22 @@ export async function fetchTrendData({
         if (cached && age >= 0 && age < 5 * 60000) return cached;
         return (await refreshFuelPriceSnapshot(query)).snapshot;
     };
-    const [history, snapshot] = await Promise.all([
-        supabase.functions.invoke('gas-prices', {
-            body: { scope: 'local-history', ...query }, region: 'us-east-2',
-        }),
-        latestSnapshot(),
-    ]);
-    if (history.error || history.data?.scope !== 'local-history' || !Array.isArray(history.data.rows)) {
-        throw new Error('Unable to refresh trend history.');
+    const snapshot = await latestSnapshot();
+    const useMockSupabase = !isRealSupabaseModule && typeof supabase?.functions?.invoke === 'function';
+    const bundledRows = useMockSupabase ? null : getBundledLocalHistory(query);
+    let historyRows = bundledRows;
+    if (!Array.isArray(historyRows)) {
+        const history = useMockSupabase
+            ? await supabase.functions.invoke('gas-prices', { body: { scope: 'local-history', ...query }, region: 'us-east-2' })
+            : await invokeGasPrices({ scope: 'local-history', ...query });
+        if (history.error || history.data?.scope !== 'local-history' || !Array.isArray(history.data.rows)) {
+            throw new Error('Unable to refresh trend history.');
+        }
+        historyRows = history.data.rows;
     }
     // The server projects original, fresh-at-observation payment prices from
     // complete archived sweeps. Never use adjusted legacy station_prices values.
-    const rawRows = history.data.rows.filter(row => row.provider_id === 'gasbuddy' && row.fuel_type === fuelType &&
+    const rawRows = historyRows.filter(row => row.provider_id === 'gasbuddy' && row.fuel_type === fuelType &&
         Number.isFinite(Date.parse(row.created_at)) && Date.parse(row.created_at) <= Date.now() &&
         isFreshReportedPrice(row.price, row.updated_at_source, Date.parse(row.created_at)))
         .map(row => ({ ...row, timestampMs: Date.parse(row.created_at) }))

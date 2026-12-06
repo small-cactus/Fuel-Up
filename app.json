@@ -3,7 +3,7 @@
     "name": "Fuel Up",
     "slug": "fuel-up",
     "scheme": "fuelup",
-    "version": "1.0.5",
+    "version": "1.0.6",
     "plugins": [
       [
         "expo-build-properties",
@@ -107,7 +107,7 @@
           "fr"
         ]
       },
-      "buildNumber": "43"
+      "buildNumber": "44"
     },
     "android": {
       "package": "com.anthonyh.fuelup",
@@ -121,6 +121,9 @@
       ]
     },
     "extra": {
+      "fuelApi": {
+        "url": "https://fuel-up-api-alpha.antmannacho.workers.dev"
+      },
       "supabase": {
         "url": "https://vjindchxfebaltbslqwc.supabase.co",
         "key": "sb_publishable_PXXDbGA0iU5sOiNHe1hqTw_Ms3pE0cm"

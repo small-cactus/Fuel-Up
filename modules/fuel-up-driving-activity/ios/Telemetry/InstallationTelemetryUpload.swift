@@ -56,7 +56,7 @@ import UIKit
       let values = try JSONSerialization.jsonObject(with: JSONEncoder().encode(events))
       let body: [String: Any] = ["installationId": identity.id, "profile": InstallationProfile.snapshot(), "events": values]
       try JSONSerialization.data(withJSONObject: body).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-      var request = URLRequest(url: URL(string: "https://vjindchxfebaltbslqwc.supabase.co/functions/v1/installation-telemetry")!)
+      var request = URLRequest(url: URL(string: "https://fuel-up-api-alpha.antmannacho.workers.dev/functions/v1/installation-telemetry")!)
       request.httpMethod = "POST"; request.setValue("application/json", forHTTPHeaderField: "Content-Type")
       request.setValue(identity.token, forHTTPHeaderField: "x-installation-token")
       request.allowsCellularAccess = true

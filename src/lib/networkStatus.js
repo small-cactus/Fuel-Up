@@ -51,9 +51,9 @@ function createNetworkStatus({ timeoutMs } = {}) {
         },
         async fetch(input, init, transport = globalThis.fetch, { serviceId, healthCheck = false } = {}) {
             const url = String(input?.url || input);
-            const id = serviceId || (url.includes('/functions/v1/gas-prices') ? 'prices' :
-                url.includes('fuel_memberships_for_state') ? 'memberships' :
-                url.includes('station_prices') ? 'history' : url.includes('push_tokens') ? 'notifications' : url.includes('/functions/v1/driving-research') ? 'research' : 'account');
+            const id = serviceId || (url.includes('/functions/v1/gas-prices') || url.includes('/v1/gas-prices') ? 'prices' :
+                url.includes('fuel_memberships_for_state') || url.includes('/v1/memberships') ? 'memberships' :
+                url.includes('station_prices') ? 'history' : url.includes('push_tokens') || url.includes('/v1/push-tokens') ? 'notifications' : url.includes('/driving-research') ? 'research' : 'account');
             const method = String(init?.method || input?.method || 'GET').toUpperCase();
             // Recheck only known reads, never replay a notification/auth write.
             if (!healthCheck && typeof input === 'string' && (['GET', 'HEAD'].includes(method) ||

@@ -44,12 +44,16 @@ const hasSupabaseConfig = Boolean(supabaseUrl && supabaseAnonKey);
 
 let supabase = null;
 
+const { getFuelApiUrl } = require('./cloudflareApi');
+const fuelApiUrl = getFuelApiUrl();
+
 if (hasSupabaseConfig) {
     try {
         const { networkStatus } = require('./networkStatus');
         const { apiTransport } = require('./apiTransport');
         const { createServiceChecks } = require('./serviceChecks');
-        networkStatus.configureHealthChecks(createServiceChecks({ url: supabaseUrl, key: supabaseAnonKey, monitor: networkStatus, transport: apiTransport.fetch }));
+        // Route all health checks to the Cloudflare Workers + R2 backend.
+        networkStatus.configureHealthChecks(createServiceChecks({ url: fuelApiUrl, key: supabaseAnonKey, monitor: networkStatus, transport: apiTransport.fetch }));
         supabase = createClient(supabaseUrl, supabaseAnonKey, {
             global: { fetch: (input, init) => networkStatus.fetch(input, init, apiTransport.fetch) },
         });
@@ -57,10 +61,16 @@ if (hasSupabaseConfig) {
         console.error('Supabase client initialization failed:', error);
     }
 } else {
-    console.warn('Supabase credentials are missing. Remote sync features are disabled.');
+    try {
+        const { networkStatus } = require('./networkStatus');
+        const { apiTransport } = require('./apiTransport');
+        const { createServiceChecks } = require('./serviceChecks');
+        networkStatus.configureHealthChecks(createServiceChecks({ url: fuelApiUrl, key: 'cloudflare-alpha', monitor: networkStatus, transport: apiTransport.fetch }));
+    } catch { /* ignore in minimal test envs */ }
 }
 
 module.exports = {
     supabase,
     hasSupabaseConfig,
+    isRealSupabaseModule: true,
 };

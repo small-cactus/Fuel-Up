@@ -6,9 +6,9 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { nationalKey, tileCoordsForPoint, tileKey } from '../src/tiles.mjs';
+import { nationalKey, packStationEntry, tileCoordsForPoint, tileKey, unpackStationRow } from '../src/tiles.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -18,6 +18,7 @@ const PROJECT_REF = 'vjindchxfebaltbslqwc';
 
 const args = new Set(process.argv.slice(2));
 const skipExport = args.has('--upload-only');
+const repackLocal = args.has('--repack-local');
 const useR2Api = args.has('--upload-r2-api');
 const uploadUrlArg = process.argv.find((a) => a.startsWith('--upload-url='));
 const uploadUrl = uploadUrlArg ? uploadUrlArg.split('=')[1].replace(/\/$/, '') : process.env.CF_ALPHA_URL || '';
@@ -188,12 +189,12 @@ async function exportFromSupabase() {
 
   for (const [key, stations] of tilesMap.entries()) {
     const tile = {
-      v: 1,
+      v: 2,
       key,
       updatedAt: builtAt,
       liveRefreshedAt: builtAt,
       days,
-      stations,
+      stations: stations.map(packStationEntry),
     };
     const gz = gzipSync(Buffer.from(JSON.stringify(tile)), { level: 6 });
     totalGzBytes += gz.byteLength;
@@ -202,6 +203,16 @@ async function exportFromSupabase() {
     writeFileSync(fullPath, gz);
     tileKeys.push(key);
   }
+
+  const memRows = runReadSql(`
+    select jsonb_object_agg(state, ids) as memberships_by_state from (
+      select state, public.fuel_memberships_for_state(state) as ids
+      from unnest(array['AL','AK','AZ','AR','CA','CO','CT','DE','DC','FL','GA','HI','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY']) as state
+    ) s;
+  `);
+  const memKey = 'memberships/v1/by-state.json';
+  mkdirSync(dirname(join(OUT_DIR, memKey)), { recursive: true });
+  writeFileSync(join(OUT_DIR, memKey), JSON.stringify(memRows[0].memberships_by_state));
 
   // Fetch the 10 national scopes from the live public gas-prices endpoint for 1:1 parity.
   const appJson = JSON.parse(readFileSync(join(REPO_ROOT, 'app.json'), 'utf8'));
@@ -231,7 +242,8 @@ async function exportFromSupabase() {
   }
 
   const manifest = {
-    version: 1,
+    version: 2,
+    tileDegrees: 1.0,
     builtAt,
     stationCount: stationById.size,
     tileCount: tileKeys.length,
@@ -241,8 +253,74 @@ async function exportFromSupabase() {
     nationalScopes: nationalKeys.length,
   };
   writeFileSync(join(OUT_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2));
-  writeFileSync(join(OUT_DIR, '_keys.json'), JSON.stringify([...tileKeys, ...nationalKeys, 'manifest.json']));
+  writeFileSync(join(OUT_DIR, '_keys.json'), JSON.stringify([...tileKeys, ...nationalKeys, memKey, 'manifest.json']));
   console.log('Seed bundle ready:', manifest);
+}
+
+function repackLocalSeedToV2() {
+  const prevKeys = JSON.parse(readFileSync(join(OUT_DIR, '_keys.json'), 'utf8'));
+  const prevManifest = JSON.parse(readFileSync(join(OUT_DIR, 'manifest.json'), 'utf8'));
+  const prevTileKeys = prevKeys.filter((k) => k.startsWith('tiles/'));
+  const nationalKeys = prevKeys.filter((k) => k.startsWith('national/'));
+  const days = prevManifest.days || [];
+  const tilesMap = new Map();
+  let stationCount = 0;
+
+  for (const k of prevTileKeys) {
+    const tile = JSON.parse(gunzipSync(readFileSync(join(OUT_DIR, k))));
+    for (const raw of tile.stations || []) {
+      const entry = unpackStationRow(raw);
+      const { latitude, longitude } = entry.station;
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) continue;
+      const { latIdx, lonIdx } = tileCoordsForPoint(latitude, longitude);
+      const v2Key = tileKey(latIdx, lonIdx);
+      let list = tilesMap.get(v2Key);
+      if (!list) {
+        list = [];
+        tilesMap.set(v2Key, list);
+      }
+      list.push(packStationEntry(entry));
+      stationCount += 1;
+    }
+  }
+
+  const builtAt = new Date().toISOString();
+  let totalGzBytes = 0;
+  const v2TileKeys = [];
+  for (const [key, stations] of tilesMap.entries()) {
+    const tile = { v: 2, key, updatedAt: builtAt, liveRefreshedAt: builtAt, days, stations };
+    const gz = gzipSync(Buffer.from(JSON.stringify(tile)), { level: 6 });
+    totalGzBytes += gz.byteLength;
+    const fullPath = join(OUT_DIR, key);
+    mkdirSync(dirname(fullPath), { recursive: true });
+    writeFileSync(fullPath, gz);
+    v2TileKeys.push(key);
+  }
+
+  const memRows = runReadSql(`
+    select jsonb_object_agg(state, ids) as memberships_by_state from (
+      select state, public.fuel_memberships_for_state(state) as ids
+      from unnest(array['AL','AK','AZ','AR','CA','CO','CT','DE','DC','FL','GA','HI','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY']) as state
+    ) s;
+  `);
+  const memKey = 'memberships/v1/by-state.json';
+  mkdirSync(dirname(join(OUT_DIR, memKey)), { recursive: true });
+  writeFileSync(join(OUT_DIR, memKey), JSON.stringify(memRows[0].memberships_by_state));
+
+  const manifest = {
+    version: 2,
+    tileDegrees: 1.0,
+    builtAt,
+    stationCount,
+    tileCount: v2TileKeys.length,
+    totalGzipBytes: totalGzBytes,
+    totalGzipMB: Number((totalGzBytes / 1048576).toFixed(2)),
+    days,
+    nationalScopes: nationalKeys.length,
+  };
+  writeFileSync(join(OUT_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  writeFileSync(join(OUT_DIR, '_keys.json'), JSON.stringify([...v2TileKeys, ...nationalKeys, memKey, 'manifest.json']));
+  console.log('Repacked compact v2 1.0° bundle:', manifest);
 }
 
 async function uploadToAlphaWorker() {
@@ -336,7 +414,9 @@ async function uploadToR2ViaCloudflareApi() {
   console.log(`R2 upload complete in ${((performance.now() - started) / 1000).toFixed(1)}s.`);
 }
 
-if (!skipExport) {
+if (repackLocal) {
+  repackLocalSeedToV2();
+} else if (!skipExport) {
   await exportFromSupabase();
 }
 if (useR2Api) {

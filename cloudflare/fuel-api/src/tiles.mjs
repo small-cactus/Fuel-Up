@@ -1,7 +1,10 @@
-// Geographic tile indexing (0.5° × 0.5° grid) and compact R2 tile helpers.
+// Geographic tile indexing (1.0° × 1.0° grid) and compact tuple encoding for R2 tiles.
 
-export const TILE_DEGREES = 0.5;
+export const TILE_DEGREES = 1.0;
 export const EARTH_RADIUS_MILES = 3958.7613;
+
+export const PRODUCTS = ['regular_gas', 'midgrade_gas', 'premium_gas', 'diesel', 'e85'];
+export const PRODUCT_INDEX = Object.fromEntries(PRODUCTS.map((p, i) => [p, i]));
 
 export const FUEL_PRODUCT_BY_TYPE = {
   regular: 'regular_gas',
@@ -18,7 +21,7 @@ export function tileCoordsForPoint(latitude, longitude) {
 }
 
 export function tileKey(latIdx, lonIdx) {
-  return `tiles/v1/${latIdx}/${lonIdx}.json.gz`;
+  return `tiles/v2/${latIdx}/${lonIdx}.json.gz`;
 }
 
 export function tileId(latIdx, lonIdx) {
@@ -45,7 +48,6 @@ export function tilesForCircle(latitude, longitude, radiusMiles) {
   const minLatIdx = Math.floor(minLat / TILE_DEGREES);
   const maxLatIdx = Math.floor(maxLat / TILE_DEGREES);
 
-  // Handle antimeridian wrap cleanly (e.g., Alaska / Aleutians).
   const rawMinLon = longitude - lonDeltaDeg;
   const rawMaxLon = longitude + lonDeltaDeg;
   const lonRanges = [];
@@ -75,6 +77,93 @@ export function tilesForCircle(latitude, longitude, radiusMiles) {
     }
   }
   return keys;
+}
+
+// Compact tuple layout (v2):
+// [0:id, 1:lat, 2:lon, 3:name, 4:line1, 5:city, 6:state, 7:zip,
+//  8:rating, 9:ratingsCount, 10:offersE85(0|1), 11:availSrc, 12:observedAt,
+//  13:prices([[prodIdx, creditPrice, creditPosted, cashPrice, cashPosted], ...]),
+//  14:daily({ [prodIdx]: [null | [price, observedAt, postedTime], ...] })]
+export function packStationEntry(entry) {
+  const s = entry.station || {};
+  const addr = s.address || {};
+  const prices = [];
+  if (Array.isArray(s.prices)) {
+    for (const p of s.prices) {
+      const pi = PRODUCT_INDEX[p?.fuelProduct];
+      if (pi === undefined) continue;
+      const cp = p?.credit?.price ?? null;
+      const ct = p?.credit?.postedTime ?? null;
+      const kp = p?.cash?.price ?? null;
+      const kt = p?.cash?.postedTime ?? null;
+      if (cp == null && kp == null) continue;
+      prices.push([pi, cp, ct, kp, kt]);
+    }
+  }
+  const daily = {};
+  if (entry.daily && typeof entry.daily === 'object') {
+    for (const [k, series] of Object.entries(entry.daily)) {
+      const pi = PRODUCT_INDEX[k] !== undefined ? String(PRODUCT_INDEX[k]) : k;
+      if (Array.isArray(series) && series.some((x) => x != null)) {
+        daily[pi] = series;
+      }
+    }
+  }
+  return [
+    String(s.id || ''),
+    Number(s.latitude),
+    Number(s.longitude),
+    s.name || '',
+    addr.line1 || '',
+    addr.locality || '',
+    addr.region || '',
+    addr.postalCode || '',
+    s.starRating ?? null,
+    s.ratingsCount ?? null,
+    s.offersE85 ? 1 : 0,
+    s.availabilitySource || null,
+    entry.observedAt || null,
+    prices,
+    Object.keys(daily).length ? daily : null,
+  ];
+}
+
+export function unpackStationRow(row) {
+  if (!Array.isArray(row)) return row;
+  const prices = (row[13] || []).map(([pi, cp, ct, kp, kt]) => ({
+    fuelProduct: PRODUCTS[pi] || String(pi),
+    credit: cp != null ? { price: cp, postedTime: ct } : null,
+    cash: kp != null ? { price: kp, postedTime: kt } : null,
+  }));
+  const daily = {};
+  if (row[14] && typeof row[14] === 'object') {
+    for (const [k, series] of Object.entries(row[14])) {
+      const prodName = PRODUCTS[Number(k)] || k;
+      daily[prodName] = series;
+    }
+  }
+  const station = {
+    id: row[0],
+    latitude: row[1],
+    longitude: row[2],
+    name: row[3],
+    address: {
+      line1: row[4],
+      locality: row[5],
+      region: row[6],
+      postalCode: row[7],
+    },
+    ...(row[8] != null ? { starRating: row[8] } : {}),
+    ...(row[9] != null ? { ratingsCount: row[9] } : {}),
+    offersE85: row[10] === 1,
+    ...(row[11] ? { availabilitySource: row[11] } : {}),
+    prices,
+  };
+  return {
+    station,
+    observedAt: row[12],
+    daily,
+  };
 }
 
 export async function gzipJson(value) {

@@ -1,0 +1,272 @@
+// Non-price Fuel Up endpoints hosted on Cloudflare Workers + R2 so the entire app
+// runs 100% on Cloudflare Free Tier (memberships, installation telemetry, price watches, driving research, push tokens).
+import { ServiceError } from '../../../supabase/functions/_shared/gasPrices.mjs';
+import { calculateDistanceMiles } from '../../../supabase/functions/_shared/core.mjs';
+import { gzipJson, tilesForCircle } from './tiles.mjs';
+import { loadTile } from './serving.mjs';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TOKEN_HEX_RE = /^[a-f0-9]{32,128}$/i;
+const MEMBERSHIPS_KEY = 'memberships/v1/by-state.json';
+
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function handleMemberships({ state, env, cache = null }) {
+  const norm = String(state || '').trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(norm)) {
+    throw new ServiceError('INVALID_STATE', 400);
+  }
+  const cacheUrl = `https://fuel-up-tiles.local/${MEMBERSHIPS_KEY}`;
+  let byState = null;
+  if (cache) {
+    const hit = await cache.match(cacheUrl);
+    if (hit) byState = await hit.json();
+  }
+  if (!byState) {
+    const obj = await env.FUEL_TILES.get(MEMBERSHIPS_KEY);
+    if (!obj) throw new ServiceError('MEMBERSHIPS_UNAVAILABLE', 503);
+    byState = await obj.json();
+    if (cache) {
+      await cache.put(
+        cacheUrl,
+        new Response(JSON.stringify(byState), {
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=86400' },
+        })
+      );
+    }
+  }
+  return { state: norm, ids: Array.isArray(byState[norm]) ? byState[norm] : [] };
+}
+
+export async function handlePushToken({ body, env }) {
+  const token = String(body?.token || '').trim();
+  const environment = String(body?.environment || 'production').trim();
+  if (!token || token.length > 512) throw new ServiceError('INVALID_TOKEN', 400);
+  const hash = await sha256Hex(token);
+  await env.FUEL_TILES.put(
+    `telemetry/push-legacy/${hash}.json`,
+    JSON.stringify({ token, environment, updatedAt: new Date().toISOString() }),
+    { httpMetadata: { contentType: 'application/json' } }
+  );
+  return { ok: true };
+}
+
+async function verifyOrPinIdentity({ env, prefix, id, token }) {
+  const tokenHash = await sha256Hex(token);
+  const metaKey = `${prefix}/${id}.json`;
+  const existingObj = await env.FUEL_TILES.get(metaKey);
+  if (existingObj) {
+    const meta = await existingObj.json();
+    if (meta.tokenHash && meta.tokenHash !== tokenHash) {
+      throw new ServiceError('UNAUTHORIZED', 401);
+    }
+    return { metaKey, meta, tokenHash };
+  }
+  return { metaKey, meta: null, tokenHash };
+}
+
+export async function handleInstallationTelemetry({ request, env }) {
+  const token = request.headers.get('x-installation-token') || '';
+  if (!TOKEN_HEX_RE.test(token)) throw new ServiceError('UNAUTHORIZED', 401);
+  const raw = await request.text();
+  if (raw.length > 350_000) throw new ServiceError('TOO_LARGE', 413);
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    throw new ServiceError('INVALID_INPUT', 400);
+  }
+  const id = String(body?.installationId || '').toLowerCase();
+  if (!UUID_RE.test(id)) throw new ServiceError('INVALID_INSTALLATION', 400);
+
+  const { metaKey, meta, tokenHash } = await verifyOrPinIdentity({
+    env,
+    prefix: 'telemetry/installs',
+    id,
+    token,
+  });
+  const nowIso = new Date().toISOString();
+  const action = body?.action;
+
+  if (action === 'registerPush') {
+    const deviceToken = String(body?.deviceToken || '').trim();
+    const environment = String(body?.environment || 'production').trim();
+    if (!deviceToken || deviceToken.length > 256) throw new ServiceError('INVALID_TOKEN', 400);
+    await env.FUEL_TILES.put(
+      `telemetry/push/${id}.json`,
+      JSON.stringify({ installationId: id, deviceToken, environment, updatedAt: nowIso }),
+      { httpMetadata: { contentType: 'application/json' } }
+    );
+    if (!meta) {
+      await env.FUEL_TILES.put(metaKey, JSON.stringify({ id, tokenHash, firstSeenAt: nowIso, lastSeenAt: nowIso }));
+    }
+    return { ok: true };
+  }
+
+  if (action === 'priceWatch') {
+    const stationIds = Array.isArray(body?.stationIds) ? body.stationIds.map(String).slice(0, 100) : [];
+    const product = String(body?.product || 'regular_gas');
+    const zone = String(body?.zone || 'America/New_York');
+    const watchKey = `watches/v1/${id}.json`;
+    if (stationIds.length === 0) {
+      await env.FUEL_TILES.delete(watchKey);
+    } else {
+      await env.FUEL_TILES.put(
+        watchKey,
+        JSON.stringify({ installationId: id, stationIds, product, zone, refreshedAt: nowIso }),
+        { httpMetadata: { contentType: 'application/json' } }
+      );
+    }
+    return { ok: true };
+  }
+
+  if (action === 'control') {
+    return { requestId: null };
+  }
+
+  if (action === 'completeSync') {
+    return { completed: true };
+  }
+
+  // Default: event batch upload from InstallationTelemetryUpload.swift
+  const events = Array.isArray(body?.events) ? body.events : [];
+  if (!events.length || events.length > 50) throw new ServiceError('INVALID_BATCH', 400);
+  const ids = events.map((e) => String(e?.id || '')).filter((eid) => UUID_RE.test(eid));
+  if (ids.length !== events.length) throw new ServiceError('INVALID_EVENTS', 400);
+
+  const day = nowIso.slice(0, 10);
+  const batchKey = `telemetry/events/${day}/${id}-${Date.now()}.json.gz`;
+  const compressed = await gzipJson({ installationId: id, receivedAt: nowIso, events });
+
+  const nextMeta = {
+    id,
+    tokenHash,
+    firstSeenAt: meta?.firstSeenAt || nowIso,
+    lastSeenAt: nowIso,
+    profile: body?.profile || meta?.profile || {},
+    eventCount: Number(meta?.eventCount || 0) + events.length,
+  };
+  await Promise.all([
+    env.FUEL_TILES.put(batchKey, compressed, {
+      httpMetadata: { contentType: 'application/json', contentEncoding: 'gzip' },
+    }),
+    env.FUEL_TILES.put(metaKey, JSON.stringify(nextMeta), {
+      httpMetadata: { contentType: 'application/json' },
+    }),
+  ]);
+
+  return { ids };
+}
+
+export async function handleDrivingResearch({ request, env, cache = null }) {
+  const url = new URL(request.url);
+  if (request.method === 'GET' && url.pathname.endsWith('/driving-research/health')) {
+    return { available: true };
+  }
+  if (request.method !== 'POST') throw new ServiceError('METHOD_NOT_ALLOWED', 405);
+
+  const token = request.headers.get('x-research-token') || '';
+  if (!TOKEN_HEX_RE.test(token)) throw new ServiceError('UNAUTHORIZED', 401);
+  const raw = await request.text();
+  if (raw.length > 1_000_000) throw new ServiceError('TOO_LARGE', 413);
+  let input;
+  try {
+    input = JSON.parse(raw);
+  } catch {
+    throw new ServiceError('INVALID_REQUEST', 400);
+  }
+
+  const participantId = String(input?.participantId || '').toLowerCase();
+  const action = String(input?.action || '');
+  if (!UUID_RE.test(participantId)) throw new ServiceError('INVALID_REQUEST', 400);
+
+  const { metaKey, meta, tokenHash } = await verifyOrPinIdentity({
+    env,
+    prefix: 'research/participants',
+    id: participantId,
+    token,
+  });
+  const nowIso = new Date().toISOString();
+
+  if (action === 'enroll') {
+    if (input.consentVersion !== 1) throw new ServiceError('CONSENT_REQUIRED', 400);
+    await env.FUEL_TILES.put(
+      metaKey,
+      JSON.stringify({ id: participantId, tokenHash, consentVersion: 1, enrolledAt: meta?.enrolledAt || nowIso, revokedAt: null }),
+      { httpMetadata: { contentType: 'application/json' } }
+    );
+    return { enrolled: true };
+  }
+
+  if (action === 'delete') {
+    await env.FUEL_TILES.put(
+      metaKey,
+      JSON.stringify({ id: participantId, tokenHash, revokedAt: nowIso }),
+      { httpMetadata: { contentType: 'application/json' } }
+    );
+    return { deleted: true };
+  }
+
+  if (action === 'registerPush') {
+    await env.FUEL_TILES.put(
+      `research/push/${participantId}.json`,
+      JSON.stringify({ participantId, deviceToken: input.deviceToken, environment: input.environment || 'production', updatedAt: nowIso }),
+      { httpMetadata: { contentType: 'application/json' } }
+    );
+    return { registered: true };
+  }
+
+  if (action === 'control') {
+    return { requestId: null, test: null };
+  }
+
+  if (action === 'testStatus') {
+    return { saved: true };
+  }
+
+  if (action === 'stations') {
+    const lat = Number(input?.latitude);
+    const lon = Number(input?.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+      throw new ServiceError('INVALID_COORDINATE', 400);
+    }
+    const specs = tilesForCircle(lat, lon, 12);
+    const tiles = await Promise.all(specs.map((s) => loadTile(s.key, { env, cache })));
+    const stations = [];
+    for (const tile of tiles) {
+      if (!tile || !Array.isArray(tile.stations)) continue;
+      for (const row of tile.stations) {
+        const sLat = Array.isArray(row) ? row[1] : row?.station?.latitude;
+        const sLon = Array.isArray(row) ? row[2] : row?.station?.longitude;
+        if (!Number.isFinite(sLat) || !Number.isFinite(sLon)) continue;
+        const dist = calculateDistanceMiles({ latitude: lat, longitude: lon }, { latitude: sLat, longitude: sLon });
+        if (dist > 12) continue;
+        stations.push({
+          id: Array.isArray(row) ? row[0] : String(row.station.id),
+          name: Array.isArray(row) ? row[3] : row.station.name || '',
+          latitude: sLat,
+          longitude: sLon,
+        });
+      }
+    }
+    return { stations, observedAt: nowIso };
+  }
+
+  if (action === 'upload') {
+    const events = Array.isArray(input?.events) ? input.events : [];
+    if (!events.length || events.length > 1000) throw new ServiceError('INVALID_BATCH', 400);
+    const ids = events.map((e) => String(e?.id || '')).filter((eid) => UUID_RE.test(eid));
+    const day = nowIso.slice(0, 10);
+    const key = `research/events/${day}/${participantId}-${Date.now()}.json.gz`;
+    const compressed = await gzipJson({ participantId, receivedAt: nowIso, events });
+    await env.FUEL_TILES.put(key, compressed, {
+      httpMetadata: { contentType: 'application/json', contentEncoding: 'gzip' },
+    });
+    return { accepted: ids.length, ids };
+  }
+
+  throw new ServiceError('INVALID_REQUEST', 400);
+}

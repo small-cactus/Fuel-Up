@@ -52,7 +52,7 @@ struct ResearchIdentity: Codable {
 }
 
 final class DrivingResearchTransport {
-  private let endpoint=URL(string:"https://vjindchxfebaltbslqwc.supabase.co/functions/v1/driving-research")!
+  private let endpoint=URL(string:"https://fuel-up-api-alpha.antmannacho.workers.dev/functions/v1/driving-research")!
   private let session:URLSession = {
     let c=URLSessionConfiguration.ephemeral
     c.timeoutIntervalForRequest=20; c.timeoutIntervalForResource=25

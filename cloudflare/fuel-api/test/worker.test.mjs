@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gzipJson, nationalKey, tileCoordsForPoint, tileKey, tilesForCircle } from '../src/tiles.mjs';
+import { gzipJson, nationalKey, packStationEntry, tileCoordsForPoint, tileKey, tilesForCircle } from '../src/tiles.mjs';
 import { handleIngestBatch, handleLocalHistory, handleNational, handleNearby, handleStats, handleSyncComplete } from '../src/serving.mjs';
 import worker from '../src/index.mjs';
 
@@ -34,8 +34,8 @@ test('tilesForCircle returns 1-4 tiles for ordinary 10-mile radius and handles d
   assert.ok(orlando.some((t) => t.key === tileKey(primary.latIdx, primary.lonIdx)));
 
   const dateline = tilesForCircle(51.88, 179.95, 15);
-  assert.ok(dateline.some((t) => t.lonIdx === 359));
-  assert.ok(dateline.some((t) => t.lonIdx === -360));
+  assert.ok(dateline.some((t) => t.lonIdx === 179));
+  assert.ok(dateline.some((t) => t.lonIdx === -180));
 });
 
 test('nearby returns quotes + pre-computed localTrends in one call and enforces 24h freshness', async () => {
@@ -45,13 +45,13 @@ test('nearby returns quotes + pre-computed localTrends in one call and enforces 
   const key = tileKey(coords.latIdx, coords.lonIdx);
 
   const tile = {
-    v: 1,
+    v: 2,
     key,
     updatedAt: '2026-12-06T05:58:00Z',
     liveRefreshedAt: '2026-12-06T05:58:00Z',
     days: ['2026-12-04', '2026-12-05', '2026-12-06'],
     stations: [
-      {
+      packStationEntry({
         observedAt: '2026-12-06T05:55:00Z',
         station: {
           id: '1001',
@@ -74,8 +74,8 @@ test('nearby returns quotes + pre-computed localTrends in one call and enforces 
             [2.89, '2026-12-06T01:00:00Z', '2026-12-06T00:10:00Z'],
           ],
         },
-      },
-      {
+      }),
+      packStationEntry({
         observedAt: '2026-12-06T05:55:00Z',
         station: {
           id: '1002',
@@ -91,7 +91,7 @@ test('nearby returns quotes + pre-computed localTrends in one call and enforces 
           ],
         },
         daily: {},
-      },
+      }),
     ],
   };
 
@@ -225,4 +225,34 @@ test('ingestBatch merges stations into R2 tiles and updates daily series', async
   assert.equal(stats.ok, true);
   assert.equal(stats.recentSyncs.length, 1);
   assert.equal(stats.r2WriteBudget.freeLimitMonthly, 1_000_000);
+});
+
+test('memberships, installation-telemetry, and driving-research routes work end-to-end on R2', async () => {
+  const r2 = makeMemoryR2();
+  await r2.put('memberships/v1/by-state.json', JSON.stringify({ FL: ['bjs', 'costco', 'sams', 'walmart-plus'], AK: ['costco'] }));
+  const env = { FUEL_TILES: r2, LIVE_REFRESH_ENABLED: 'false' };
+
+  const memRes = await worker.fetch(new Request('https://example.workers.dev/v1/memberships?state=fl'), env, { waitUntil() {} });
+  assert.equal(memRes.status, 200);
+  const memJson = await memRes.json();
+  assert.deepEqual(memJson.ids, ['bjs', 'costco', 'sams', 'walmart-plus']);
+
+  const token = 'a'.repeat(64);
+  const installId = '11111111-1111-4111-8111-111111111111';
+  const evtId = '22222222-2222-4222-8222-222222222222';
+  const telRes = await worker.fetch(
+    new Request('https://example.workers.dev/functions/v1/installation-telemetry', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-installation-token': token },
+      body: JSON.stringify({ installationId: installId, profile: { appVersion: '1.0.6' }, events: [{ id: evtId, kind: 'app_launch' }] }),
+    }),
+    env,
+    { waitUntil() {} }
+  );
+  assert.equal(telRes.status, 200);
+  assert.deepEqual((await telRes.json()).ids, [evtId]);
+
+  const drHealth = await worker.fetch(new Request('https://example.workers.dev/functions/v1/driving-research/health'), env, { waitUntil() {} });
+  assert.equal(drHealth.status, 200);
+  assert.equal((await drHealth.json()).available, true);
 });

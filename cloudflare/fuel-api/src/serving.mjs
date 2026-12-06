@@ -1,4 +1,4 @@
-// Core edge serving for Fuel Up on Cloudflare Workers + R2 tiles.
+// Core edge serving for Fuel Up on Cloudflare Workers + R2 (1.0° compact v2 tiles).
 import { normalizeGasBuddyResponse, calculateDistanceMiles } from '../../../supabase/functions/_shared/core.mjs';
 import { sanitizeStationQuotesForFuelType } from '../../../supabase/functions/_shared/stationData.mjs';
 import { freshReportedStation, visibleReportedQuote, isFreshReportedPrice } from '../../../supabase/functions/_shared/reportedPrices.mjs';
@@ -8,9 +8,11 @@ import {
   gunzipJson,
   gzipJson,
   nationalKey,
+  packStationEntry,
   tileCoordsForPoint,
   tileKey,
   tilesForCircle,
+  unpackStationRow,
 } from './tiles.mjs';
 import { refreshTileLive, shouldLiveRefreshTile } from './liveRefresh.mjs';
 
@@ -30,12 +32,9 @@ export async function loadTile(key, { env, cache = null, bypassCache = false }) 
   const obj = await env.FUEL_TILES.get(key);
   if (!obj) return null;
   const buf = await obj.arrayBuffer();
-  let tile;
-  if (key.endsWith('.gz')) {
-    tile = await gunzipJson(buf);
-  } else {
-    tile = JSON.parse(new TextDecoder().decode(buf));
-  }
+  const tile = key.endsWith('.gz')
+    ? await gunzipJson(buf)
+    : JSON.parse(new TextDecoder().decode(buf));
   if (cache) {
     await cache.put(
       cacheUrl,
@@ -50,20 +49,35 @@ export async function loadTile(key, { env, cache = null, bypassCache = false }) 
   return tile;
 }
 
+// Bounding-box prefilter + exact spherical radius filter BEFORE unpacking compact v2 tuples.
 function collectTileEntries(tiles, input) {
+  const latDeg = input.radiusMiles / 68.7;
+  const cosLat = Math.max(0.05, Math.cos((input.latitude * Math.PI) / 180));
+  const lonDeg = input.radiusMiles / (68.7 * cosLat);
+  const minLat = input.latitude - latDeg;
+  const maxLat = input.latitude + latDeg;
+  const minLon = input.longitude - lonDeg;
+  const maxLon = input.longitude + lonDeg;
+
   const seen = new Set();
   const entries = [];
   for (const tile of tiles) {
     if (!tile || !Array.isArray(tile.stations)) continue;
-    for (const entry of tile.stations) {
-      const station = entry?.station;
-      const id = String(station?.id || '');
+    for (const raw of tile.stations) {
+      const isArr = Array.isArray(raw);
+      const id = isArr ? raw[0] : String(raw?.station?.id || '');
       if (!id || seen.has(id)) continue;
-      if (!Number.isFinite(station.latitude) || !Number.isFinite(station.longitude)) continue;
-      const distanceMiles = calculateDistanceMiles(input, station);
+      const lat = isArr ? raw[1] : raw?.station?.latitude;
+      const lon = isArr ? raw[2] : raw?.station?.longitude;
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+      // Fast bbox reject avoids trig + object allocation for >90% of stations in 1.0° metro tiles.
+      if (lat < minLat || lat > maxLat) continue;
+      if (minLon >= -180 && maxLon <= 180 && (lon < minLon || lon > maxLon)) continue;
+
+      const distanceMiles = calculateDistanceMiles(input, { latitude: lat, longitude: lon });
       if (distanceMiles > input.radiusMiles) continue;
       seen.add(id);
-      entries.push({ entry, tile, distanceMiles });
+      entries.push({ entry: unpackStationRow(raw), tile, distanceMiles });
     }
   }
   return entries;
@@ -103,6 +117,22 @@ function buildLocalTrendRowsFromEntries(matchedEntries, fuelType, now) {
 
   rows.sort((a, b) => a.created_at.localeCompare(b.created_at) || a.station_id.localeCompare(b.station_id));
   return rows;
+}
+
+// Compact bundled local history for instant Trends hydration from a single Home response.
+// Avoids repeating station_name/lat/lon/provider_id/fuel_type thousands of times.
+function buildCompactHistoryForBundle(rows, visibleIds) {
+  const byStation = {};
+  for (const row of rows) {
+    if (visibleIds && visibleIds.size > 0 && !visibleIds.has(row.station_id)) continue;
+    let list = byStation[row.station_id];
+    if (!list) {
+      list = [];
+      byStation[row.station_id] = list;
+    }
+    list.push([row.price, row.created_at, row.updated_at_source]);
+  }
+  return byStation;
 }
 
 export function buildCompactLocalTrends(rows, visibleStationIds) {
@@ -166,6 +196,9 @@ export async function handleNearby({ input: rawInput, env, ctx = null, cache = n
     tileSpecs.map((spec) => loadTile(spec.key, { env, cache, bypassCache: input.forceRefresh }))
   );
 
+  const matched = collectTileEntries(loadedTiles, input);
+  const matchedIds = new Set(matched.map(({ entry }) => String(entry.station.id)));
+
   // Trigger bounded Tier-2 live refresh for the user's primary tile without blocking response.
   const liveEnabled = String(env.LIVE_REFRESH_ENABLED || 'false') === 'true';
   const liveTtlMs = Math.max(60, Number(env.LIVE_REFRESH_TTL_SECONDS || 300)) * 1000;
@@ -183,6 +216,7 @@ export async function handleNearby({ input: rawInput, env, ctx = null, cache = n
     const refreshPromise = refreshTileLive({
       tile: primaryTile,
       key: primaryIndex >= 0 ? primaryKey : tileSpecs[loadedTiles.indexOf(primaryTile)].key,
+      focusIds: matchedIds,
       env,
       cache,
       fetchImpl,
@@ -195,7 +229,6 @@ export async function handleNearby({ input: rawInput, env, ctx = null, cache = n
     }
   }
 
-  const matched = collectTileEntries(loadedTiles, input);
   const observed = new Map(matched.map(({ entry }) => [String(entry.station.id), entry.observedAt]));
   const normalized =
     normalizeGasBuddyResponse({
@@ -226,12 +259,14 @@ export async function handleNearby({ input: rawInput, env, ctx = null, cache = n
   const visibleIds = new Set(quotes.map((q) => String(q.stationId)));
   const trendRows = buildLocalTrendRowsFromEntries(matched, input.fuelType, now);
   const localTrends = buildCompactLocalTrends(trendRows, visibleIds);
+  const localHistoryByStation = buildCompactHistoryForBundle(trendRows, visibleIds);
 
   return {
     version: 1,
     source: 'national-cache',
     quotes,
     localTrends,
+    localHistoryByStation,
     summary: {
       stationCount: matched.length,
       quoteCount: quotes.length,
@@ -303,7 +338,6 @@ export async function handleIngestBatch({ body, env, cache = null }) {
     throw new ServiceError('INVALID_BATCH', 400);
   }
 
-  // Group incoming station updates and daily snapshots by tile key.
   const byTile = new Map();
   const ensureBucket = (key) => {
     let bucket = byTile.get(key);
@@ -338,13 +372,19 @@ export async function handleIngestBatch({ body, env, cache = null }) {
 
   for (const [key, bucket] of byTile.entries()) {
     const existing = (await loadTile(key, { env, cache, bypassCache: true })) || {
-      v: 1,
+      v: 2,
       key,
       updatedAt: observedAt,
       days: [],
       stations: [],
     };
     const days = Array.isArray(existing.days) ? [...existing.days] : [];
+    const stationMap = new Map();
+    for (const raw of existing.stations) {
+      const entry = unpackStationRow(raw);
+      stationMap.set(String(entry.station.id), entry);
+    }
+
     const ensureDayIndex = (dayStr) => {
       let idx = days.indexOf(dayStr);
       if (idx !== -1) return idx;
@@ -352,7 +392,7 @@ export async function handleIngestBatch({ body, env, cache = null }) {
       days.sort();
       while (days.length > 8) {
         days.shift();
-        for (const entry of existing.stations) {
+        for (const entry of stationMap.values()) {
           if (!entry.daily) continue;
           for (const series of Object.values(entry.daily)) {
             if (Array.isArray(series)) series.shift();
@@ -362,20 +402,19 @@ export async function handleIngestBatch({ body, env, cache = null }) {
       return days.indexOf(dayStr);
     };
 
-    let tileDirty = existing.stations.length === 0;
-    const stationMap = new Map(existing.stations.map((e) => [String(e.station.id), e]));
+    let tileDirty = stationMap.size === 0;
 
     if (bucket.stations.length > 0) {
       const dayIndex = ensureDayIndex(todayUtc);
       for (const s of bucket.stations) {
         const id = String(s.id);
         const prev = stationMap.get(id);
-        const prevPricesSig = prev ? JSON.stringify(prev.station?.prices || []) : null;
+        const prevPricesSig = prev ? JSON.stringify(packStationEntry({ station: prev.station })[13]) : null;
         const mergedStation = prev ? { ...prev.station, ...s } : s;
         mergedStation.offersE85 =
           mergedStation.offersE85 === true ||
           (Array.isArray(mergedStation.prices) && mergedStation.prices.some((p) => p?.fuelProduct === 'e85'));
-        const nextPricesSig = JSON.stringify(mergedStation.prices || []);
+        const nextPricesSig = JSON.stringify(packStationEntry({ station: mergedStation })[13]);
         const pricesChanged = prevPricesSig !== nextPricesSig || !prev || prev.station?.offersE85 !== mergedStation.offersE85;
 
         const daily = prev?.daily ? { ...prev.daily } : {};
@@ -398,11 +437,7 @@ export async function handleIngestBatch({ body, env, cache = null }) {
 
         if (pricesChanged || dailyChanged) {
           tileDirty = true;
-          stationMap.set(id, {
-            station: mergedStation,
-            observedAt,
-            daily,
-          });
+          stationMap.set(id, { station: mergedStation, observedAt, daily });
           stationsMerged += 1;
         }
       }
@@ -443,12 +478,12 @@ export async function handleIngestBatch({ body, env, cache = null }) {
     }
 
     const nextTile = {
-      v: 1,
+      v: 2,
       key,
       updatedAt: observedAt,
       liveRefreshedAt: observedAt,
       days,
-      stations: [...stationMap.values()],
+      stations: [...stationMap.values()].map(packStationEntry),
     };
     const compressed = await gzipJson(nextTile);
     await env.FUEL_TILES.put(key, compressed, {
@@ -464,13 +499,13 @@ export async function handleIngestBatch({ body, env, cache = null }) {
 }
 
 const SYNC_LOG_KEY = 'stats/sync-log.json';
-const MAX_SYNC_LOG_ENTRIES = 168; // 7 days of hourly syncs
+const MAX_SYNC_LOG_ENTRIES = 168;
 const R2_FREE_MONTHLY_WRITES = 1_000_000;
 
 export async function handleSyncComplete({ body, env }) {
   const nowIso = new Date().toISOString();
   const manifestObj = await env.FUEL_TILES.get('manifest.json');
-  const prevManifest = manifestObj ? await manifestObj.json() : { version: 1, days: [] };
+  const prevManifest = manifestObj ? await manifestObj.json() : { version: 2, days: [] };
 
   const logObj = await env.FUEL_TILES.get(SYNC_LOG_KEY);
   const log = logObj ? await logObj.json() : [];
@@ -478,7 +513,7 @@ export async function handleSyncComplete({ body, env }) {
   const tilesUpdated = Number(body?.tilesUpdated || 0);
   const tilesSkipped = Number(body?.tilesSkipped || 0);
   const nationalScopesUpdated = Number(body?.nationalScopesUpdated || 0);
-  const r2WritesThisRun = tilesUpdated + nationalScopesUpdated + 2; // +manifest +sync-log
+  const r2WritesThisRun = tilesUpdated + nationalScopesUpdated + 2;
 
   const entry = {
     syncedAt: nowIso,
@@ -510,6 +545,8 @@ export async function handleSyncComplete({ body, env }) {
 
   const nextManifest = {
     ...prevManifest,
+    version: 2,
+    tileDegrees: 1.0,
     latestRunId: entry.runId ?? prevManifest.latestRunId ?? null,
     latestSlotAt: entry.slotAt ?? prevManifest.latestSlotAt ?? null,
     lastSyncedAt: nowIso,
