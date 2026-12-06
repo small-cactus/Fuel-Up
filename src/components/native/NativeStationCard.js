@@ -30,10 +30,11 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
     compact, wordmark, onNavigate, onGoTelemetry, onLayout, isRefreshing = false, errorMsg, emptyTitle, presentation, getStation }) {
     const { fontScale, width } = useWindowDimensions();
     const scale = Math.min(fontScale, 2);
+    const wordmarkScale = 1.15 * fontScale;
     // Carousel insets and card padding take 68pt. Stack the controls when a
     // single line would compress the logo differently depending on the rating.
     const titleWidth = width - 68;
-    const stacked = fontScale > 1.3 || (Boolean(wordmark) && titleWidth < 276 * scale);
+    const stacked = fontScale > 1.3 || (Boolean(wordmark) && titleWidth < 290 * scale);
     const grade = getFuelGradeMeta(fuelGrade);
     const card = presentation || createStationCardPresentation(station, fuelGrade, now, { distanceText, relativeTime });
     const { price, rating, details, detailsPrefix, ageText } = card;
@@ -92,9 +93,9 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
     );
 
     const stickerSpacing = 6 * scale;
-    const wordmarkWidth = Math.max(1, Math.min(92 * scale, titleWidth - (showRankBadge ? 42 * scale + stickerSpacing : 0)));
+    const wordmarkWidth = Math.max(1, Math.min(92 * wordmarkScale, titleWidth - (showRankBadge ? 42 * scale + stickerSpacing : 0)));
     const wordmarkView = wordmark && (
-        <StationWordmark artwork={wordmark} stationName={name} scale={scale} slotWidth={wordmarkWidth} />
+        <StationWordmark artwork={wordmark} stationName={name} scale={wordmarkScale} slotWidth={wordmarkWidth} />
     );
     const rankBadge = showRankBadge ? <StationRankSticker label={formatRankLabel(rank)} scale={scale} /> : null;
     const stationTitle = wordmarkView ? (

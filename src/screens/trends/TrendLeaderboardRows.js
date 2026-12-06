@@ -10,8 +10,7 @@ const wordmarks = require.context('../../../modules/fuel-up-map-kit-routing/ios/
 
 export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, isDark, themeColors, national = false }) {
     const { fontScale } = useWindowDimensions();
-    const scale = Math.min(fontScale, 2);
-    const logoScale = 1.3 * scale;
+    const logoScale = 1.3 * fontScale;
     const stacked = fontScale > 1.3;
     const textColor = { color: themeColors.text };
     const secondaryColor = { color: themeColors.textOpacity };
