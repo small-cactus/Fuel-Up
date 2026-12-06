@@ -13,31 +13,28 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 
 // Native iOS Liquid Glass pill shown while cruising on an interstate/highway.
-// Follows AGENTS.md: zero borders on Liquid Glass, native SwiftUI glass button,
-// full dark/light theme support, single tap switches between highway corridor and nearby search.
+// Phrased as "Traveling along <Road>" so it never implies Fuel Up knows the driver's destination.
+// Follows AGENTS.md: zero borders on Liquid Glass, native SwiftUI glass button, dark/light support.
 export default function HighwayCorridorPill({
     roadName,
-    corridorLengthMiles,
     stationCount,
     enabled,
     isDark,
     onToggle,
 }) {
     const { fontScale } = useWindowDimensions();
-    const miles = Number.isFinite(corridorLengthMiles) && corridorLengthMiles > 0
-        ? Math.round(corridorLengthMiles)
-        : null;
-    const road = roadName || 'Highway';
+    const cleanedRoad = typeof roadName === 'string' ? roadName.trim() : '';
+    const hasSpecificRoad = cleanedRoad.length > 0 && cleanedRoad.toLowerCase() !== 'highway';
 
     const title = enabled
-        ? (miles ? `${road} · ${miles} mi ahead` : `${road} · Ahead`)
-        : `Resume ${road}`;
+        ? (hasSpecificRoad ? `Traveling along ${cleanedRoad}` : 'Traveling along highway')
+        : (hasSpecificRoad ? `Search along ${cleanedRoad}` : 'Search along highway');
     const icon = enabled ? 'road.lanes' : 'location.north.line.fill';
     const accentColor = isDark ? '#4DA3FF' : '#007AFF';
     const textColor = enabled ? (isDark ? '#FFFFFF' : '#000000') : accentColor;
     const a11yLabel = enabled
-        ? `${road} highway search active, showing ${stationCount || 0} stations ahead`
-        : `Standard nearby search active while on ${road}`;
+        ? `${title}, showing ${stationCount || 0} stations ahead`
+        : `Standard nearby search active while on ${cleanedRoad || 'highway'}`;
     const a11yHint = enabled
         ? 'Tap to switch back to standard nearby radius'
         : 'Tap to search ahead along this highway';

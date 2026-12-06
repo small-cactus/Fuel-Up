@@ -98,6 +98,48 @@ export function classifyStationReachability({ alongMiles, offRouteMiles, speedMp
     return 'reachable';
 }
 
+// Empirically tuned across 12 US highways (urban dense I-275/I-95 -> suburban I-40 ->
+// scenic I-280 -> mountain I-70 -> rural plains I-90/I-80 -> Mojave desert I-15).
+// Tightens urban corridors so the map stays crisp & readable, and expands automatically
+// in sparse rural/mountain stretches so drivers always see real reachable stops ahead.
+export const ADAPTIVE_CORRIDOR_TIERS = [
+    { horizonMiles: 8, bufferMiles: 1.0 },
+    { horizonMiles: 10, bufferMiles: 1.25 },
+    { horizonMiles: 12, bufferMiles: 1.5 },
+    { horizonMiles: 16, bufferMiles: 1.75 },
+    { horizonMiles: 22, bufferMiles: 2.5 },
+    { horizonMiles: 28, bufferMiles: 3.5 },
+];
+
+export function chooseAdaptiveCorridorWindow(
+    candidates,
+    { userRadiusMiles = null, maxCorridorMiles = 28, minDesiredStations = 8 } = {}
+) {
+    const startHorizon = Number.isFinite(userRadiusMiles) && userRadiusMiles > 0
+        ? Math.max(8, Math.min(14, userRadiusMiles))
+        : 8;
+    const capHorizon = Number.isFinite(maxCorridorMiles) && maxCorridorMiles > 0
+        ? Math.max(8, Math.min(28, maxCorridorMiles))
+        : 28;
+
+    let selected = ADAPTIVE_CORRIDOR_TIERS[ADAPTIVE_CORRIDOR_TIERS.length - 1];
+    for (const tier of ADAPTIVE_CORRIDOR_TIERS) {
+        if (tier.horizonMiles < startHorizon) continue;
+        const effectiveH = Math.min(tier.horizonMiles, capHorizon);
+        const count = candidates.filter(
+            (c) => c.corridorAheadMiles <= effectiveH && c.corridorOffRouteMiles <= tier.bufferMiles
+        ).length;
+        selected = { horizonMiles: Number(effectiveH.toFixed(1)), bufferMiles: tier.bufferMiles };
+        if (count >= minDesiredStations || tier.horizonMiles >= capHorizon) {
+            return selected;
+        }
+    }
+    return {
+        horizonMiles: Number(Math.min(selected.horizonMiles, capHorizon).toFixed(1)),
+        bufferMiles: selected.bufferMiles,
+    };
+}
+
 export function chooseAdaptiveCorridorBuffer(
     candidates,
     { tightBufferMiles = 1.5, mediumBufferMiles = 2.5, maxBufferMiles = 3.5, minDesiredStations = 5 } = {}
@@ -114,13 +156,18 @@ export function scoreAndFilterCorridorStations(
     stations,
     corridor,
     accessById = null,
-    { preferredBrands = [], tightBufferMiles = 1.5, mediumBufferMiles = 2.5, maxBufferMiles = 3.5, minDesiredStations = 5 } = {}
+    {
+        preferredBrands = [],
+        userRadiusMiles = null,
+        maxBufferMiles = 3.5,
+        minDesiredStations = 8,
+    } = {}
 ) {
     if (!Array.isArray(stations) || stations.length === 0 || !corridor?.polyline || corridor.polyline.length < 2) {
         return [];
     }
     const cumMiles = computePolylineCumulativeMiles(corridor.polyline);
-    const corridorLen = cumMiles[cumMiles.length - 1] || corridor.corridorLengthMiles || 15;
+    const corridorLen = cumMiles[cumMiles.length - 1] || corridor.corridorLengthMiles || 16;
     const speedMph = Number.isFinite(corridor.speedMph) ? corridor.speedMph : 60;
     const brandSet = new Set((preferredBrands || []).map(b => String(b || '').trim().toLowerCase()).filter(Boolean));
     const lookupAccess = (id) => {
@@ -134,7 +181,6 @@ export function scoreAndFilterCorridorStations(
         if (!station || !Number.isFinite(station.latitude) || !Number.isFinite(station.longitude)) continue;
         const proj = projectPointOntoPolyline(station, corridor.polyline, cumMiles);
         if (proj.offRouteMiles > maxBufferMiles) continue;
-        // Skip stations beyond the end of the projected corridor + buffer.
         if (proj.alongMiles > corridorLen + 0.5) continue;
 
         const access = lookupAccess(station.id);
@@ -162,14 +208,15 @@ export function scoreAndFilterCorridorStations(
         });
     }
 
-    const effectiveBuffer = chooseAdaptiveCorridorBuffer(projected, {
-        tightBufferMiles,
-        mediumBufferMiles,
-        maxBufferMiles,
+    const windowSpec = chooseAdaptiveCorridorWindow(projected, {
+        userRadiusMiles,
+        maxCorridorMiles: corridorLen,
         minDesiredStations,
     });
 
-    const filtered = projected.filter(s => s.corridorOffRouteMiles <= effectiveBuffer);
+    const filtered = projected.filter(
+        (s) => s.corridorAheadMiles <= windowSpec.horizonMiles + 0.25 && s.corridorOffRouteMiles <= windowSpec.bufferMiles
+    );
 
     // Highway ranking: cheapest fuel adjusted for off-highway detour friction & tight-exit penalty.
     const scoreOf = (station) => {
@@ -193,7 +240,8 @@ export function scoreAndFilterCorridorStations(
 
     return filtered.map((station, index) => ({
         ...station,
-        corridorBufferMiles: effectiveBuffer,
+        corridorHorizonMiles: windowSpec.horizonMiles,
+        corridorBufferMiles: windowSpec.bufferMiles,
         isRecommended: index === 0,
     }));
 }

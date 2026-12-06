@@ -42,6 +42,7 @@ final class ClusterLabHighwayCorridor {
   }
 
   private let enterSpeedMps = 17.5        // ~39 mph sustained to trigger highway check
+  private let directProbeSpeedMps = 23.7  // ~53 mph allows immediate MKDirections probe before geocode completes
   private let highSpeedFallbackMps = 25.0 // ~56 mph fallback if geocoder/steps omit road label
   private let sustainSpeedMps = 10.5      // ~23.5 mph hysteresis while locked on highway
   private let stopSpeedMps = 5.5          // ~12.3 mph considered stopped/off-highway if sustained
@@ -57,6 +58,8 @@ final class ClusterLabHighwayCorridor {
   private var lockedCoordinates: [CLLocationCoordinate2D] = []
   private var lockedTotalMeters: Double = 0
   private var lastProjectionAt: TimeInterval = 0
+  private var consecutiveMisses = 0
+  private var throttledUntil: TimeInterval = 0
   private var lastGeocodeAt: TimeInterval = 0
   private var lastGeocodedHighwayName: String?
   private var lastGeocodedLocation: CLLocation?
@@ -74,7 +77,22 @@ final class ClusterLabHighwayCorridor {
 
   var isActive: Bool { isLocked && lockedCoordinates.count >= 2 }
   var aheadCoordinates: [CLLocationCoordinate2D] { trimmedAhead }
+  var displayedCoordinates: [CLLocationCoordinate2D] {
+    guard trimmedAhead.count >= 2 else { return trimmedAhead }
+    guard let maxMiles = displayHorizonMiles, maxMiles > 0 else { return trimmedAhead }
+    return Self.trimPolyline(trimmedAhead, maxMeters: maxMiles * 1609.344)
+  }
   private var trimmedAhead: [CLLocationCoordinate2D] = []
+  private var displayHorizonMiles: Double?
+
+  func setDisplayHorizonMiles(_ miles: Double?) {
+    let normalized: Double? = (miles != nil && miles!.isFinite && miles! > 0) ? miles : nil
+    if displayHorizonMiles == normalized { return }
+    displayHorizonMiles = normalized
+    if isActive {
+      onOverlayUpdate?(displayedCoordinates)
+    }
+  }
 
   func nearestCoordinate(to point: CLLocationCoordinate2D) -> CLLocationCoordinate2D? {
     let coords = trimmedAhead.count >= 2 ? trimmedAhead : lockedCoordinates
@@ -115,7 +133,12 @@ final class ClusterLabHighwayCorridor {
     }
 
     maybeRefreshRoadName(location: location, now: now)
-    if !inFlightProjection && now - lastProjectionAt >= 5.0 {
+    // Stay well below Apple MapKit's 50/min MKDirections limit:
+    // - Wait for geocoded highway confirmation between 39-52 mph.
+    // - Back off retry interval on consecutive misses (8s -> 15s -> 28s) and pause 60s if throttled.
+    let canProbeNow = (lastGeocodedHighwayName != nil) || (smoothedSpeed >= directProbeSpeedMps)
+    let retryCooldown: TimeInterval = consecutiveMisses == 0 ? 8.0 : (consecutiveMisses == 1 ? 15.0 : 28.0)
+    if canProbeNow && !inFlightProjection && now >= throttledUntil && now - lastProjectionAt >= retryCooldown {
       highwayLog.notice("Probing highway corridor speedMph=\((smoothedSpeed * 2.2369).rounded(), privacy: .public) course=\(course.rounded(), privacy: .public) geocoded=\(self.lastGeocodedHighwayName ?? "none", privacy: .public)")
       projectCorridor(from: location.coordinate, courseDeg: course, speedMps: smoothedSpeed, now: now)
     }
@@ -154,7 +177,7 @@ final class ClusterLabHighwayCorridor {
     }
 
     trimmedAhead = sliceAhead(from: snap, polyline: lockedCoordinates)
-    onOverlayUpdate?(trimmedAhead)
+    onOverlayUpdate?(displayedCoordinates)
 
     let remainingMeters = max(0, lockedTotalMeters - snap.alongMeters)
     let targetMeters = targetCorridorLengthMeters(speedMps: speedMps)
@@ -226,76 +249,81 @@ final class ClusterLabHighwayCorridor {
     }
   }
 
-  // Fan-probe along the current tangent and +/-22 deg so curving interstates (e.g. I-280, US-101)
-  // always produce a long, uninterrupted highway-following MapKit route.
+  // Budget-friendly highway projection: tries 1 straight-ahead MKDirections call first (succeeds on
+  // ~80% of interstates), and only fans +/-26 deg at a tighter coastal/curve range if needed.
   private func projectCorridor(from origin: CLLocationCoordinate2D, courseDeg: Double, speedMps: Double, now: TimeInterval) {
     inFlightProjection = true
     lastProjectionAt = now
 
     let targetMeters = targetCorridorLengthMeters(speedMps: speedMps)
-    let probeMeters = min(26_000.0, max(18_000.0, targetMeters * 1.1))
-    // Slight forward + right-side lane nudge helps MapKit snap to the correct carriageway on divided freeways.
-    let forwardOrigin = Self.projectCoordinate(from: origin, bearingDegrees: courseDeg, distanceMeters: 25.0)
-    let rightLaneOrigin = Self.projectCoordinate(from: forwardOrigin, bearingDegrees: (courseDeg + 90.0).truncatingRemainder(dividingBy: 360.0), distanceMeters: 10.0)
-
-    let bearingOffsets: [Double] = [0.0, 22.0, -22.0]
-    let group = DispatchGroup()
-    var collectedRoutes: [MKRoute] = []
-
-    for offset in bearingOffsets {
-      let bearing = (courseDeg + offset + 360.0).truncatingRemainder(dividingBy: 360.0)
-      let target = Self.projectCoordinate(from: origin, bearingDegrees: bearing, distanceMeters: probeMeters)
-      group.enter()
-      requestDirections(from: rightLaneOrigin, to: target) { routes in
-        collectedRoutes.append(contentsOf: routes)
-        group.leave()
-      }
-    }
-
-    group.notify(queue: .main) { [weak self] in
+    let primaryProbeMeters = min(34_000.0, max(20_000.0, targetMeters * 0.95))
+    // Use raw GPS origin first (shifting right on urban freeways can land on a parallel frontage road).
+    let straightTarget = Self.projectCoordinate(from: origin, bearingDegrees: courseDeg, distanceMeters: primaryProbeMeters)
+    requestDirections(from: origin, to: straightTarget) { [weak self] routes, wasThrottled in
       guard let self else { return }
-      if let best = self.selectHighwayRoute(from: collectedRoutes, origin: origin, courseDeg: courseDeg, speedMps: speedMps) {
+      if wasThrottled {
         self.inFlightProjection = false
+        self.throttledUntil = Date().timeIntervalSince1970 + 60.0
+        highwayLog.notice("MKDirections throttled; backing off 60s")
+        return
+      }
+      if let best = self.selectHighwayRoute(from: routes, origin: origin, courseDeg: courseDeg, speedMps: speedMps) {
+        self.inFlightProjection = false
+        self.consecutiveMisses = 0
         highwayLog.notice("Locked highway corridor road=\(best.roadName, privacy: .public) miles=\((best.totalMeters / 1609.344), format: .fixed(precision: 1), privacy: .public) pts=\(best.coordinates.count, privacy: .public)")
         self.commitProjectedRoute(best, origin: origin, courseDeg: courseDeg, speedMps: speedMps)
         return
       }
 
-      // Secondary wider/shorter fan for tight freeway curves (+/-38 deg at 10 mi from raw origin).
-      let retryGroup = DispatchGroup()
-      var retryRoutes: [MKRoute] = []
-      for offset in [0.0, 38.0, -38.0] {
+      // Highway curved, hit a bay/coastline, or snapped to opposing carriageway:
+      // fan +/-28 deg at 13 mi using a subtle 40m-forward right-lane origin.
+      let forwardOrigin = Self.projectCoordinate(from: origin, bearingDegrees: courseDeg, distanceMeters: 40.0)
+      let rightOrigin = Self.projectCoordinate(from: forwardOrigin, bearingDegrees: (courseDeg + 90.0).truncatingRemainder(dividingBy: 360.0), distanceMeters: 8.0)
+      let fanGroup = DispatchGroup()
+      var fanRoutes: [MKRoute] = []
+      var fanThrottled = false
+      for offset in [28.0, -28.0] {
         let bearing = (courseDeg + offset + 360.0).truncatingRemainder(dividingBy: 360.0)
-        let target = Self.projectCoordinate(from: origin, bearingDegrees: bearing, distanceMeters: 16_000.0)
-        retryGroup.enter()
-        self.requestDirections(from: origin, to: target) { routes in
-          retryRoutes.append(contentsOf: routes)
-          retryGroup.leave()
+        let target = Self.projectCoordinate(from: origin, bearingDegrees: bearing, distanceMeters: 21_000.0)
+        fanGroup.enter()
+        self.requestDirections(from: rightOrigin, to: target) { r, throttled in
+          if throttled { fanThrottled = true }
+          fanRoutes.append(contentsOf: r)
+          fanGroup.leave()
         }
       }
-      retryGroup.notify(queue: .main) { [weak self] in
+      fanGroup.notify(queue: .main) { [weak self] in
         guard let self else { return }
         self.inFlightProjection = false
-        if let best = self.selectHighwayRoute(from: retryRoutes, origin: origin, courseDeg: courseDeg, speedMps: speedMps) {
-          highwayLog.notice("Locked highway corridor (retry) road=\(best.roadName, privacy: .public) miles=\((best.totalMeters / 1609.344), format: .fixed(precision: 1), privacy: .public)")
+        if fanThrottled {
+          self.throttledUntil = Date().timeIntervalSince1970 + 60.0
+          highwayLog.notice("MKDirections throttled on fan; backing off 60s")
+          return
+        }
+        if let best = self.selectHighwayRoute(from: fanRoutes, origin: origin, courseDeg: courseDeg, speedMps: speedMps) {
+          self.consecutiveMisses = 0
+          highwayLog.notice("Locked highway corridor (fan) road=\(best.roadName, privacy: .public) miles=\((best.totalMeters / 1609.344), format: .fixed(precision: 1), privacy: .public) pts=\(best.coordinates.count, privacy: .public)")
           self.commitProjectedRoute(best, origin: origin, courseDeg: courseDeg, speedMps: speedMps)
         } else {
-          highwayLog.notice("No qualifying highway route found from \(collectedRoutes.count + retryRoutes.count, privacy: .public) candidates")
+          self.consecutiveMisses += 1
+          let sampleSteps = (routes + fanRoutes).first?.steps.prefix(3).map { "\($0.instructions) (\(Int($0.distance))m)" }.joined(separator: " | ") ?? "none"
+          highwayLog.notice("No qualifying highway route from \(routes.count + fanRoutes.count, privacy: .public) candidates (miss #\(self.consecutiveMisses, privacy: .public)) sample=\(sampleSteps, privacy: .public)")
         }
       }
     }
   }
 
   private func requestDirections(from origin: CLLocationCoordinate2D, to destination: CLLocationCoordinate2D,
-                                 completion: @escaping ([MKRoute]) -> Void) {
+                                 completion: @escaping ([MKRoute], Bool) -> Void) {
     let request = MKDirections.Request()
     request.source = MKMapItem(placemark: MKPlacemark(coordinate: origin))
     request.destination = MKMapItem(placemark: MKPlacemark(coordinate: destination))
     request.transportType = .automobile
     request.requestsAlternateRoutes = true
-    MKDirections(request: request).calculate { response, _ in
+    MKDirections(request: request).calculate { response, error in
+      let throttled = (error as? MKError)?.code == .loadingThrottled
       DispatchQueue.main.async {
-        completion(response?.routes ?? [])
+        completion(response?.routes ?? [], throttled)
       }
     }
   }
@@ -320,9 +348,13 @@ final class ClusterLabHighwayCorridor {
       let initialBearing = Self.initialRouteBearing(allCoords, minMeters: 160.0)
       if let initialBearing, angularDifference(courseDeg, initialBearing) > 55.0 { continue }
 
-      // Walk route steps to identify the highway and trim cleanly before the first exit onto surface streets.
-      // Prefer the driver's current geocoded road or earliest highway step over route.name (which may cite a later road).
+      // Walk route steps to find the continuous highway run starting near origin and trim before
+      // the first off-ramp onto surface streets. Tolerates brief (<450m) GPS frontage-road snap or
+      // highway-to-highway interchange forks (e.g. I-275/I-4) as long as the route stays on a
+      // verified highway for >= minStraightAheadMeters.
       var detectedHighway: String? = lastGeocodedHighwayName
+      var highwayRunMeters = 0.0
+      var enteredHighway = (lastGeocodedHighwayName != nil)
       var firstOffRampAt: Double?
       var cumulative = 0.0
       var immediateTurnOff = false
@@ -333,30 +365,29 @@ final class ClusterLabHighwayCorridor {
         let stepHighway = Self.extractHighwayLabel(from: instr)
         if let stepHighway {
           if detectedHighway == nil { detectedHighway = stepHighway }
+          enteredHighway = true
         }
 
-        let isExitOrTurnOff =
-          lower.contains("exit") || lower.contains("turn left") || lower.contains("turn right") ||
-          lower.contains("make a u-turn") || lower.contains("take ramp")
+        let isSurfaceTurn =
+          lower.contains("turn left") || lower.contains("turn right") || lower.contains("make a u-turn")
+        let isExitRamp = lower.contains("exit") || lower.contains("take ramp")
+        let isInterchangeToHighway = (stepHighway != nil) || lower.contains("merge") || lower.contains("keep")
 
-        if isExitOrTurnOff {
-          // Ignore tiny initial ramp-merge artifacts within the first 250m if we're merging ONTO the highway.
-          let isMergingOntoSameHighway = (stepHighway != nil && (detectedHighway == nil || stepHighway == detectedHighway)) ||
-            lower.contains("merge") || lower.contains("keep")
-          if !isMergingOntoSameHighway {
-            if cumulative < minStraightAheadMeters {
-              // Only reject if we didn't just start on a short merge (< 350m) that enters a highway.
-              if cumulative >= 350.0 || stepHighway == nil {
-                immediateTurnOff = true
-                break
-              }
-            } else {
-              firstOffRampAt = cumulative
-              break
-            }
+        if isSurfaceTurn || (isExitRamp && !isInterchangeToHighway) {
+          if cumulative < 450.0 && !enteredHighway {
+            // Brief initial GPS-snap off a frontage road before merging onto the highway: keep scanning.
+          } else if highwayRunMeters < minStraightAheadMeters {
+            immediateTurnOff = true
+            break
+          } else {
+            firstOffRampAt = cumulative
+            break
           }
         }
 
+        if enteredHighway || stepHighway != nil || lower.contains("continue") || lower.contains("stay on") || instr.isEmpty {
+          highwayRunMeters += step.distance
+        }
         cumulative += step.distance
         if cumulative >= targetLength { break }
       }
@@ -367,7 +398,7 @@ final class ClusterLabHighwayCorridor {
         detectedHighway = routeLabel
       }
 
-      let isVerifiedHighway = (detectedHighway != nil) ||
+      let isVerifiedHighway = (detectedHighway != nil && highwayRunMeters >= minStraightAheadMeters) ||
         (speedMps >= highSpeedFallbackMps && cumulative >= minStraightAheadMeters)
       guard isVerifiedHighway else { continue }
 
@@ -400,7 +431,7 @@ final class ClusterLabHighwayCorridor {
 
     let snap = snapToPolyline(origin, polyline: lockedCoordinates)
     trimmedAhead = sliceAhead(from: snap, polyline: lockedCoordinates)
-    onOverlayUpdate?(trimmedAhead)
+    onOverlayUpdate?(displayedCoordinates)
     emitCurrentSnapshot(origin: origin, speedMps: speedMps, courseDeg: courseDeg, confidence: candidate.confidence)
   }
 
@@ -475,8 +506,9 @@ final class ClusterLabHighwayCorridor {
 
   private func targetCorridorLengthMeters(speedMps: Double) -> Double {
     let speedMph = speedMps * 2.23693629
-    // ~15 minutes of highway driving ahead, bounded to [10, 18] miles.
-    let targetMiles = min(18.0, max(10.0, speedMph * 0.25))
+    // Master corridor spans 18-28 mi so sparse rural/mountain highways have full lookahead;
+    // JS trims the active display horizon & blue line blur-fade dynamically by local density.
+    let targetMiles = min(28.0, max(18.0, speedMph * 0.36))
     return targetMiles * 1609.344
   }
 

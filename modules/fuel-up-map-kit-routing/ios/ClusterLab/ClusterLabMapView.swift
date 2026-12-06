@@ -22,6 +22,7 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
   private var lastCorridorOverlayCoords: [CLLocationCoordinate2D] = []
   private var lastHighwayActive = false
   private var highwayRefitPending = false
+  private var highwayDisplayMiles: Double = 0
   private var overview = true
   private var overviewDestination: MKMapCamera?
   private var fittedOverview: (stations: [ClusterLabStation], bounds: CGRect, location: CGPoint?, camera: MKMapCamera)?
@@ -219,6 +220,22 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     refresh()
   }
 
+  func setHighwayDisplayMiles(_ value: Double) {
+    let normalized = value.isFinite && value > 0 ? value : 0
+    let prev = highwayDisplayMiles
+    highwayDisplayMiles = normalized
+    highwayCorridor.setDisplayHorizonMiles(normalized > 0 ? normalized : nil)
+    // When the adaptive density horizon changes significantly (e.g. urban 8 mi -> rural 18 mi)
+    // while in overview, smoothly refit the Show All view to match the new corridor horizon.
+    if highwayModeEnabled && highwayCorridor.isActive && overview && !cameraMoving && focusedStationId == nil {
+      if prev <= 0 || abs(normalized - prev) >= max(2.0, prev * 0.25) {
+        needsCameraFit = true
+        animateDeferredFit = true
+        refresh()
+      }
+    }
+  }
+
   func setHighwayModeEnabled(_ value: Bool) {
     guard value != highwayModeEnabled else { return }
     highwayModeEnabled = value
@@ -411,7 +428,7 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     focusedStartedAt = 0
     renderer.emphasis.select(nil)
     clearHighwayConnector()
-    let fitted = (highwayModeEnabled && highwayCorridor.isActive && !highwayCorridor.aheadCoordinates.isEmpty)
+    let fitted = (highwayModeEnabled && highwayCorridor.isActive && !highwayCorridor.displayedCoordinates.isEmpty)
       ? fitHighwayCorridorCamera(stations: renderer.stations, animated: !UIAccessibility.isReduceMotionEnabled)
       : fitCamera(to: renderer.stations, animated: !UIAccessibility.isReduceMotionEnabled, mode: "show_all")
     if !fitted { needsCameraFit = true }
@@ -546,7 +563,7 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
       }
     } else if let id = focusedStationId, latestStations.contains(where: { $0.id == id }) {
       focusStation(id)
-    } else if highwayModeEnabled && highwayCorridor.isActive && !highwayCorridor.aheadCoordinates.isEmpty {
+    } else if highwayModeEnabled && highwayCorridor.isActive && !highwayCorridor.displayedCoordinates.isEmpty {
       fitHighwayCorridorCamera(stations: latestStations, animated: animateFit)
     } else {
       fitCamera(to: latestStations, animated: animateFit)
@@ -691,10 +708,13 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
   @discardableResult
   private func fitHighwayCorridorCamera(stations: [ClusterLabStation], animated: Bool) -> Bool {
     guard !isFittingCamera else { return false }
-    let corridorCoords = highwayCorridor.aheadCoordinates
+    let corridorCoords = highwayCorridor.displayedCoordinates
     guard corridorCoords.count >= 2 else { return fitCamera(to: stations, animated: animated) }
 
-    // Frame the driver's blue dot + ahead curved highway line + top ahead stations.
+    // Adaptive Show-All framing for Highway Mode:
+    // Frames the driver's blue dot + the entire active blue horizon (through its blur-fade tip)
+    // + all displayed corridor stations, with generous Liquid Glass safe padding and a minimum
+    // span floor so N-S, E-W, and diagonal highways all read cleanly on every iPhone aspect ratio.
     var rect = MKMapRect.null
     if let user = framingLocation {
       let pt = MKMapPoint(user)
@@ -709,21 +729,39 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
       let pt = MKMapPoint(last)
       rect = rect.union(MKMapRect(x: pt.x, y: pt.y, width: 1, height: 1))
     }
-    for station in stations.prefix(12) {
+    for station in stations.prefix(16) {
       let pt = station.mapPoint
       rect = rect.union(MKMapRect(x: pt.x, y: pt.y, width: 1, height: 1))
     }
     guard !rect.isNull, rect.width > 0 || rect.height > 0 else { return false }
 
+    // Enforce a comfortable minimum corridor span (~3.0 mi) so tight E-W or short segments
+    // never over-zoom or clip pill clusters against the viewport edges.
+    let refLat = framingLocation?.latitude ?? corridorCoords[0].latitude
+    let minSpanMapPoints = 4_800.0 * MKMapPointsPerMeterAtLatitude(refLat)
+    if rect.width < minSpanMapPoints {
+      let pad = (minSpanMapPoints - rect.width) * 0.5
+      rect = MKMapRect(x: rect.minX - pad, y: rect.minY, width: minSpanMapPoints, height: rect.height)
+    }
+    if rect.height < minSpanMapPoints {
+      let pad = (minSpanMapPoints - rect.height) * 0.5
+      rect = MKMapRect(x: rect.minX, y: rect.minY - pad, width: rect.width, height: minSpanMapPoints)
+    }
+
     let insets = UIEdgeInsets(
-      top: safeAreaInsets.top + 96,
-      left: safeAreaInsets.left + 32,
-      bottom: max(safeAreaInsets.bottom + 36, min(overlayBottomInset + 24, bounds.height - safeAreaInsets.top - 120)),
-      right: safeAreaInsets.right + 32
+      top: safeAreaInsets.top + 108,
+      left: safeAreaInsets.left + 38,
+      bottom: max(safeAreaInsets.bottom + 36, min(overlayBottomInset + 26, bounds.height - safeAreaInsets.top - 128)),
+      right: safeAreaInsets.right + 38
     )
     isFittingCamera = true
     defer { isFittingCamera = false }
-    if !animated { mapAnchor.prepareForCameraJump(to: MKMapPoint(x: rect.midX, y: rect.midY).coordinate) }
+    let camera = map.camera.copy() as! MKMapCamera
+    camera.heading = 0; camera.pitch = 0
+    if !animated {
+      map.setCamera(camera, animated: false)
+      mapAnchor.prepareForCameraJump(to: MKMapPoint(x: rect.midX, y: rect.midY).coordinate)
+    }
     map.setVisibleMapRect(rect, edgePadding: insets, animated: animated)
     lastProgrammaticCameraAt = CACurrentMediaTime()
     lastCameraMode = "highway_corridor"

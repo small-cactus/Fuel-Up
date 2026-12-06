@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     chooseAdaptiveCorridorBuffer,
+    chooseAdaptiveCorridorWindow,
     classifyStationReachability,
     formatCorridorDetails,
     minSafeExitLeadMiles,
@@ -154,6 +155,36 @@ test('scoreAndFilterCorridorStations removes passed/off-route stations, ranks by
     assert.match(card.details, /Exit 11 · De Anza Blvd/);
     assert.match(card.details, /\+1 min/);
     assert.match(card.details, /10m ago/);
+});
+
+test('chooseAdaptiveCorridorWindow scales cleanly from urban I-275 (8 mi) to suburban (12 mi) to rural/mountain (22-28 mi)', () => {
+    const urban = Array.from({ length: 10 }, (_, i) => ({
+        corridorAheadMiles: 1.0 + i * 0.65,
+        corridorOffRouteMiles: 0.35,
+    }));
+    assert.deepEqual(chooseAdaptiveCorridorWindow(urban, { userRadiusMiles: 6, maxCorridorMiles: 25 }), {
+        horizonMiles: 8,
+        bufferMiles: 1.0,
+    });
+
+    const suburban = Array.from({ length: 9 }, (_, i) => ({
+        corridorAheadMiles: 1.5 + i * 1.45,
+        corridorOffRouteMiles: 1.35,
+    }));
+    assert.deepEqual(chooseAdaptiveCorridorWindow(suburban, { userRadiusMiles: 8, maxCorridorMiles: 25 }), {
+        horizonMiles: 12,
+        bufferMiles: 1.5,
+    });
+
+    const rural = [
+        { corridorAheadMiles: 4.0, corridorOffRouteMiles: 0.8 },
+        { corridorAheadMiles: 14.0, corridorOffRouteMiles: 1.6 },
+        { corridorAheadMiles: 24.0, corridorOffRouteMiles: 2.8 },
+    ];
+    assert.deepEqual(chooseAdaptiveCorridorWindow(rural, { userRadiusMiles: 8, maxCorridorMiles: 28 }), {
+        horizonMiles: 28,
+        bufferMiles: 3.5,
+    });
 });
 
 test('formatCorridorDetails highlights tight approaching exits clearly', () => {

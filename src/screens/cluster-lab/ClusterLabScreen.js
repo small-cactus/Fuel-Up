@@ -262,6 +262,7 @@ export default function HomeScreen() {
             satelliteView={Boolean(preferences.satelliteView)}
             active={active}
             highwayModeEnabled={highway.highwayModeEnabled && !manualLocationOverride}
+            highwayDisplayMiles={highway.effectiveHorizonMiles}
             overlayBottomInset={stations.length ? overlayHeight + 8 : 0}
             contentReady={loaded && (!stations.length || overlayHeight > 0)}
             revealed={revealed}
@@ -285,7 +286,6 @@ export default function HomeScreen() {
             {highway.showHighwayPill && (
                 <HighwayCorridorPill
                     roadName={highway.corridor.roadName}
-                    corridorLengthMiles={highway.corridor.corridorLengthMiles}
                     stationCount={stations.length}
                     enabled={highway.highwayModeEnabled}
                     isDark={isDark}

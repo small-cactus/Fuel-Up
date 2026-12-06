@@ -36,9 +36,11 @@ export default function useHighwayCorridor({
     const inFlightFetchKeyRef = useRef('');
     const fetchSeqRef = useRef(0);
     const accessSeqRef = useRef(0);
+    const inspectedAccessKeysRef = useRef(new Set());
     const lastAccessSignatureRef = useRef('');
 
     const fuelType = preferences.preferredOctane;
+    const userRadiusMiles = preferences.searchRadiusMiles;
     const minimumRating = preferences.minimumRating;
     const requiresE85 = Boolean(preferences.requiresE85);
     const preferredBrands = preferences.preferredBrands;
@@ -67,6 +69,7 @@ export default function useHighwayCorridor({
             inFlightFetchKeyRef.current = '';
             fetchSeqRef.current += 1;
             accessSeqRef.current += 1;
+            inspectedAccessKeysRef.current.clear();
             lastAccessSignatureRef.current = '';
             return;
         }
@@ -160,7 +163,7 @@ export default function useHighwayCorridor({
             : origin;
         if (!corridorOrigin) return [];
 
-        const wideRadius = Math.max(22, (corridor.corridorLengthMiles || 16) + FETCH_BUFFER_MILES + 2);
+        const wideRadius = Math.max(32, (corridor.corridorLengthMiles || 22) + FETCH_BUFFER_MILES + 2);
         const sourceQuotes = Array.isArray(rawCorridorQuotes) && rawCorridorQuotes.length > 0
             ? rawCorridorQuotes
             : null;
@@ -183,6 +186,7 @@ export default function useHighwayCorridor({
 
         return scoreAndFilterCorridorStations(labStations, corridor, accessById, {
             preferredBrands,
+            userRadiusMiles,
         });
     }, [
         highwayModeActive,
@@ -193,6 +197,7 @@ export default function useHighwayCorridor({
         nearbyStations,
         minimumRating,
         fuelType,
+        userRadiusMiles,
         requiresE85,
         preferredBrands,
         fuelMemberships,
@@ -208,11 +213,18 @@ export default function useHighwayCorridor({
         const head = corridor.polyline[0];
         if (!Array.isArray(head)) return;
 
-        const topCandidates = baseCorridorStations.slice(0, 4);
         const anchorBucket = `${head[0].toFixed(2)},${head[1].toFixed(2)}`;
+        const topCandidates = baseCorridorStations
+            .slice(0, 4)
+            .filter((s) => !inspectedAccessKeysRef.current.has(`${anchorBucket}:${s.id}`));
+        if (topCandidates.length === 0) return;
+
         const sig = `${anchorBucket}:${topCandidates.map((s) => s.id).join(',')}`;
         if (sig === lastAccessSignatureRef.current) return;
         lastAccessSignatureRef.current = sig;
+        for (const s of topCandidates) {
+            inspectedAccessKeysRef.current.add(`${anchorBucket}:${s.id}`);
+        }
         const seq = ++accessSeqRef.current;
 
         (async () => {
@@ -242,10 +254,15 @@ export default function useHighwayCorridor({
         })();
     }, [highwayModeActive, corridor.polyline, corridor.speedMph, baseCorridorStations]);
 
+    const effectiveHorizonMiles = highwayModeActive
+        ? (baseCorridorStations[0]?.corridorHorizonMiles ?? Math.min(12, corridor.corridorLengthMiles || 10))
+        : 0;
+
     return {
         corridor,
         highwayModeEnabled: userEnabled,
         highwayModeActive,
+        effectiveHorizonMiles,
         showHighwayPill: Boolean(active && !manualLocationOverride && corridor.active),
         corridorStations: highwayModeActive && baseCorridorStations.length > 0 ? baseCorridorStations : null,
         onHighwayCorridorChange,

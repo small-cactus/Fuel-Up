@@ -44,6 +44,7 @@ public final class FuelUpMapKitRoutingModule: Module {
       Prop("contentReady") { (view, ready: Bool) in view.setContentReady(ready) }
       Prop("revealed") { (view, revealed: Bool) in view.setRevealed(revealed) }
       Prop("highwayModeEnabled") { (view, enabled: Bool) in view.setHighwayModeEnabled(enabled) }
+      Prop("highwayDisplayMiles") { (view, miles: Double) in view.setHighwayDisplayMiles(miles) }
       Events("onStationSelect", "onOverviewChange", "onMapReady", "onResearchMapInteraction", "onHighwayCorridorChange")
       AsyncFunction("focusStation") { (view: ClusterLabMapView, id: String) in view.focusStation(id) }
       AsyncFunction("showAll") { (view: ClusterLabMapView) in view.showAll() }
