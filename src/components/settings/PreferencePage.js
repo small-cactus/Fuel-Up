@@ -9,6 +9,8 @@ import { useAppState } from '../../AppStateContext';
 import { usePreferences } from '../../PreferencesContext';
 import { useTheme } from '../../ThemeContext';
 import useNativeOnboardingData from '../../screens/onboarding/useNativeOnboardingData';
+import { trackInstallationEvent } from '../../lib/installationTelemetry';
+import { firstSessionTracker } from '../../lib/productTelemetry';
 
 const NativeView = requireNativeViewManager('FuelUpMapKitRouting', 'NativePreferenceView');
 
@@ -32,7 +34,50 @@ export default function PreferencePage({ page }) {
             // Persist only fields owned by this page; onboarding's radius must
             // never replace the user's saved search radius.
             const changes = pageChoices(page, event.choices);
-            setChoices(previous => ({ ...previous, ...changes }));
+            firstSessionTracker.markSettings();
+            setChoices(previous => {
+                if (page === 'fuel') {
+                    if (changes.preferredOctane && changes.preferredOctane !== previous.preferredOctane) {
+                        void trackInstallationEvent('preferences_detail', {
+                            action: 'fuel_grade_changed',
+                            fromGrade: String(previous.preferredOctane || 'regular'),
+                            toGrade: String(changes.preferredOctane),
+                        });
+                    }
+                    if (Boolean(changes.requiresE85) !== Boolean(previous.requiresE85)) {
+                        void trackInstallationEvent('preferences_detail', {
+                            action: 'e85_toggle_changed',
+                            enabled: Boolean(changes.requiresE85),
+                        });
+                    }
+                } else {
+                    const prevBrands = new Set(previous.preferredBrands || []);
+                    const nextBrands = new Set(changes.preferredBrands || []);
+                    const brandsAdded = [...nextBrands].filter(b => !prevBrands.has(b));
+                    const brandsRemoved = [...prevBrands].filter(b => !nextBrands.has(b));
+                    if (brandsAdded.length || brandsRemoved.length) {
+                        void trackInstallationEvent('preferences_detail', {
+                            action: 'brands_updated',
+                            addedCount: brandsAdded.length,
+                            removedCount: brandsRemoved.length,
+                            totalBrands: nextBrands.size,
+                        });
+                    }
+                    const prevMembers = new Set(previous.fuelMemberships || []);
+                    const nextMembers = new Set(changes.fuelMemberships || []);
+                    const membersAdded = [...nextMembers].filter(m => !prevMembers.has(m));
+                    const membersRemoved = [...prevMembers].filter(m => !nextMembers.has(m));
+                    if (membersAdded.length || membersRemoved.length) {
+                        void trackInstallationEvent('preferences_detail', {
+                            action: 'memberships_updated',
+                            addedIds: membersAdded.slice(0, 16),
+                            removedIds: membersRemoved.slice(0, 16),
+                            totalMemberships: nextMembers.size,
+                        });
+                    }
+                }
+                return { ...previous, ...changes };
+            });
             void updatePreferences(changes);
         } else if (event.type === 'retry') retry();
     }, [page, retry, updatePreferences]);

@@ -12,6 +12,7 @@ export const DEFAULT_PREFERENCES = {
     preferredBrands: [],
     fuelMemberships: [],
     requiresE85: false,
+    satelliteView: false,
     hasCompletedOnboarding: false,
 };
 
@@ -22,6 +23,7 @@ export function normalizePreferences(value) {
         ...preferences,
         ...normalizeFuelSearchPreferences(preferences),
         excludedBrands: Array.isArray(preferences.excludedBrands) ? preferences.excludedBrands : [],
+        satelliteView: preferences.satelliteView === true,
         hasCompletedOnboarding: preferences.hasCompletedOnboarding === true,
     };
 }

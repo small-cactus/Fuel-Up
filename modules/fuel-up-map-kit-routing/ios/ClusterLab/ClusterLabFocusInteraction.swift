@@ -49,6 +49,10 @@ extension ClusterLabMapView {
     guard distance.isFinite, distance > 0 else { return false }
     let zoomRangeMin = map.cameraZoomRange?.minCenterCoordinateDistance ?? 0
     let dot = map.userLocation.location.map { map.convert($0.coordinate, toPointTo: map) }
+    let ownerId = renderer.clusterOwners[id]
+    let clusterSize = ownerId.map { owner in renderer.clusterOwners.values.filter { $0 == owner }.count } ?? 1
+    let wasCluster = clusterSize > 1
+    var usedHardZoomFloor = false
     let targetDistance: CLLocationDistance
     if probe != nil {
       let minimumDistance = max(20, zoomRangeMin)
@@ -68,6 +72,7 @@ extension ClusterLabMapView {
           targetDistance = min(camera.centerCoordinateDistance, max(preferredFloor, distance / preferredPlan.scale))
         }
       } else {
+        usedHardZoomFloor = true
         guard let tightPlan = ClusterLabFocus.plan(id: id, stations: points, previous: renderer.clusterOwners,
           dot: dot, bounds: fitBounds, maximumScale: max(1, distance / hardFloor)) else { return false }
         let solvedDistance = max(hardFloor, distance / tightPlan.scale)
@@ -75,6 +80,7 @@ extension ClusterLabMapView {
       }
     }
     let effectiveScale = distance / targetDistance
+    let didFocusZoom = abs(targetDistance - camera.centerCoordinateDistance) > 25
     // Center the station in the unobscured map, above the React card. Project
     // that offset back through the existing heading before the native zoom.
     let point = map.convert(station.coordinate, toPointTo: map)
@@ -85,7 +91,13 @@ extension ClusterLabMapView {
     camera.centerCoordinateDistance = targetDistance
     // Existing physical split/merge animation follows MapKit's actual movement.
     // No custom camera tween, intermediate camera probes, or gesture blocking.
-    didFocusStation(id)
+    didFocusStation(id, metrics: [
+      "wasCluster": wasCluster,
+      "clusterSize": clusterSize,
+      "didFocusZoom": didFocusZoom,
+      "usedHardZoomFloor": usedHardZoomFloor,
+      "focusedAltitudeMeters": targetDistance.rounded(),
+    ])
     map.setCamera(camera, animated: !UIAccessibility.isReduceMotionEnabled)
     refresh()
     return true

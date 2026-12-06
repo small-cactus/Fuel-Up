@@ -9,7 +9,8 @@
         "expo-build-properties",
         {
           "ios": {
-            "buildReactNativeFromSource": true,
+            "buildReactNativeFromSource": false,
+            "ccacheEnabled": true,
             "deploymentTarget": "26.0"
           }
         }

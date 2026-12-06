@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { gzipJson, nationalKey, normalizeIsoTimestamp, packStationEntry, tileCoordsForPoint, tileKey, tilesForCircle } from '../src/tiles.mjs';
 import { handleIngestBatch, handleLocalHistory, handleNational, handleNearby, handleStats, handleSyncComplete } from '../src/serving.mjs';
 import worker from '../src/index.mjs';
+import { resetTelemetryRateLimitsForTest } from '../src/appEndpoints.mjs';
 
 function makeMemoryR2() {
   const store = new Map();
@@ -377,4 +378,68 @@ test('/v1/config and /v1/health honor R2 config/v1.json overrides and dynamic pr
   assert.equal(nearby.quotes.length, 1);
   assert.equal(nearby.quotes[0].stationId, '5555');
   assert.equal(nearby.summary.priceMaxAgeMs, 48 * 3600 * 1000);
+});
+
+test('installation-telemetry coalesces R2 meta writes, mirrors Analytics Engine, and enforces 429 burst cap', async () => {
+  resetTelemetryRateLimitsForTest();
+  const r2 = makeMemoryR2();
+  const analyticsPoints = [];
+  const env = {
+    FUEL_TILES: r2,
+    LIVE_REFRESH_ENABLED: 'false',
+    FUEL_ANALYTICS: {
+      writeDataPoint(point) {
+        analyticsPoints.push(point);
+      },
+    },
+  };
+  const token = 'b'.repeat(64);
+  const installId = '33333333-3333-4333-8333-333333333333';
+  const sendBatch = async (idx, prefs = { fuelGrade: 'regular', radiusMiles: 10 }) => {
+    const eid = `44444444-4444-4444-8444-${String(idx).padStart(12, '0')}`;
+    return worker.fetch(
+      new Request('https://example.workers.dev/functions/v1/installation-telemetry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-installation-token': token },
+        body: JSON.stringify({
+          installationId: installId,
+          profile: { appVersion: '1.0.7', build: '45', latestPreferences: prefs },
+          events: [{ id: eid, kind: 'ui_action', payload: { action: 'station_go', displayedRank: 1, price: 3.19 } }],
+        }),
+      }),
+      env,
+      { waitUntil() {} }
+    );
+  };
+
+  // Batch 1 writes meta (new install) + batch.
+  const r1 = await sendBatch(1);
+  assert.equal(r1.status, 200);
+  const j1 = await r1.json();
+  assert.equal(j1.metaWritten, true);
+  assert.equal(analyticsPoints.length, 1);
+  assert.equal(analyticsPoints[0].blobs[1], 'ui_action');
+
+  // Batch 2 with identical prefs skips redundant R2 meta write.
+  const r2Res = await sendBatch(2);
+  assert.equal(r2Res.status, 200);
+  assert.equal((await r2Res.json()).metaWritten, false);
+
+  // Batch 3 with changed prefs updates metaKey.
+  const r3 = await sendBatch(3, { fuelGrade: 'diesel', radiusMiles: 12 });
+  assert.equal(r3.status, 200);
+  assert.equal((await r3.json()).metaWritten, true);
+  const metaObj = await r2.get(`telemetry/installs/${installId}.json`);
+  const meta = await metaObj.json();
+  assert.equal(meta.latestPreferences.fuelGrade, 'diesel');
+  assert.equal(meta.latestPreferences.radiusMiles, 12);
+
+  // Batches 4..12 succeed; batch 13 in the same minute returns 429 + Retry-After: 30.
+  for (let i = 4; i <= 12; i++) {
+    const ok = await sendBatch(i, { fuelGrade: 'diesel', radiusMiles: 12 });
+    assert.equal(ok.status, 200);
+  }
+  const limited = await sendBatch(13, { fuelGrade: 'diesel', radiusMiles: 12 });
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get('Retry-After'), '30');
 });

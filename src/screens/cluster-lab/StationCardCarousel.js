@@ -9,7 +9,7 @@ import { pageFromOffset } from './stationCardModel';
 const NativePages = requireNativeViewManager('FuelUpMapKitRouting', 'ClusterLabPageControl');
 
 const StationCardCarousel = forwardRef(function StationCardCarousel({ stations, selectedId, active, bottom,
-    fuelGrade, isDark, themeColors, onSelect, onNavigate, onHeight, onShowAll, overview }, ref) {
+    fuelGrade, isDark, themeColors, onSelect, onNavigate, onGoTelemetry, onHeight, onShowAll, overview }, ref) {
     const { width, height, fontScale } = useWindowDimensions();
     const compact = height < 500;
     const list = useRef(null);
@@ -122,6 +122,7 @@ const StationCardCarousel = forwardRef(function StationCardCarousel({ stations, 
                 renderItem={({ item, index: page }) => <View style={{ width, paddingHorizontal: 16 }}>
                     <StationPriceCard station={item} rank={page + 1} fuelGrade={item.dualPrices ? fuelGrade : item.fuelType || fuelGrade} isDark={isDark}
                         themeColors={themeColors} compact={compact} now={now} onNavigate={onNavigate}
+                        onGoTelemetry={onGoTelemetry}
                         onMeasure={measureCard} />
                 </View>} />
             <NativePages style={styles.pages} pageCount={stations.length} currentPage={index} isDark={isDark}

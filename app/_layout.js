@@ -1,7 +1,8 @@
-import { trackInstallationEvent } from '../src/lib/installationTelemetry';
+import { setTelemetryPreferences, trackInstallationEvent } from '../src/lib/installationTelemetry';
+import { ACTIVE_EXPERIMENTS, buildPreferencesSnapshot, firstSessionTracker } from '../src/lib/productTelemetry';
 import { migrateToNativeResearchAsync } from '../src/lib/drivingResearch';
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Platform, View } from 'react-native';
+import { AppState, Platform, View } from 'react-native';
 import { AppStateProvider, useAppControls } from '../src/AppStateContext';
 import { ThemeProvider, useTheme } from '../src/ThemeContext';
 import { PreferencesProvider, usePreferences } from '../src/PreferencesContext';
@@ -105,7 +106,31 @@ function AppGate() {
         rootRevealVersion,
         hideRootReveal,
     } = useAppControls();
-    const { isDark, themeColors } = useTheme();
+    const { isDark, themeColors, themeMode } = useTheme();
+    const lastPrefSnapRef = useRef('');
+    const emittedExperimentsRef = useRef(false);
+    useEffect(() => {
+        if (isLoading) return;
+        const snapshot = buildPreferencesSnapshot(preferences, themeMode, ACTIVE_EXPERIMENTS);
+        const sig = JSON.stringify(snapshot);
+        if (sig !== lastPrefSnapRef.current) {
+            lastPrefSnapRef.current = sig;
+            void setTelemetryPreferences(snapshot);
+        }
+        if (!emittedExperimentsRef.current && ACTIVE_EXPERIMENTS.length > 0) {
+            emittedExperimentsRef.current = true;
+            void trackInstallationEvent('experiment_exposure', { experiments: ACTIVE_EXPERIMENTS });
+        }
+    }, [isLoading, preferences, themeMode]);
+    useEffect(() => {
+        const sub = AppState.addEventListener('change', nextState => {
+            if (nextState === 'background') {
+                const summary = firstSessionTracker.consumeSummary();
+                if (summary) void trackInstallationEvent('first_session_summary', summary);
+            }
+        });
+        return () => sub.remove();
+    }, []);
     const predictiveDriveGateRef = useRef(null);
     const lastClusterProbeUrlRef = useRef('');
     const lastPredictiveSystemProbeUrlRef = useRef('');

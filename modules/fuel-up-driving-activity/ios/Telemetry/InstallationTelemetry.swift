@@ -6,9 +6,21 @@ import CoreLocation
 // optional driving study. Only explicitly instrumented, allowlisted fields enter.
 @MainActor final class InstallationTelemetry: NSObject, CLLocationManagerDelegate {
   static let shared = InstallationTelemetry()
+  private static let sessionActiveKey = "installation.sessionActive"
+  private static let maxNonCriticalPerMinute = 120
+  private static let maxTotalPerMinute = 200
+  private static let criticalKinds: Set<String> = [
+    "app_launch", "app_foreground", "app_background", "lineup_snapshot",
+    "onboarding_complete", "price_alert_opened", "client_error", "nav_handoff", "go_return_bounce"
+  ]
+  private static let deviceHealthKinds: Set<String> = [
+    "app_launch", "app_foreground", "home_load_timing", "cluster_perf_sample"
+  ]
+
   private var store: DrivingResearchStore?
   private var identity: InstallationIdentity?
   var installationId: String? { identity?.id }
+  var currentSessionId: String { session }
   private var uploader: InstallationTelemetryUpload?
   private var observer: NSObjectProtocol?
   private let location = CLLocationManager()
@@ -22,6 +34,9 @@ import CoreLocation
   private var permissionCheck: Task<Void, Never>?
   private var pendingPermissionReason: String?
   private var pendingPermissionScreen: String?
+  private var recentEventTimestamps: [TimeInterval] = []
+  private var droppedRateLimitedCount = 0
+  private var droppedPolicyCount = 0
   private let defaults = UserDefaults.standard
 
   func start() {
@@ -37,7 +52,9 @@ import CoreLocation
         guard let info = note.userInfo, let kind = info["kind"] as? String, let fields = info["fields"] as? [String: Any] else { return }
         Task { @MainActor in self?.track(kind, fields) }
       }
-      record("app_launch", ["reason": "process_start"])
+      let hadPreviousUncleanSession = defaults.bool(forKey: Self.sessionActiveKey)
+      defaults.set(true, forKey: Self.sessionActiveKey)
+      record("app_launch", ["reason": "process_start", "previousSessionCleanExit": !hadPreviousUncleanSession])
       if UIApplication.shared.applicationState == .active { foreground() }
       checkPermissions(reason: "launch")
     } catch { /* Retry initialization next foreground; never block onboarding. */ }
@@ -45,6 +62,31 @@ import CoreLocation
   func flushForBackgroundPush() {
     start()
     uploader?.flush()
+  }
+  func flushNow() {
+    start()
+    uploader?.flush()
+  }
+  func updatePreferencesSnapshot(_ raw: [String: Any]) {
+    InstallationProfile.updateLatestPreferences(raw)
+  }
+  func diagnostics() -> [String: Any] {
+    let counts = (try? store?.counts()) ?? (pending: 0, total: 0)
+    let recent = (try? store?.events(pending: false, limit: 25)) ?? []
+    return [
+      "installationId": identity?.id ?? "",
+      "sessionId": session,
+      "pending": counts.pending,
+      "total": counts.total,
+      "droppedRateLimited": droppedRateLimitedCount,
+      "droppedPolicy": droppedPolicyCount,
+      "uploadAttempts": uploader?.uploadAttempts ?? 0,
+      "uploadSuccesses": uploader?.uploadSuccesses ?? 0,
+      "uploadFailures": uploader?.uploadFailures ?? 0,
+      "lastBatchEventCount": uploader?.lastBatchEventCount ?? 0,
+      "debounceSeconds": InstallationTelemetryUpload.defaultDebounceSeconds,
+      "recentKinds": recent.map(\.kind),
+    ]
   }
   func drainForSync() async -> Bool {
     start()
@@ -66,6 +108,7 @@ import CoreLocation
     guard store != nil, !active else { checkPermissions(reason: "active"); return }
     active = true; session = UUID().uuidString.lowercased()
     segment = UUID().uuidString.lowercased()
+    defaults.set(true, forKey: Self.sessionActiveKey)
     record("app_foreground", [:]); screenStarted = ProcessInfo.processInfo.systemUptime
     record("screen_view", [:]); checkPermissions(reason: "foreground")
     heartbeat?.cancel()
@@ -77,12 +120,13 @@ import CoreLocation
         self.record("screen_heartbeat", self.duration())
       }
     }
-    uploader?.flush()
+    uploader?.schedule()
   }
   func background() {
     guard active else { return }
     record("screen_exit", duration()); screenStarted = nil
     record("app_background", [:]); active = false; heartbeat?.cancel(); heartbeat = nil
+    defaults.set(false, forKey: Self.sessionActiveKey)
     uploader?.flush()
   }
   func setScreen(_ name: String) {
@@ -126,16 +170,40 @@ import CoreLocation
     guard let started = screenStarted else { return [:] }
     return ["durationSeconds": max(0, ProcessInfo.processInfo.systemUptime - started), "durationIsObserved": true]
   }
+  private func allowsRateLimit(for kind: String, action: String?) -> Bool {
+    let now = ProcessInfo.processInfo.systemUptime
+    recentEventTimestamps.removeAll { now - $0 > 60 }
+    let isCritical = Self.criticalKinds.contains(kind) || (kind == "ui_action" && action == "station_go")
+    let limit = isCritical ? Self.maxTotalPerMinute : Self.maxNonCriticalPerMinute
+    guard recentEventTimestamps.count < limit else {
+      droppedRateLimitedCount += 1
+      return false
+    }
+    recentEventTimestamps.append(now)
+    return true
+  }
   private func record(_ kind: String, _ fields: [String: Any]) {
     guard let store else { return }
+    let action = fields["action"] as? String
+    guard allowsRateLimit(for: kind, action: action) else { return }
     var payload = fields
-    payload["schemaVersion"] = 1; payload["sessionId"] = session; payload["screenSegmentId"] = segment
+    payload["schemaVersion"] = 2; payload["sessionId"] = session; payload["screenSegmentId"] = segment
     payload["build"] = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
     if payload["screen"] == nil { payload["screen"] = screen }
+    if Self.deviceHealthKinds.contains(kind) {
+      if payload["lowPowerMode"] == nil { payload["lowPowerMode"] = ProcessInfo.processInfo.isLowPowerModeEnabled }
+      if payload["thermalState"] == nil { payload["thermalState"] = InstallationProfile.thermalStateLabel() }
+    }
     // All payloads are small structured facts, never full provider/UI objects.
     guard InstallationEventPolicy.accepts(kind, payload), JSONSerialization.isValidJSONObject(payload),
-          let encoded = try? JSONSerialization.data(withJSONObject: payload), encoded.count <= 4096 else { return }
-    do { try store.append(ResearchEvent(kind: kind, payload: payload)); uploader?.schedule() }
+          let encoded = try? JSONSerialization.data(withJSONObject: payload),
+          encoded.count <= InstallationEventPolicy.maxEncodedBytes else {
+      droppedPolicyCount += 1
+      return
+    }
+    let urgent = kind == "lineup_snapshot" || kind == "onboarding_complete" || kind == "price_alert_opened" ||
+      (kind == "ui_action" && action == "station_go")
+    do { try store.append(ResearchEvent(kind: kind, payload: payload)); uploader?.schedule(urgent: urgent) }
     catch { /* Durable unsent queue is preserved; UI continues even if storage is full. */ }
   }
   func handleBackgroundSession(_ identifier: String, completion: @escaping () -> Void) -> Bool {

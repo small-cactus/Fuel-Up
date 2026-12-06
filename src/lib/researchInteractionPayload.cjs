@@ -24,6 +24,7 @@ function interactionPayload(action, fields = {}, now = Date.now()) {
     if (typeof fields.surface === 'string') payload.surface = fields.surface.slice(0, 80);
     if (typeof fields.gesture === 'string') payload.gesture = fields.gesture.slice(0, 40);
     if (typeof fields.phase === 'string') payload.phase = fields.phase.slice(0, 40);
+    if (typeof fields.sessionId === 'string') payload.sessionId = fields.sessionId.slice(0, 80);
     const station = stationSnapshot(fields.station, fields);
     if (station) payload.station = station;
     if (fields.viewport) {

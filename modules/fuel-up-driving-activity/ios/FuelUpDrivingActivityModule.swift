@@ -55,6 +55,18 @@ public final class FuelUpDrivingActivityModule: Module {
     AsyncFunction("recordInstallationEventAsync") { (kind: String, fields: [String: Any]) in
       await MainActor.run { InstallationTelemetry.shared.track(kind, fields) }
     }
+    AsyncFunction("setTelemetryPreferencesAsync") { (fields: [String: Any]) in
+      await MainActor.run { InstallationTelemetry.shared.updatePreferencesSnapshot(fields) }
+    }
+    AsyncFunction("getTelemetrySessionIdAsync") {
+      await MainActor.run { InstallationTelemetry.shared.currentSessionId }
+    }
+    AsyncFunction("flushTelemetryAsync") {
+      await MainActor.run { InstallationTelemetry.shared.flushNow() }
+    }
+    AsyncFunction("getTelemetryDiagnosticsAsync") {
+      await MainActor.run { InstallationTelemetry.shared.diagnostics() }
+    }
     AsyncFunction("recordResearchInteractionAsync") { (fields: [String: Any]) in
       await MainActor.run { DrivingResearchCollector.shared.recordInteraction(fields) }
     }

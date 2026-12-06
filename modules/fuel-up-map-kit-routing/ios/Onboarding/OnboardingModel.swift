@@ -25,10 +25,22 @@ final class OnboardingModel: NSObject, ObservableObject, CLLocationManagerDelega
   private var skipBrands = false
   private var priceAlertsEnabled = false
   private var radiusCustomized = false
+  private var stepEnteredAt = ProcessInfo.processInfo.systemUptime
+  private var brandSearchCount = 0
   let mapPresentation = OnboardingMapPresentation()
   @Published var step = 0 {
     didSet {
       guard tracksLocation, step != oldValue else { return }
+      let now = ProcessInfo.processInfo.systemUptime
+      let dwell = max(0, ((now - stepEnteredAt) * 100).rounded() / 100)
+      stepEnteredAt = now
+      var exitFields: [String: Any] = [
+        "step": oldValue,
+        "durationSeconds": dwell,
+        "direction": step > oldValue ? "forward" : "back",
+      ]
+      if oldValue == 3 { exitFields["brandSearchCount"] = brandSearchCount }
+      OnboardingTelemetry.emit("onboarding_step_exit", exitFields)
       OnboardingTelemetry.emit("onboarding_step", ["step": step, "previousStep": oldValue])
     }
   }
@@ -76,6 +88,8 @@ final class OnboardingModel: NSObject, ObservableObject, CLLocationManagerDelega
   func configure(_ value: [String: Any]) {
     guard !initialized else { return }
     initialized = true
+    stepEnteredAt = ProcessInfo.processInfo.systemUptime
+    brandSearchCount = 0
     if tracksLocation { OnboardingTelemetry.emit("onboarding_step", ["step": step]) }
     priceAlertsEnabled = value["priceAlertsEnabled"] as? Bool ?? false
     let grade = value["preferredOctane"] as? String ?? "regular"
@@ -114,6 +128,9 @@ final class OnboardingModel: NSObject, ObservableObject, CLLocationManagerDelega
   func setManualRadius(_ value: Double) {
     radiusCustomized = true
     radius = value
+  }
+  func recordBrandSearch() {
+    brandSearchCount += 1
   }
   func changed() {
     OnboardingTelemetry.emit("preferences_changed", ["step": step, "fuelGrade": fuel, "requiresE85": requiresE85,
@@ -179,6 +196,9 @@ final class OnboardingModel: NSObject, ObservableObject, CLLocationManagerDelega
     let center = UNUserNotificationCenter.current()
     let status = await center.notificationSettings().authorizationStatus
     if status == .denied {
+      OnboardingTelemetry.emit("price_alerts_changed", [
+        "enabled": false, "surface": "onboarding", "osPermissionStatus": status.rawValue, "openedSystemSettings": true
+      ])
       if let url = URL(string: UIApplication.openNotificationSettingsURLString) { await UIApplication.shared.open(url) }
       return
     }
@@ -190,17 +210,35 @@ final class OnboardingModel: NSObject, ObservableObject, CLLocationManagerDelega
     let result = await center.notificationSettings().authorizationStatus
     OnboardingTelemetry.emit("permission_snapshot", ["notifications": result.rawValue, "reason": "price_alerts_result", "step": step])
     priceAlertsEnabled = result == .authorized
+    OnboardingTelemetry.emit("price_alerts_changed", [
+      "enabled": priceAlertsEnabled, "surface": "onboarding", "osPermissionStatus": result.rawValue, "openedSystemSettings": false
+    ])
     finish(skippingPreferences: skipBrands)
   }
 
   func skipPriceAlerts() {
     OnboardingTelemetry.emit("onboarding_action", ["action": "skip_price_alerts", "step": step])
+    OnboardingTelemetry.emit("price_alerts_changed", [
+      "enabled": false, "surface": "onboarding", "openedSystemSettings": false
+    ])
     finish(skippingPreferences: skipBrands)
   }
 
   func finish(skippingPreferences: Bool = false) {
     guard !completing, locationReady else { return }
-    OnboardingTelemetry.emit("onboarding_action", ["action": "finish", "step": step, "skippedPreferences": skippingPreferences])
+    let dwell = max(0, ((ProcessInfo.processInfo.systemUptime - stepEnteredAt) * 100).rounded() / 100)
+    OnboardingTelemetry.emit("onboarding_step_exit", ["step": step, "durationSeconds": dwell, "direction": "forward"])
+    let defaultRadius = Self.defaultRadius(for: fuel, requiresE85: requiresE85)
+    OnboardingTelemetry.emit("onboarding_action", [
+      "action": "finish", "step": step, "skippedPreferences": skippingPreferences,
+      "defaultRadiusMiles": defaultRadius, "finalRadiusMiles": radius.rounded(),
+      "didAdjustRadius": radiusCustomized, "alertsAccepted": priceAlertsEnabled,
+      "locationStatus": permission.rawValue, "locationPrecise": location.accuracyAuthorization == .fullAccuracy,
+      "fuelGrade": fuel, "requiresE85": requiresE85,
+      "selectedBrandCount": skippingPreferences ? initialFavorites.count : favorites.count,
+      "membershipCount": skippingPreferences ? initialMemberships.count : memberships.count,
+      "brandSearchCount": brandSearchCount,
+    ])
     completing = true
     completingWithoutPreferences = skippingPreferences
     saveError = nil

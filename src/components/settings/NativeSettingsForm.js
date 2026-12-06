@@ -78,6 +78,8 @@ export default function NativeSettingsForm({
     // Appearance
     themeMode,
     onThemeModeChange,
+    satelliteView = false,
+    onSatelliteViewChange,
     // Tracking
     trackingReady,
     onReviewTracking,
@@ -193,6 +195,16 @@ export default function NativeSettingsForm({
                             </Text>
                         ))}
                     </Picker>
+                    <Toggle
+                        label={t("Satellite View")}
+                        systemImage="globe.americas.fill"
+                        isOn={Boolean(satelliteView)}
+                        onIsOnChange={enabled => {
+                            if (typeof onSatelliteViewChange === 'function') {
+                                onSatelliteViewChange(Boolean(enabled));
+                            }
+                        }}
+                    />
                 </Section>
 
                 {!nativeResearchOwnsTracking() && <Section

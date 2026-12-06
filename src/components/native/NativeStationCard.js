@@ -8,7 +8,7 @@ import { getFuelGradeMeta, resolveQuotePriceForFuelGrade } from '../../lib/fuelG
 import { createStationCardPresentation } from '../../lib/stationCardPresentation';
 
 export default function NativeStationCard({ station, rank, fuelGrade, isDark, themeColors, now,
-    compact, onNavigate, onLayout, isRefreshing = false, errorMsg, emptyTitle, presentation, getStation }) {
+    compact, onNavigate, onGoTelemetry, onLayout, isRefreshing = false, errorMsg, emptyTitle, presentation, getStation }) {
     const { fontScale, width } = useWindowDimensions();
     const scale = Math.min(fontScale, 2);
     const stacked = fontScale > 1.3;
@@ -48,7 +48,16 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
                     <Button onPress={async () => {
                         const currentStation = getStation?.() || station;
                         const currentPrice = resolveQuotePriceForFuelGrade(currentStation, fuelGrade);
-                        await recordResearchInteraction('station_go', { station: { ...currentStation, price: currentPrice }, fuelGrade, rank, surface: 'station_card' });
+                        const extra = typeof onGoTelemetry === 'function'
+                            ? onGoTelemetry(currentStation, rank, fuelGrade, currentPrice) || {}
+                            : {};
+                        await recordResearchInteraction('station_go', {
+                            station: { ...currentStation, price: currentPrice },
+                            fuelGrade,
+                            rank,
+                            surface: 'station_card',
+                            ...extra,
+                        });
                         onNavigate?.(currentStation);
                     }} label={t("Go")} systemImage="arrow.up.right" modifiers={[
                         buttonStyle('glassProminent'), controlSize('large'), tint('#248A3D'), disabled(!canNavigate),

@@ -20,6 +20,8 @@ import TopCanopy from '../../src/components/TopCanopy';
 import FuelUpHeaderLogo from '../../src/components/FuelUpHeaderLogo';
 import { getFuelGradeMeta, normalizeFuelGrade } from '../../src/lib/fuelGrade';
 import { buildResolvedFuelSearchContext } from '../../src/lib/fuelSearchState';
+import { trackInstallationEvent } from '../../src/lib/installationTelemetry';
+import { firstSessionTracker } from '../../src/lib/productTelemetry';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CHART_HEIGHT = 220;
@@ -133,6 +135,11 @@ function areGradientColorSetsEqual(left, right) {
 export default function TrendsScreen() {
     const insets = useSafeAreaInsets();
     const [priceScope, setPriceScope] = useState('local');
+    const trendsMountedAtRef = useRef(Date.now());
+    const lastLoadedSigRef = useRef('');
+    useEffect(() => {
+        firstSessionTracker.markTrends();
+    }, []);
     const { isDark, themeColors } = useTheme();
     const {
         fuelResetToken,
@@ -144,6 +151,15 @@ export default function TrendsScreen() {
         normalizedFuelSearchPreferences,
     } = usePreferences();
     const selectedFuelGrade = normalizeFuelGrade(normalizedFuelSearchPreferences.preferredOctane);
+    const handleScopeChange = useCallback(nextScope => {
+        if (nextScope === priceScope) return;
+        setPriceScope(nextScope);
+        void trackInstallationEvent('trends_action', {
+            action: 'scope_change',
+            scope: nextScope,
+            fuelGrade: selectedFuelGrade,
+        });
+    }, [priceScope, selectedFuelGrade]);
     const searchRadiusMiles = normalizedFuelSearchPreferences.searchRadiusMiles;
     const preferredProvider = normalizedFuelSearchPreferences.preferredProvider;
     const minimumRating = normalizedFuelSearchPreferences.minimumRating;
@@ -269,6 +285,31 @@ export default function TrendsScreen() {
         () => getTrendDirectionFromData(heroTrendData || null),
         [heroTrendData]
     );
+    useEffect(() => {
+        if (chartLoading || !heroTrendData) return;
+        const sig = `${priceScope}:${selectedFuelGrade}:${chartPoints.length}:${heroTrendDirection}`;
+        if (sig === lastLoadedSigRef.current) return;
+        lastLoadedSigRef.current = sig;
+        void trackInstallationEvent('trends_action', {
+            action: 'loaded',
+            scope: priceScope,
+            fuelGrade: selectedFuelGrade,
+            source: heroTrendData?.source || (priceScope === 'national' ? 'national_cache' : 'local'),
+            durationMs: Math.max(0, Date.now() - trendsMountedAtRef.current),
+            hasHistory: chartPoints.length > 0,
+            trendDirection: heroTrendDirection || 'flat',
+            stationCount: Array.isArray(heroTrendData?.leaderboard) ? heroTrendData.leaderboard.length : undefined,
+        });
+    }, [chartLoading, heroTrendData, priceScope, selectedFuelGrade, chartPoints.length, heroTrendDirection]);
+    const handleTrendsRefresh = useCallback(() => {
+        void trackInstallationEvent('trends_action', {
+            action: 'refresh',
+            scope: priceScope,
+            fuelGrade: selectedFuelGrade,
+        });
+        if (priceScope === 'national') national.onRefresh();
+        else onPullToRefresh();
+    }, [priceScope, selectedFuelGrade, national, onPullToRefresh]);
     const primaryTrendColor = useMemo(() => {
         if (heroTrendDirection === 'lower') {
             return COLORS.GREEN;
@@ -385,7 +426,7 @@ export default function TrendsScreen() {
                     refreshControl={(
                         <RefreshControl
                             refreshing={priceScope === 'national' ? national.refreshing : refreshing}
-                            onRefresh={priceScope === 'national' ? national.onRefresh : onPullToRefresh}
+                            onRefresh={handleTrendsRefresh}
                             tintColor={themeColors.text}
                             colors={[themeColors.text]}
                             progressBackgroundColor={isDark ? '#111111' : '#FFFFFF'}
@@ -410,7 +451,7 @@ export default function TrendsScreen() {
                                         <View style={[styles.heroDeltaPlaceholder, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)' }]} />
                                     </> : <Text style={[styles.heroPrice, numericTextStyle, { color: themeColors.textOpacity }]}>—</Text>}
                                 </View>
-                                <TrendScopeControl value={priceScope} onChange={setPriceScope} isDark={isDark} themeColors={themeColors} />
+                                <TrendScopeControl value={priceScope} onChange={handleScopeChange} isDark={isDark} themeColors={themeColors} />
                             </View>
                         </View>
                             {/* Display-only carry-forward; raw observations remain unchanged. */}

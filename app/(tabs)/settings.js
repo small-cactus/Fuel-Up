@@ -1,4 +1,5 @@
 import { trackInstallationEvent } from '../../src/lib/installationTelemetry';
+import { checkRefreshAfterGoBounce, firstSessionTracker } from '../../src/lib/productTelemetry';
 import { t } from '../../src/localization';
 import React, { useEffect, useRef, useState } from 'react';
 import * as Notifications from 'expo-notifications';
@@ -72,44 +73,121 @@ export default function SettingsScreen() {
         noThrow(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
     };
 
+    const radiusDebounceRef = useRef(null);
+    const radiusFromRef = useRef(null);
+    useEffect(() => () => clearTimeout(radiusDebounceRef.current), []);
+
     const handlePriceAlertsChange = async enabled => {
+        firstSessionTracker.markSettings();
         if (!enabled) {
             await updatePreference('priceAlertsEnabled', false);
             await clearPriceWatch();
+            void trackInstallationEvent('price_alerts_changed', {
+                enabled: false,
+                surface: 'settings',
+                openedSystemSettings: false,
+            });
             return;
         }
         let permission = await Notifications.getPermissionsAsync();
         if (permission.ios?.status !== Notifications.IosAuthorizationStatus.AUTHORIZED && permission.canAskAgain) {
             permission = await Notifications.requestPermissionsAsync({ios: {allowAlert:true, allowSound:true, allowBadge:false}});
         }
-        if (permission.ios?.status === Notifications.IosAuthorizationStatus.AUTHORIZED) {
+        const authorized = permission.ios?.status === Notifications.IosAuthorizationStatus.AUTHORIZED;
+        if (authorized) {
             await updatePreference('priceAlertsEnabled', true);
+            void trackInstallationEvent('price_alerts_changed', {
+                enabled: true,
+                surface: 'settings',
+                osPermissionStatus: permission.ios?.status ?? 0,
+                openedSystemSettings: false,
+            });
         } else {
             Alert.alert(t("Nearby price drops"), t("Allow notifications in Settings to hear about lower prices."),
-                [{text:t("Cancel"),style:'cancel'}, {text:t("Open Settings"),onPress:()=>Linking.openSettings()}]);
+                [
+                    {
+                        text:t("Cancel"),
+                        style:'cancel',
+                        onPress: () => {
+                            void trackInstallationEvent('price_alerts_changed', {
+                                enabled: false,
+                                surface: 'settings',
+                                osPermissionStatus: permission.ios?.status ?? 0,
+                                openedSystemSettings: false,
+                            });
+                        },
+                    },
+                    {
+                        text:t("Open Settings"),
+                        onPress: () => {
+                            void trackInstallationEvent('price_alerts_changed', {
+                                enabled: false,
+                                surface: 'settings',
+                                osPermissionStatus: permission.ios?.status ?? 0,
+                                openedSystemSettings: true,
+                            });
+                            Linking.openSettings();
+                        },
+                    },
+                ]);
         }
     };
 
     const handleRadiusChange = (nextValue) => {
-        void trackInstallationEvent('ui_action', { action: 'handleRadiusChange', surface: 'settings', status: nextValue });
+        const numeric = Number(nextValue);
+        if (radiusFromRef.current === null) radiusFromRef.current = preferences.searchRadiusMiles;
+        clearTimeout(radiusDebounceRef.current);
+        radiusDebounceRef.current = setTimeout(() => {
+            const fromRadius = radiusFromRef.current;
+            radiusFromRef.current = null;
+            firstSessionTracker.markSettings();
+            void trackInstallationEvent('ui_action', {
+                action: 'handleRadiusChange',
+                surface: 'settings',
+                fromRadius,
+                radiusMiles: numeric,
+                status: numeric,
+            });
+        }, 600);
         noThrow(Haptics.selectionAsync());
-        updatePreference('searchRadiusMiles', Number(nextValue));
+        updatePreference('searchRadiusMiles', numeric);
     };
 
     const handleThemeModeChange = (nextValue) => {
+        firstSessionTracker.markSettings();
         void trackInstallationEvent('ui_action', { action: 'handleThemeModeChange', surface: 'settings', status: nextValue });
         fireTapHaptic();
         setThemeMode(nextValue);
     };
 
+    const handleSatelliteViewChange = (enabled) => {
+        const next = Boolean(enabled);
+        firstSessionTracker.markSettings();
+        void trackInstallationEvent('ui_action', {
+            action: 'handleSatelliteViewChange',
+            surface: 'settings',
+            enabled: next,
+            status: next ? 'satellite' : 'standard',
+        });
+        fireTapHaptic();
+        updatePreference('satelliteView', next);
+    };
+
     const handleNavigationAppChange = (nextValue) => {
+        firstSessionTracker.markSettings();
         void trackInstallationEvent('ui_action', { action: 'handleNavigationAppChange', surface: 'settings', status: nextValue });
         fireTapHaptic();
         updatePreference('navigationApp', nextValue);
     };
 
     const handleFuelReset = async () => {
-        void trackInstallationEvent('ui_action', { action: 'handleFuelReset', surface: 'settings' });
+        const bounce = checkRefreshAfterGoBounce();
+        if (bounce) void trackInstallationEvent('go_return_bounce', bounce);
+        void trackInstallationEvent('ui_action', {
+            action: 'handleFuelReset',
+            surface: 'settings',
+            confirmed: true,
+        });
         if (resettingFuelRef.current) return;
         resettingFuelRef.current = true;
         try {
@@ -132,7 +210,17 @@ export default function SettingsScreen() {
             t("Refresh Gas Prices"),
             t("Check for the latest prices near you?"),
             [
-                { text: t("Cancel"), style: 'cancel' },
+                {
+                    text: t("Cancel"),
+                    style: 'cancel',
+                    onPress: () => {
+                        void trackInstallationEvent('ui_action', {
+                            action: 'handleConfirmFuelReset',
+                            surface: 'settings',
+                            confirmed: false,
+                        });
+                    },
+                },
                 {
                     text: t("Refresh"),
                     style: 'destructive',
@@ -152,11 +240,26 @@ export default function SettingsScreen() {
             t("Show Setup Again"),
             t("Go through setup again? Your current preferences will be kept unless you change them."),
             [
-                { text: t("Cancel"), style: 'cancel' },
+                {
+                    text: t("Cancel"),
+                    style: 'cancel',
+                    onPress: () => {
+                        void trackInstallationEvent('ui_action', {
+                            action: 'handleResetOnboarding',
+                            surface: 'settings',
+                            confirmed: false,
+                        });
+                    },
+                },
                 {
                     text: t("Continue"),
                     style: 'destructive',
                     onPress: () => {
+                        void trackInstallationEvent('ui_action', {
+                            action: 'handleResetOnboarding',
+                            surface: 'settings',
+                            confirmed: true,
+                        });
                         noThrow(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium));
                         resetOnboarding();
                     },
@@ -245,9 +348,14 @@ export default function SettingsScreen() {
                         onNavigationAppChange={handleNavigationAppChange}
                         themeMode={themeMode}
                         onThemeModeChange={handleThemeModeChange}
+                        satelliteView={Boolean(preferences.satelliteView)}
+                        onSatelliteViewChange={handleSatelliteViewChange}
                         trackingReady={trackingReady}
                         onReviewTracking={handleReviewTrackingPermissions}
-                        onDrivingResearch={() => router.push('/driving-research')}
+                        onDrivingResearch={() => {
+                            void trackInstallationEvent('ui_action', { action: 'driving_research_opened', surface: 'settings' });
+                            router.push('/driving-research');
+                        }}
                         onResetFuelCache={handleConfirmFuelReset}
                         onResetOnboarding={handleResetOnboarding}
                         trackingFooterCopy={trackingFooterCopy}

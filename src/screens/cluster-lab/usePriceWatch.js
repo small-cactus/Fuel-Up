@@ -4,6 +4,7 @@ import * as Location from 'expo-location';
 import {setPriceWatch, clearPriceWatch} from '../../lib/priceWatchClient';
 import {calculateDistanceMiles} from '../../lib/homeState';
 import {priceWatchProduct,priceWatchStations} from '../../lib/priceWatchStations';
+import {trackInstallationEvent} from '../../lib/installationTelemetry';
 
 export default function usePriceWatch({active, manual, preferencesReady, preferences, stations, origin, loaded, error}) {
     const enabled = preferences.priceAlertsEnabled === true;
@@ -11,6 +12,7 @@ export default function usePriceWatch({active, manual, preferencesReady, prefere
     const radius = preferences.searchRadiusMiles;
     const criteria = JSON.stringify([grade, radius, preferences.requiresE85, preferences.preferredBrands, preferences.fuelMemberships, preferences.minimumRating]);
     const previousCriteria = useRef(criteria);
+    const lastTrackedWatch = useRef('');
     useEffect(() => {
         let cancelled=false;
         async function sync() {
@@ -28,7 +30,17 @@ export default function usePriceWatch({active, manual, preferencesReady, prefere
             if (cancelled) return;
             const distance=fix && calculateDistanceMiles(fix.coords,origin);
             if (!Number.isFinite(distance) || distance>0.25) { await clearPriceWatch(); return; }
-            await setPriceWatch(priceWatchStations(stations,grade,radius),product);
+            const watchIds = priceWatchStations(stations,grade,radius);
+            await setPriceWatch(watchIds,product);
+            const sig = `${product}:${watchIds.length}`;
+            if (sig !== lastTrackedWatch.current) {
+                lastTrackedWatch.current = sig;
+                void trackInstallationEvent('price_watch_sync', {
+                    watchedStationCount: watchIds.length,
+                    product,
+                    succeeded: true,
+                });
+            }
         }
         const refresh=()=>{ void sync().catch(()=>{}); };
         refresh();

@@ -8,6 +8,14 @@ import { usePreferences } from '../../PreferencesContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { openStationNavigation } from '../../lib/openNavigation';
 import { recordResearchInteraction } from '../../lib/researchInteractions';
+import { trackInstallationEvent } from '../../lib/installationTelemetry';
+import {
+    buildLineupSnapshot,
+    buildStationChoiceMetrics,
+    classifyMotionAndHeading,
+    firstSessionTracker,
+    recordGoAndCheckBounce,
+} from '../../lib/productTelemetry';
 import { onboardingHandoff } from '../../lib/onboardingHandoff';
 import { finishLaunch } from '../../lib/launchReadiness';
 import { useLaunchReady } from '../../components/LaunchSplash';
@@ -46,8 +54,20 @@ export default function HomeScreen() {
     const [selectedId, setSelectedId] = useState(null);
     const [overview, setOverview] = useState(true);
     const [overlayHeight, setOverlayHeight] = useState(0);
+    const stationsLoadedAtRef = useRef(0);
+    const viewedStationIdsRef = useRef(new Set());
+    const maxRankViewedRef = useRef(1);
+    const lastSelectionPathRef = useRef('direct_rank1');
+    const pendingShowAllRef = useRef(null);
     const selection = !overview && stations.some(station => station.id === selectedId) ? selectedId : stations[0]?.id;
     const selectedIndex = stations.findIndex(station => station.id === selection);
+    useEffect(() => {
+        if (loaded && stations.length > 0) {
+            if (!stationsLoadedAtRef.current) stationsLoadedAtRef.current = Date.now();
+            firstSessionTracker.markStationsLoaded();
+            if (stations[0]?.id) viewedStationIdsRef.current.add(stations[0].id);
+        }
+    }, [loaded, stations]);
     useEffect(() => {
         if (active) {
             setOverview(true);
@@ -64,40 +84,158 @@ export default function HomeScreen() {
         if (selectedIndex >= 0) carousel.current?.syncSelection(selectedIndex);
     }, [selectedIndex]);
     const select = useCallback(id => {
-        void recordResearchInteraction('station_select', { station: stations.find(s => s.id === id), surface: 'station_carousel' });
+        const index = stations.findIndex(s => s.id === id);
+        const station = index >= 0 ? stations[index] : null;
+        const rank = index >= 0 ? index + 1 : undefined;
+        if (station) {
+            viewedStationIdsRef.current.add(station.id);
+            if (rank && rank > maxRankViewedRef.current) maxRankViewedRef.current = rank;
+            lastSelectionPathRef.current = 'carousel_swipe';
+            firstSessionTracker.markSelect();
+            const metrics = buildStationChoiceMetrics({
+                station, stations, rank, fuelGrade: preferences.preferredOctane,
+                preferredBrands: preferences.preferredBrands, fuelMemberships: preferences.fuelMemberships,
+            });
+            void recordResearchInteraction('station_select', {
+                station, rank, fuelGrade: preferences.preferredOctane, surface: 'station_carousel', ...metrics,
+            });
+        }
         setOverview(false);
         setSelectedId(id);
         void map.current?.focusStation(id);
-    }, [stations]);
+    }, [stations, preferences.preferredOctane, preferences.preferredBrands, preferences.fuelMemberships]);
     const showAll = useCallback(() => {
-        void recordResearchInteraction('map_show_all', { surface: 'home_map' });
+        const fromRank = selectedIndex >= 0 ? selectedIndex + 1 : undefined;
+        pendingShowAllRef.current = { fromRank, at: Date.now() };
         setOverview(true);
         setSelectedId(stations[0]?.id || null);
         carousel.current?.scrollTo(0, false);
         void map.current?.showAll();
-    }, [stations]);
-    const overviewChanged = useCallback(event => setOverview(event.nativeEvent.overview), []);
+        // Fallback if native onOverviewChange doesn't emit show_all metrics (e.g. non-iOS).
+        setTimeout(() => {
+            if (pendingShowAllRef.current) {
+                const pending = pendingShowAllRef.current;
+                pendingShowAllRef.current = null;
+                void recordResearchInteraction('map_show_all', { surface: 'home_map', fromRank: pending.fromRank });
+            }
+        }, 250);
+    }, [stations, selectedIndex]);
+    const overviewChanged = useCallback(event => {
+        const payload = event.nativeEvent || {};
+        setOverview(Boolean(payload.overview));
+        if (payload.reason === 'show_all' && pendingShowAllRef.current) {
+            const pending = pendingShowAllRef.current;
+            pendingShowAllRef.current = null;
+            void recordResearchInteraction('map_show_all', {
+                surface: 'home_map',
+                fromRank: pending.fromRank,
+                fromAltitudeMeters: payload.fromAltitudeMeters,
+                toAltitudeMeters: payload.toAltitudeMeters,
+                msInFocusedView: payload.msInFocusedView,
+            });
+        }
+    }, []);
     const mapSelected = useCallback(event => {
-        const id = event.nativeEvent.id;
+        const native = event.nativeEvent || {};
+        const id = native.id;
         const index = stations.findIndex(station => station.id === id);
         if (index < 0) return;
-        void recordResearchInteraction('station_select', { station: stations[index], surface: 'map_pin' });
+        const station = stations[index];
+        const rank = index + 1;
+        viewedStationIdsRef.current.add(station.id);
+        if (rank > maxRankViewedRef.current) maxRankViewedRef.current = rank;
+        lastSelectionPathRef.current = 'map_pin';
+        firstSessionTracker.markSelect();
+        const metrics = buildStationChoiceMetrics({
+            station, stations, rank, fuelGrade: preferences.preferredOctane,
+            preferredBrands: preferences.preferredBrands, fuelMemberships: preferences.fuelMemberships,
+        });
+        void recordResearchInteraction('station_select', {
+            station, rank, fuelGrade: preferences.preferredOctane, surface: 'map_pin',
+            wasCluster: native.wasCluster,
+            clusterSize: native.clusterSize,
+            didFocusZoom: native.didFocusZoom,
+            usedHardZoomFloor: native.usedHardZoomFloor,
+            focusedAltitudeMeters: native.focusedAltitudeMeters,
+            ...metrics,
+        });
         setOverview(false);
         setSelectedId(id);
         carousel.current?.scrollTo(index);
-    }, [stations]);
+    }, [stations, preferences.preferredOctane, preferences.preferredBrands, preferences.fuelMemberships]);
     const openedAlert = useRef(null);
     useEffect(() => {
         const { priceDropStation, priceDropId } = probeParams;
         if (!active || !loaded || !revealed || !priceDropId || priceDropId === openedAlert.current) return;
-        const index = stations.findIndex(station => station.id === priceDropStation);
-        if (index < 0) return;
         openedAlert.current = priceDropId;
+        const index = stations.findIndex(station => station.id === priceDropStation);
+        const foundStation = index >= 0 ? stations[index] : null;
+        void trackInstallationEvent('price_alert_opened', {
+            priceDropId: String(priceDropId).slice(0, 120),
+            stationId: priceDropStation ? String(priceDropStation).slice(0, 120) : '',
+            stationStillAvailable: Boolean(foundStation),
+            ...(foundStation ? {
+                displayedRank: index + 1,
+                price: Number.isFinite(foundStation.price) ? Math.round(foundStation.price * 100) / 100 : undefined,
+                fuelGrade: preferences.preferredOctane,
+            } : {}),
+        });
+        if (index < 0) return;
+        lastSelectionPathRef.current = 'price_alert';
         setOverview(false);
         setSelectedId(priceDropStation);
         carousel.current?.scrollTo(index);
         void map.current?.focusStation(priceDropStation);
-    }, [active, loaded, revealed, probeParams.priceDropStation, probeParams.priceDropId, stations]);
+    }, [active, loaded, revealed, probeParams.priceDropStation, probeParams.priceDropId, stations, preferences.preferredOctane]);
+
+    const goTelemetry = useCallback((station, rank, fuelGrade, currentPrice) => {
+        const now = Date.now();
+        firstSessionTracker.markGo();
+        const enrichedStation = { ...station, price: currentPrice };
+        const metrics = buildStationChoiceMetrics({
+            station: enrichedStation, stations, rank, fuelGrade,
+            preferredBrands: preferences.preferredBrands, fuelMemberships: preferences.fuelMemberships, now,
+        });
+        const motion = classifyMotionAndHeading({ origin, station });
+        const msFromLoaded = stationsLoadedAtRef.current > 0 ? Math.max(0, now - stationsLoadedAtRef.current) : undefined;
+        const bounce = recordGoAndCheckBounce({ stationId: station?.id, rank, now });
+        if (bounce) void trackInstallationEvent('go_return_bounce', bounce);
+        const lineup = buildLineupSnapshot({
+            stations, chosenStationId: station?.id, fuelGrade,
+            preferredBrands: preferences.preferredBrands, now,
+        });
+        if (lineup.length > 0) {
+            void trackInstallationEvent('lineup_snapshot', {
+                stationId: station?.id ? String(station.id) : '',
+                fuelGrade,
+                displayedRank: rank,
+                totalCandidates: stations.length,
+                radiusMiles: preferences.searchRadiusMiles,
+                lineup,
+            });
+        }
+        return {
+            ...metrics,
+            ...motion,
+            msFromStationsLoadedToGo: msFromLoaded,
+            uniqueStationsViewed: viewedStationIdsRef.current.size,
+            maxRankViewed: maxRankViewedRef.current,
+            selectionPath: lastSelectionPathRef.current,
+        };
+    }, [stations, origin, preferences.preferredBrands, preferences.fuelMemberships, preferences.searchRadiusMiles]);
+
+    const handleMapInteraction = useCallback(event => {
+        const native = event.nativeEvent || {};
+        const distMi = Number(native.viewportCenterDistanceFromUserMiles);
+        const radiusMi = Number(preferences.searchRadiusMiles);
+        const exceededSearchRadius = Number.isFinite(distMi) && Number.isFinite(radiusMi) && radiusMi > 0
+            ? distMi > radiusMi
+            : undefined;
+        void recordResearchInteraction('map_gesture', {
+            ...native,
+            ...(exceededSearchRadius !== undefined ? { exceededSearchRadius } : {}),
+        });
+    }, [preferences.searchRadiusMiles]);
 
     const navigate = useCallback(station => {
         void openStationNavigation({ latitude: station.latitude, longitude: station.longitude,
@@ -111,19 +249,21 @@ export default function HomeScreen() {
             origin={origin || EMPTY_ORIGIN}
             stations={stations}
             isDark={isDark}
+            satelliteView={Boolean(preferences.satelliteView)}
             active={active}
             overlayBottomInset={stations.length ? overlayHeight + 8 : 0}
             contentReady={loaded && (!stations.length || overlayHeight > 0)}
             revealed={revealed}
             onMapReady={mapReady}
             onStationSelect={mapSelected}
-            onResearchMapInteraction={event => { void recordResearchInteraction('map_gesture', event.nativeEvent); }}
+            onResearchMapInteraction={handleMapInteraction}
             onOverviewChange={overviewChanged}
             probeToken={nativeMapProbeToken(probeParams, __DEV__)}
         />
         {stations.length > 0 && <StationCardCarousel ref={carousel} stations={stations} selectedId={selection}
             active={active} bottom={insets.bottom + 12} fuelGrade={preferences.preferredOctane}
             isDark={isDark} themeColors={themeColors} onSelect={select} onNavigate={navigate}
+            onGoTelemetry={goTelemetry}
             onHeight={setOverlayHeight} onShowAll={showAll} overview={overview} />}
         <TopCanopy height={insets.top + 44} />
         <View pointerEvents="none" style={headerStyle}>

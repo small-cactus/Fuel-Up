@@ -5,9 +5,15 @@ import MapKit
 @MainActor final class ClusterLabResearchInteraction: NSObject {
   private weak var map: MKMapView?
   private let emit: ([String: Any]) -> Void
+  private let contextProvider: () -> [String: Any]
   private let attached = NSHashTable<UIGestureRecognizer>.weakObjects()
-  init(map: MKMapView, emit: @escaping ([String: Any]) -> Void) {
-    self.map = map; self.emit = emit
+  private var gestureStarts: [ObjectIdentifier: (altitude: CLLocationDistance, center: CLLocationCoordinate2D)] = [:]
+  private var lastEmittedAt: CFTimeInterval = 0
+
+  init(map: MKMapView,
+       contextProvider: @escaping () -> [String: Any] = { [:] },
+       emit: @escaping ([String: Any]) -> Void) {
+    self.map = map; self.contextProvider = contextProvider; self.emit = emit
     super.init()
     attach()
   }
@@ -32,13 +38,44 @@ import MapKit
     return nil
   }
   @objc private func changed(_ gesture: UIGestureRecognizer) {
-    guard let map, let kind = kind(gesture),
-          gesture.state == .began || gesture.state == .ended || gesture.state == .cancelled else { return }
+    guard let map, let kind = kind(gesture) else { return }
+    let key = ObjectIdentifier(gesture)
+    if gesture.state == .began {
+      gestureStarts[key] = (altitude: map.camera.centerCoordinateDistance, center: map.region.center)
+      return
+    }
+    guard gesture.state == .ended || gesture.state == .cancelled else { return }
+    let start = gestureStarts.removeValue(forKey: key)
+    let now = CACurrentMediaTime()
+    // Coalesce simultaneous pinch+pan completions within 120ms so one finger gesture produces one clean event.
+    if kind == "pan" && now - lastEmittedAt < 0.12 { return }
+    lastEmittedAt = now
     let region = map.region
-    emit(["surface": "home_map", "gesture": kind,
-          "phase": gesture.state == .began ? "began" : gesture.state == .cancelled ? "cancelled" : "ended",
-          "viewport": ["latitude": region.center.latitude, "longitude": region.center.longitude,
-                       "latitudeDelta": region.span.latitudeDelta, "longitudeDelta": region.span.longitudeDelta,
-                       "heading": map.camera.heading, "distanceMeters": map.camera.centerCoordinateDistance]])
+    let endAltitude = map.camera.centerCoordinateDistance
+    let startAltitude = start?.altitude ?? endAltitude
+    let ratio = startAltitude > 0 && endAltitude.isFinite ? endAltitude / startAltitude : 1.0
+    let zoomDirection = ratio > 1.04 ? "out" : ratio < 0.96 ? "in" : "flat"
+    let panDeltaMeters: Double
+    if let startCenter = start?.center {
+      panDeltaMeters = CLLocation(latitude: startCenter.latitude, longitude: startCenter.longitude)
+        .distance(from: CLLocation(latitude: region.center.latitude, longitude: region.center.longitude))
+    } else {
+      panDeltaMeters = 0
+    }
+    var payload = contextProvider()
+    payload["surface"] = "home_map"
+    payload["gesture"] = kind
+    payload["phase"] = gesture.state == .cancelled ? "cancelled" : "ended"
+    payload["altitudeMetersStart"] = startAltitude.rounded()
+    payload["altitudeMetersEnd"] = endAltitude.rounded()
+    payload["altitudeRatio"] = (ratio * 1000).rounded() / 1000
+    payload["zoomDirection"] = zoomDirection
+    payload["panDeltaMeters"] = panDeltaMeters.rounded()
+    payload["viewport"] = [
+      "latitude": region.center.latitude, "longitude": region.center.longitude,
+      "latitudeDelta": region.span.latitudeDelta, "longitudeDelta": region.span.longitudeDelta,
+      "heading": map.camera.heading, "distanceMeters": endAltitude
+    ]
+    emit(payload)
   }
 }

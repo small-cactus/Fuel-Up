@@ -1,5 +1,5 @@
 import { t } from '../src/localization';
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import FuelSummaryCard from '../src/components/FuelSummaryCard';
@@ -8,6 +8,7 @@ import { useTheme } from '../src/ThemeContext';
 import { parsePricesSheetParams } from '../src/lib/pricesSheetParams';
 import { normalizeFuelGrade } from '../src/lib/fuelGrade';
 import { openStationNavigation } from '../src/lib/openNavigation';
+import { trackInstallationEvent } from '../src/lib/installationTelemetry';
 
 export default function PricesSheet() {
     const { isDark, themeColors } = useTheme();
@@ -19,14 +20,44 @@ export default function PricesSheet() {
     const { quotes, error } = useMemo(() => (
         parsePricesSheetParams({ quotesData, benchmarkData, errorMsg })
     ), [quotesData, benchmarkData, errorMsg]);
+    const openedAtRef = useRef(Date.now());
+    const didSelectRef = useRef(false);
+    useEffect(() => {
+        openedAtRef.current = Date.now();
+        didSelectRef.current = false;
+        void trackInstallationEvent('prices_sheet_event', {
+            action: 'opened',
+            stationCount: quotes.length,
+            fuelGrade: selectedFuelGrade,
+        });
+        return () => {
+            if (!didSelectRef.current) {
+                void trackInstallationEvent('prices_sheet_event', {
+                    action: 'dismissed',
+                    stationCount: quotes.length,
+                    dwellMs: Math.max(0, Date.now() - openedAtRef.current),
+                });
+            }
+        };
+    }, [quotes.length, selectedFuelGrade]);
     const navigate = useCallback(quote => {
+        didSelectRef.current = true;
+        const rank = quotes.findIndex(q => q === quote || (q?.stationId && q.stationId === quote?.stationId)) + 1;
+        void trackInstallationEvent('prices_sheet_event', {
+            action: 'selected_station',
+            stationId: quote?.stationId ? String(quote.stationId) : '',
+            displayedRank: rank > 0 ? rank : undefined,
+            price: Number.isFinite(Number(quote?.price)) ? Math.round(Number(quote.price) * 100) / 100 : undefined,
+            fuelGrade: selectedFuelGrade,
+            dwellMs: Math.max(0, Date.now() - openedAtRef.current),
+        });
         void openStationNavigation({
             latitude: quote.latitude,
             longitude: quote.longitude,
             label: quote.stationName,
             navigationApp: preferences.navigationApp,
         });
-    }, [preferences.navigationApp]);
+    }, [preferences.navigationApp, quotes, selectedFuelGrade]);
 
     // Let the native form sheet measure its content. Fixed detents with flex: 1
     // can give an iOS scroll container zero intrinsic height.

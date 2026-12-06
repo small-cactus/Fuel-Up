@@ -228,7 +228,7 @@ test('onboarding radius defaults and native map zoom bounds stay aligned across 
         'utf8'
     );
     assert.ok(/overviewMinDistance:\s*CLLocationDistance\s*=\s*4_000/.test(cameraFit));
-    assert.ok(/initialOverviewMaxDistance:\s*CLLocationDistance\s*=\s*20_000/.test(cameraFit));
+    assert.ok(/overviewTargetStationCount\s*=\s*16/.test(cameraFit));
     assert.ok(/focusPreferredMinDistance:\s*CLLocationDistance\s*=\s*6_000/.test(cameraFit));
     assert.ok(/focusHardMinDistance:\s*CLLocationDistance\s*=\s*3_500/.test(cameraFit));
 });

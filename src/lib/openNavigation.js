@@ -34,6 +34,7 @@ import {
     canOpenDrivingDirectionsInMaps,
     openDrivingDirectionsInMapsAsync,
 } from './FuelUpMapKitRouting';
+import { trackInstallationEvent } from './installationTelemetry';
 
 export const NAVIGATION_APPS = {
     APPLE_MAPS: 'apple-maps',
@@ -117,6 +118,19 @@ export async function openStationNavigation({
     const sanitizedLabel = typeof label === 'string' ? label.trim() : '';
     const target = sanitizedLabel || null;
 
+    const requestedApp = navigationApp === NAVIGATION_APPS.GOOGLE_MAPS
+        ? NAVIGATION_APPS.GOOGLE_MAPS
+        : NAVIGATION_APPS.APPLE_MAPS;
+    const reportHandoff = (launchedApp, succeeded, fallbackUsed) => {
+        void trackInstallationEvent('nav_handoff', {
+            requestedApp,
+            launchedApp,
+            succeeded,
+            fallbackUsed,
+        });
+        return succeeded;
+    };
+
     if (navigationApp === NAVIGATION_APPS.GOOGLE_MAPS) {
         const googleAppUrl = buildGoogleMapsAppUrl({
             latitude: lat,
@@ -124,7 +138,7 @@ export async function openStationNavigation({
             label: target,
         });
         if (await openUrlSafely(googleAppUrl)) {
-            return true;
+            return reportHandoff('google-maps-app', true, false);
         }
 
         const googleWebUrl = buildGoogleMapsWebUrl({
@@ -132,7 +146,7 @@ export async function openStationNavigation({
             longitude: lng,
         });
         if (await openUrlSafely(googleWebUrl)) {
-            return true;
+            return reportHandoff('google-maps-web', true, true);
         }
     }
 
@@ -146,7 +160,7 @@ export async function openStationNavigation({
                 },
             });
             if (result?.opened) {
-                return true;
+                return reportHandoff('apple-maps-native', true, requestedApp !== NAVIGATION_APPS.APPLE_MAPS);
             }
         } catch (error) {
             // Fall through to URL-based Apple Maps launch below.
@@ -160,7 +174,7 @@ export async function openStationNavigation({
         longitude: lng,
     });
     if (await openUrlSafely(appleSchemeUrl)) {
-        return true;
+        return reportHandoff('apple-maps-url', true, true);
     }
 
     // Final fallback to the older route-preview deep link.
@@ -168,7 +182,8 @@ export async function openStationNavigation({
         latitude: lat,
         longitude: lng,
     });
-    return openUrlSafely(appleLegacyUrl);
+    const openedLegacy = await openUrlSafely(appleLegacyUrl);
+    return reportHandoff(openedLegacy ? 'apple-maps-legacy' : 'none', openedLegacy, true);
 }
 
 export {

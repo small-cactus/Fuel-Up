@@ -28,6 +28,45 @@ fi
     return project;
 }
 
+const uriSpaceEscapePatch = `require 'uri'
+# React Native 0.83 prebuilt XCFramework podspecs call URI::File.build(path: ...)
+# with unescaped workspace paths, which fails when the repo folder contains spaces.
+if URI::File.respond_to?(:build) && !URI::File.respond_to?(:build_without_space_escape)
+  class << URI::File
+    alias_method :build_without_space_escape, :build
+    def build(args)
+      if args.is_a?(Hash) && args[:path].is_a?(String) && args[:path].include?(' ')
+        args = args.merge(path: URI::DEFAULT_PARSER.escape(args[:path]))
+      end
+      build_without_space_escape(args)
+    end
+  end
+end
+`;
+
+const ccacheExtensionGuard = `    if ccache_enabled?(podfile_properties)
+      installer.pods_project.targets.each do |target|
+        target.build_configurations.each do |bc|
+          bc.build_settings['CLANG_ENABLE_EXPLICIT_MODULES'] = 'NO'
+        end
+      end
+      # Non-CocoaPods extensions like FuelUpNotificationService have empty $(PODS_ROOT),
+      # so clear inherited ccache wrapper paths on any non-pod target in the app project.
+      installer.aggregate_targets.map(&:user_project).uniq.each do |project|
+        project.targets.each do |target|
+          next if target.name == 'FuelUp' || target.name == 'ExpoWidgetsTarget'
+          target.build_configurations.each do |bc|
+            bc.build_settings['CC'] = ''
+            bc.build_settings['CXX'] = ''
+            bc.build_settings['LD'] = ''
+            bc.build_settings['LDPLUSPLUS'] = ''
+          end
+        end
+        project.save
+      end
+    end
+`;
+
 const floor = `    # Xcode 27 no longer accepts the old resource-bundle deployment targets.
     installer.pods_project.targets.each do |target|
       target.build_configurations.each do |config|
@@ -66,12 +105,25 @@ module.exports = function withIosBuildCompatibility(config) {
     });
     return withDangerousMod(config, ['ios', async next => {
         const podfile = path.join(next.modRequest.platformProjectRoot, 'Podfile');
-        const source = fs.readFileSync(podfile, 'utf8');
+        let source = fs.readFileSync(podfile, 'utf8');
+        if (!source.includes('build_without_space_escape')) {
+            const jsonMarker = "require 'json'\n";
+            source = source.includes(jsonMarker)
+                ? source.replace(jsonMarker, jsonMarker + uriSpaceEscapePatch)
+                : uriSpaceEscapePatch + source;
+        }
         if (!source.includes('# Xcode 27 no longer accepts')) {
             const marker = '  post_install do |installer|\n';
             if (!source.includes(marker)) throw new Error('Cannot locate CocoaPods post_install');
-            fs.writeFileSync(podfile, source.replace(marker, marker + floor));
+            source = source.replace(marker, marker + floor);
         }
+        if (!source.includes('Non-CocoaPods extensions like FuelUpNotificationService')) {
+            const ccacheMarker = '      :ccache_enabled => ccache_enabled?(podfile_properties),\n    )\n';
+            if (source.includes(ccacheMarker)) {
+                source = source.replace(ccacheMarker, ccacheMarker + '\n' + ccacheExtensionGuard);
+            }
+        }
+        fs.writeFileSync(podfile, source);
         return next;
     }]);
 };

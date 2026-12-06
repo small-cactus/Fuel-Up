@@ -70,6 +70,7 @@ struct OnboardingBrandsPage: View {
                                   placeholder: "Find a station")
               .frame(height: searchHeight).padding(.horizontal, -8)
               .accessibilityIdentifier("onboarding-brand-search")
+              .onChange(of: brandSearch.isEmpty) { isEmpty in if !isEmpty { model.recordBrandSearch() } }
           }
           if !brands.isEmpty {
             LazyVStack(spacing: 0) {

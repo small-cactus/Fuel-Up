@@ -27,8 +27,9 @@ if ! cmp -s ios/Podfile.lock ios/Pods/Manifest.lock; then
   exit 1
 fi
 
-# Reuse the existing warm cache. Never clean or regenerate Pods for a routine build.
-derived_data="${FUELUP_DERIVED_DATA:-/tmp/FuelUpGlassDevice}"
+# Reuse a reboot-persistent warm cache. Never clean or regenerate Pods for a routine build.
+derived_data="${FUELUP_DERIVED_DATA:-$HOME/Library/Caches/FuelUpDeviceDerivedData}"
+mkdir -p "$derived_data"
 jobs="${FUELUP_BUILD_JOBS:-$(sysctl -n hw.physicalcpu)}"
 team="${FUELUP_TEAM_ID:-39XZ43SJ93}"
 app_path="$derived_data/Build/Products/Release-iphoneos/FuelUp.app"

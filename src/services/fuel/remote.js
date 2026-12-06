@@ -58,7 +58,16 @@ function expandBundledLocalHistory(localHistoryByStation, quotes, fuelType) {
     return rows;
 }
 
+function emitFetchTelemetry(kind, fields) {
+    try {
+        const mod = require('../../lib/installationTelemetry');
+        const fn = mod?.trackInstallationEvent || mod?.default?.trackInstallationEvent;
+        if (typeof fn === 'function') void fn(kind, fields);
+    } catch { /* Non-fatal in Node unit test environments without native modules. */ }
+}
+
 async function fetchGasBuddyQuote({ latitude, longitude, radiusMiles, fuelType, requiresE85 = false, config, forceLive }) {
+    const startedMs = Date.now();
     const debugEntry = {
         providerId: 'gasbuddy', providerTier: 'station', enabled: true,
         quoteReturned: false, failureCategory: null, requests: [], summary: {}, error: null,
@@ -100,9 +109,37 @@ async function fetchGasBuddyQuote({ latitude, longitude, radiusMiles, fuelType, 
         }
         const { incrementApiStat } = require('../../lib/devCounter');
         incrementApiStat(data.source === 'live' ? 'gasbuddy' : 'supabase');
+        const rawCount = Array.isArray(data.quotes) ? data.quotes.length : 0;
+        const staleDropped = Math.max(0, rawCount - quotes.length);
+        emitFetchTelemetry('api_fetch_summary', {
+            endpoint: 'gas_prices',
+            cacheTier: String(data.source || 'r2_tile').slice(0, 40),
+            durationMs: Math.max(0, Date.now() - startedMs),
+            statusCode: 200,
+            timedOut: false,
+            stationCount: rawCount,
+            pricedCount: quotes.length,
+            staleDroppedCount: staleDropped,
+            fuelGrade: String(fuelType || 'regular'),
+            radiusMiles: Number(radiusMiles) || 10,
+        });
         return { debugEntry, quotes };
     } catch (error) {
-        debugEntry.error = error?.message || 'Gas price service unavailable.';
+        const msg = error?.message || 'Gas price service unavailable.';
+        const timedOut = /timeout|timed out|abort/i.test(msg);
+        emitFetchTelemetry('api_fetch_summary', {
+            endpoint: 'gas_prices',
+            cacheTier: 'error',
+            durationMs: Math.max(0, Date.now() - startedMs),
+            statusCode: Number(error?.status) || 0,
+            timedOut,
+            stationCount: 0,
+            pricedCount: 0,
+            errorCode: String(error?.code || (timedOut ? 'TIMEOUT' : 'FETCH_ERROR')).slice(0, 80),
+            fuelGrade: String(fuelType || 'regular'),
+            radiusMiles: Number(radiusMiles) || 10,
+        });
+        debugEntry.error = msg;
         debugEntry.failureCategory = 'network';
         return { debugEntry, quotes: [] };
     }

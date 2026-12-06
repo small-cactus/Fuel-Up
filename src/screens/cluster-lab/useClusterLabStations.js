@@ -10,6 +10,11 @@ import { flushCachedEntry, getCachedFuelPriceSnapshot, refreshFuelPriceSnapshot 
 import { buildLabStations } from './stationCardModel';
 import { buildResolvedFuelSearchContext } from '../../lib/fuelSearchState';
 import { localizeStationSnapshot, stationContinuityKey, stationExpiryDelay } from './stationContinuity';
+import { trackInstallationEvent } from '../../lib/installationTelemetry';
+import { buildSearchCoverageSummary, classifyEmptySearchReason } from '../../lib/productTelemetry';
+
+const PROCESS_LAUNCH_MS = Date.now();
+let hasEmittedColdHomeLoad = false;
 
 // Data crosses the bridge once per search. The Swift view owns all camera and
 // animation work. The five-minute DB refresh never drives animation frames.
@@ -20,6 +25,10 @@ export default function useClusterLabStations(active) {
     const [result, setResult] = useState(null);
     const [mapOrigin, setMapOrigin] = useState(null);
     const committedSnapshot = useRef(null);
+    const lastCoverageSignatureRef = useRef('');
+    const lastEmptySignatureRef = useRef('');
+    const lastResetTokenRef = useRef(fuelResetToken);
+    const prevPricesBeforeResetRef = useRef(new Map());
     const latitude = manualLocationOverride?.latitude ?? resolvedFuelSearchContext?.latitude;
     const longitude = manualLocationOverride?.longitude ?? resolvedFuelSearchContext?.longitude;
     const fuelType = preferences.preferredOctane;
@@ -54,13 +63,14 @@ export default function useClusterLabStations(active) {
             }
         };
         const publish = (origin, snapshot, e85Snapshot) => {
-            if (cancelled) return;
+            if (cancelled) return [];
             const stations = project(origin, snapshot, e85Snapshot);
             const next = { scope, continuityKey, origin: { latitude: origin.latitude, longitude: origin.longitude },
                 snapshot, e85Snapshot, stations, loaded: true };
             committedSnapshot.current = next;
             setResult(next);
             scheduleExpiry(origin, snapshot, e85Snapshot, stations);
+            return stations;
         };
         const getRetained = () => committedSnapshot.current?.continuityKey === continuityKey
             ? committedSnapshot.current : null;
@@ -76,17 +86,33 @@ export default function useClusterLabStations(active) {
         const refresh = async () => {
             if (refreshing || AppState.currentState === 'background') return;
             refreshing = true;
+            const refreshStartMs = Date.now();
+            const isManualReset = lastResetTokenRef.current !== fuelResetToken;
+            if (isManualReset) {
+                lastResetTokenRef.current = fuelResetToken;
+                prevPricesBeforeResetRef.current = new Map(
+                    (committedSnapshot.current?.stations || []).map(s => [s.id, s.price])
+                );
+            }
+            let locationSource = resolvedFuelSearchContext?.locationSource || (manualLocationOverride ? 'manual' : 'cached');
+            let msToLocationFix = 0;
+            let msToCachedStations = null;
             try {
                 let origin = Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } :
                     await getLastDeviceLocationRegion();
                 if (cancelled) return;
                 if (!origin) {
                     const permission = await Location.getForegroundPermissionsAsync();
-                    if (permission.status !== 'granted' || cancelled) return;
-                    const fix = await Location.getLastKnownPositionAsync() ||
-                        await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+                    if (permission.status !== 'granted' || cancelled) {
+                        if (permission.status !== 'granted') locationSource = 'denied';
+                        return;
+                    }
+                    const lastKnown = await Location.getLastKnownPositionAsync();
+                    const fix = lastKnown || await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+                    locationSource = lastKnown ? 'lastKnown' : 'freshGps';
                     origin = fix.coords;
                 }
+                msToLocationFix = Math.max(0, Date.now() - refreshStartMs);
                 if (cancelled) return;
                 if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
                     setResolvedFuelSearchContext(buildResolvedFuelSearchContext({
@@ -103,6 +129,7 @@ export default function useClusterLabStations(active) {
                 if (cached && (onboardingHandoff.getSnapshot() === 'idle' || cached.isFresh === true)) {
                     if (onboardingHandoff.getSnapshot() === 'preparing') await flushCachedEntry(cached.cacheKey);
                     if (cancelled) return;
+                    msToCachedStations = Math.max(0, Date.now() - refreshStartMs);
                     publish(origin, cached, cachedE85 || getRetained()?.e85Snapshot);
                 }
                 const primaryRefresh = refreshFuelPriceSnapshot(query);
@@ -114,7 +141,70 @@ export default function useClusterLabStations(active) {
                 if (cancelled) return;
                 if (onboardingHandoff.getSnapshot() === 'preparing') await flushCachedEntry(fresh.snapshot.cacheKey);
                 if (cancelled) return;
-                publish(origin, fresh.snapshot, cachedE85 || getRetained()?.e85Snapshot);
+                const freshStations = publish(origin, fresh.snapshot, cachedE85 || getRetained()?.e85Snapshot);
+                const nowMs = Date.now();
+                const msToFreshStations = Math.max(0, nowMs - refreshStartMs);
+                const launchType = hasEmittedColdHomeLoad ? 'warm' : 'cold';
+                if (!hasEmittedColdHomeLoad || isManualReset) {
+                    hasEmittedColdHomeLoad = true;
+                    void trackInstallationEvent('home_load_timing', {
+                        launchType,
+                        locationSource,
+                        msToLocationFix,
+                        ...(msToCachedStations !== null ? { msToCachedStations } : {}),
+                        msToFreshStations,
+                        msToMapReveal: Math.max(0, nowMs - (launchType === 'cold' ? PROCESS_LAUNCH_MS : refreshStartMs)),
+                        stationCount: freshStations.length,
+                        fuelGrade: fuelType,
+                        radiusMiles,
+                    });
+                }
+                if (isManualReset) {
+                    const prevMap = prevPricesBeforeResetRef.current;
+                    let pricesChangedCount = 0;
+                    for (const s of freshStations) {
+                        if (prevMap.has(s.id) && prevMap.get(s.id) !== s.price) pricesChangedCount += 1;
+                    }
+                    void trackInstallationEvent('refresh_outcome', {
+                        succeeded: true,
+                        durationMs: msToFreshStations,
+                        stationCount: freshStations.length,
+                        pricesChangedCount,
+                    });
+                }
+                const covSig = `${scope}:${fresh.snapshot?.fetchedAt || ''}:${freshStations.length}`;
+                if (covSig !== lastCoverageSignatureRef.current) {
+                    lastCoverageSignatureRef.current = covSig;
+                    void trackInstallationEvent('search_coverage_summary', buildSearchCoverageSummary({
+                        snapshot: fresh.snapshot,
+                        visibleStations: freshStations,
+                        fuelGrade: fuelType,
+                        radiusMiles,
+                        fuelMemberships: preferences.fuelMemberships,
+                        now: nowMs,
+                    }));
+                }
+                const emptyReason = classifyEmptySearchReason({
+                    snapshot: fresh.snapshot,
+                    visibleStations: freshStations,
+                    connected,
+                    fuelGrade: fuelType,
+                    requiresE85,
+                    preferredBrands: preferences.preferredBrands,
+                });
+                if (emptyReason) {
+                    const emptySig = `${scope}:${emptyReason}`;
+                    if (emptySig !== lastEmptySignatureRef.current) {
+                        lastEmptySignatureRef.current = emptySig;
+                        void trackInstallationEvent('search_empty_state', {
+                            reason: emptyReason,
+                            radiusMiles,
+                            fuelGrade: fuelType,
+                            requiresE85,
+                            activeBrandFilterCount: Array.isArray(preferences.preferredBrands) ? preferences.preferredBrands.length : 0,
+                        });
+                    }
+                }
                 // E85 is additive: a slower secondary request cannot hold up
                 // ordinary gasoline results or erase them on failure.
                 if (extraRefresh) {
@@ -128,6 +218,19 @@ export default function useClusterLabStations(active) {
             } catch (error) {
                 if (!cancelled) {
                     console.warn('[Home] Station load failed:', error.message);
+                    void trackInstallationEvent('client_error', {
+                        surface: 'home_stations',
+                        stage: 'refresh',
+                        errorCode: String(error?.code || error?.message || 'station_load_failed').slice(0, 80),
+                        recoverable: true,
+                    });
+                    if (isManualReset) {
+                        void trackInstallationEvent('refresh_outcome', {
+                            succeeded: false,
+                            durationMs: Math.max(0, Date.now() - refreshStartMs),
+                            errorCode: String(error?.code || 'refresh_failed').slice(0, 80),
+                        });
+                    }
                     setResult(previous => previous?.continuityKey === continuityKey && previous.loaded ? previous : {
                         scope, continuityKey, origin: null, stations: [], loaded: false, error: error.message || 'Station load failed',
                     });

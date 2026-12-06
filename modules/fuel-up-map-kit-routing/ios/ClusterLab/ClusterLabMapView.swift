@@ -16,7 +16,7 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
   let onOverviewChange = EventDispatcher()
   private var overview = true
   private var overviewDestination: MKMapCamera?
-  private var fittedOverview: (stations: [ClusterLabStation], bounds: CGRect, location: CGPoint?, explicitShowAll: Bool, camera: MKMapCamera)?
+  private var fittedOverview: (stations: [ClusterLabStation], bounds: CGRect, location: CGPoint?, camera: MKMapCamera)?
   private var overlayBottomInset: CGFloat = 0
   private var focusedStationId: String?
   private lazy var mapAnchor = ClusterLabMapAnchor(container: renderer.container)
@@ -38,6 +38,15 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
   private var fittedSize = CGSize.zero
   private var fittedInsets = UIEdgeInsets.zero
   private var isFittingCamera = false
+  private var satelliteView = false
+  private var lastProgrammaticCameraAt: CFTimeInterval = 0
+  private var lastCameraMode = "initial_overview"
+  private var focusedStartedAt: CFTimeInterval = 0
+  private var lastFocusMetrics: [String: Any] = [:]
+  private var perfSampleLastEmittedAt: CFTimeInterval = 0
+  private var perfWindowMaxElapsed: CFTimeInterval = 0
+  private var perfWindowDroppedFrames = 0
+  private var perfWindowReconcileMaxMs: Double = 0
   var probe: ClusterLabProbe?
   #if DEBUG
   private let launchProbe = ClusterLabLaunchProbe()
@@ -58,8 +67,21 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     addSubview(map)
     mapAnchor.attach(to: map)
     focusInteraction = ClusterLabFocusInteraction(view: self)
-    researchInteraction = ClusterLabResearchInteraction(map: map) { [weak self] fields in
+    researchInteraction = ClusterLabResearchInteraction(map: map, contextProvider: { [weak self] in
+      guard let self else { return [:] }
+      var ctx: [String: Any] = ["priorCameraMode": self.lastCameraMode]
+      if self.lastProgrammaticCameraAt > 0 {
+        ctx["msSinceLastProgrammaticCamera"] = max(0, Int(((CACurrentMediaTime() - self.lastProgrammaticCameraAt) * 1000).rounded()))
+      }
+      if let user = self.framingLocation {
+        let meters = CLLocation(latitude: user.latitude, longitude: user.longitude)
+          .distance(from: CLLocation(latitude: self.map.region.center.latitude, longitude: self.map.region.center.longitude))
+        ctx["viewportCenterDistanceFromUserMiles"] = ((meters / 1609.344) * 100).rounded() / 100
+      }
+      return ctx
+    }) { [weak self] fields in
       guard let self, self.active, self.probe == nil else { return }
+      self.lastCameraMode = "manual"
       self.onResearchMapInteraction(fields)
     }
     observers.append(NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification,
@@ -146,6 +168,20 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     overrideUserInterfaceStyle = value ? .dark : .light
     renderer.dark = value
     refresh()
+  }
+
+  func setSatelliteView(_ value: Bool) {
+    guard value != satelliteView else { return }
+    satelliteView = value
+    if value {
+      let config = MKHybridMapConfiguration(elevationStyle: .flat)
+      config.pointOfInterestFilter = .excludingAll
+      map.preferredConfiguration = config
+    } else {
+      let config = MKStandardMapConfiguration(elevationStyle: .flat)
+      config.pointOfInterestFilter = .excludingAll
+      map.preferredConfiguration = config
+    }
   }
 
   func setActive(_ value: Bool) {
@@ -260,27 +296,48 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     refresh()
   }
 
-  func didFocusStation(_ id: String) {
+  func didFocusStation(_ id: String, metrics: [String: Any] = [:]) {
     renderer.endOverview()
     overviewDestination = nil
     setOverview(false)
     focusedStationId = id; needsCameraFit = false
+    lastFocusMetrics = metrics
+    let now = CACurrentMediaTime()
+    lastProgrammaticCameraAt = now
+    focusedStartedAt = now
+    lastCameraMode = "station_focus"
     renderer.emphasis.select(id)
   }
 
   func selectStation(_ id: String) -> Bool {
     guard focusStation(id) else { return false }
-    onStationSelect(["id": id])
+    var event = lastFocusMetrics
+    event["id"] = id
+    onStationSelect(event)
     return true
   }
 
   @discardableResult
   func showAll() -> Bool {
+    let fromAltitude = map.camera.centerCoordinateDistance
+    let now = CACurrentMediaTime()
+    let msInFocus = focusedStartedAt > 0 ? max(0, Int(((now - focusedStartedAt) * 1000).rounded())) : 0
     renderer.beginOverview()
     focusedStationId = nil
+    focusedStartedAt = 0
     renderer.emphasis.select(nil)
-    let fitted = fitCamera(to: renderer.stations, animated: !UIAccessibility.isReduceMotionEnabled, explicitShowAll: true)
+    let fitted = fitCamera(to: renderer.stations, animated: !UIAccessibility.isReduceMotionEnabled, mode: "show_all")
     if !fitted { needsCameraFit = true }
+    let toAltitude = overviewDestination?.centerCoordinateDistance ?? map.camera.centerCoordinateDistance
+    if probe == nil {
+      onOverviewChange([
+        "overview": true,
+        "reason": "show_all",
+        "fromAltitudeMeters": fromAltitude.rounded(),
+        "toAltitudeMeters": toAltitude.rounded(),
+        "msInFocusedView": msInFocus,
+      ])
+    }
     refresh()
     return fitted
   }
@@ -292,12 +349,16 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
   }
 
   @discardableResult
-  func fitCamera(to stations: [ClusterLabStation], animated: Bool = false, explicitShowAll: Bool = false) -> Bool {
-    guard !isFittingCamera, let first = stations.first else { return false }
+  func fitCamera(to stations: [ClusterLabStation], animated: Bool = false, mode: String = "initial_overview") -> Bool {
+    guard !isFittingCamera, !stations.isEmpty else { return false }
+    let framingStations = probe == nil
+      ? ClusterLabZoomPolicy.overviewFramingStations(stations, userLocation: framingLocation)
+      : stations
+    guard let first = framingStations.first else { return false }
     let world = MKMapRect.world.width
     let location = framingLocation.map(MKMapPoint.init)
     let locationKey = location.map { CGPoint(x: $0.x, y: $0.y) }
-    let xs = (stations.map { $0.mapPoint.x } + (location.map { [$0.x] } ?? [])).sorted()
+    let xs = (framingStations.map { $0.mapPoint.x } + (location.map { [$0.x] } ?? [])).sorted()
     // Unwrap the shortest longitude interval, including searches at ±180°.
     let gapIndex = xs.indices.max { a, b in
       let gapA = (a + 1 < xs.count ? xs[a + 1] : xs[0] + world) - xs[a]
@@ -305,7 +366,7 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
       return gapA < gapB
     }!
     let start = xs[(gapIndex + 1) % xs.count]
-    let points = stations.map { station -> LabProjectedStation in
+    let points = framingStations.map { station -> LabProjectedStation in
       let p = station.mapPoint
       return LabProjectedStation(id: station.id, price: station.comparisonPrice,
         point: CGPoint(x: p.x < start ? p.x + world : p.x, y: p.y), isRecommended: station.isRecommended, highlightE85: station.highlightE85)
@@ -329,11 +390,13 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     launchProbe.fit(animated: animated, visible: hasPresentedStations, contentReady: contentReady, inset: overlayBottomInset)
     #endif
     if animated, let saved = fittedOverview, saved.stations == stations, saved.bounds == fitBounds,
-       saved.location == locationKey, saved.explicitShowAll == explicitShowAll,
+       saved.location == locationKey,
        let camera = saved.camera.copy() as? MKMapCamera {
       overviewDestination = camera.copy() as? MKMapCamera
       setOverview(true)
       map.setCamera(camera, animated: true)
+      lastProgrammaticCameraAt = CACurrentMediaTime()
+      lastCameraMode = mode
       fittedSize = bounds.size; fittedInsets = safeAreaInsets
       needsCameraFit = false; needsReconcile = true
       return true
@@ -353,22 +416,14 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
         MKMetersPerMapPointAtLatitude(camera.centerCoordinate.latitude)
       let rawDistance = camera.centerCoordinateDistance * (unitsPerPoint / currentUnitsPerPoint) * latitudeScale
       let clampedDistance = probe == nil
-        ? ClusterLabZoomPolicy.clampedOverviewDistance(rawDistance, explicitShowAll: explicitShowAll)
+        ? ClusterLabZoomPolicy.clampedOverviewDistance(rawDistance)
         : rawDistance
       var resolvedCenter = target
       if probe == nil && abs(clampedDistance - rawDistance) > 1 && rawDistance > 0 {
         let clampedUnitsPerPoint = unitsPerPoint * (clampedDistance / rawDistance)
-        let anchorPoint: MKMapPoint
-        if !explicitShowAll && rawDistance > ClusterLabZoomPolicy.initialOverviewMaxDistance {
-          let recommended = stations.first(where: \.isRecommended)?.coordinate ?? stations.first?.coordinate
-          let anchor = ClusterLabZoomPolicy.initialOverviewCenter(
-            fittedCenter: target, userLocation: framingLocation, recommended: recommended)
-          anchorPoint = MKMapPoint(anchor)
-        } else {
-          anchorPoint = MKMapPoint(
-            x: fit.minX + Double(fitBounds.midX) * unitsPerPoint,
-            y: fit.minY + Double(fitBounds.midY) * unitsPerPoint)
-        }
+        let anchorPoint = MKMapPoint(
+          x: fit.minX + Double(fitBounds.midX) * unitsPerPoint,
+          y: fit.minY + Double(fitBounds.midY) * unitsPerPoint)
         resolvedCenter = MKMapPoint(
           x: anchorPoint.x + Double(center.x - fitBounds.midX) * clampedUnitsPerPoint,
           y: anchorPoint.y + Double(center.y - fitBounds.midY) * clampedUnitsPerPoint).coordinate
@@ -376,9 +431,11 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
       camera.centerCoordinateDistance = clampedDistance
       camera.centerCoordinate = resolvedCenter; camera.heading = 0; camera.pitch = 0
       overviewDestination = camera.copy() as? MKMapCamera
-      fittedOverview = (stations, fitBounds, locationKey, explicitShowAll, camera.copy() as! MKMapCamera)
+      fittedOverview = (stations, fitBounds, locationKey, camera.copy() as! MKMapCamera)
       setOverview(true)
       map.setCamera(camera, animated: true)
+      lastProgrammaticCameraAt = CACurrentMediaTime()
+      lastCameraMode = mode
       fittedSize = bounds.size; fittedInsets = safeAreaInsets
       needsCameraFit = false; needsReconcile = true
       return true
@@ -391,28 +448,21 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     map.setVisibleMapRect(rect, animated: false)
     if probe == nil, let fitted = map.camera.copy() as? MKMapCamera {
       let rawDistance = fitted.centerCoordinateDistance
-      let clampedDistance = ClusterLabZoomPolicy.clampedOverviewDistance(rawDistance, explicitShowAll: explicitShowAll)
+      let clampedDistance = ClusterLabZoomPolicy.clampedOverviewDistance(rawDistance)
       if abs(clampedDistance - rawDistance) > 1 {
         let cameraCenter = map.convert(fitted.centerCoordinate, toPointTo: map)
-        let anchorPoint: CGPoint
-        if !explicitShowAll && rawDistance > ClusterLabZoomPolicy.initialOverviewMaxDistance {
-          let recommended = stations.first(where: \.isRecommended)?.coordinate ?? stations.first?.coordinate
-          let anchor = ClusterLabZoomPolicy.initialOverviewCenter(
-            fittedCenter: fitted.centerCoordinate, userLocation: framingLocation, recommended: recommended)
-          anchorPoint = map.convert(anchor, toPointTo: map)
-        } else {
-          anchorPoint = CGPoint(x: fitBounds.midX, y: fitBounds.midY)
-        }
         let zoomScale = rawDistance / clampedDistance
         fitted.centerCoordinate = map.convert(CGPoint(
-          x: anchorPoint.x + (cameraCenter.x - fitBounds.midX) / zoomScale,
-          y: anchorPoint.y + (cameraCenter.y - fitBounds.midY) / zoomScale), toCoordinateFrom: map)
+          x: fitBounds.midX + (cameraCenter.x - fitBounds.midX) / zoomScale,
+          y: fitBounds.midY + (cameraCenter.y - fitBounds.midY) / zoomScale), toCoordinateFrom: map)
         fitted.centerCoordinateDistance = clampedDistance
         mapAnchor.prepareForCameraJump(to: fitted.centerCoordinate)
         map.setCamera(fitted, animated: false)
       }
     }
-    fittedOverview = (stations, fitBounds, locationKey, explicitShowAll, map.camera.copy() as! MKMapCamera)
+    fittedOverview = (stations, fitBounds, locationKey, map.camera.copy() as! MKMapCamera)
+    lastProgrammaticCameraAt = CACurrentMediaTime()
+    lastCameraMode = mode
     renderer.prepareForCameraFit()
     overviewDestination = nil
     setOverview(true)
@@ -509,9 +559,17 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     defer { CATransaction.commit() }
+    let reconcileStart = CACurrentMediaTime()
     if needsReconcile || cameraMoving {
       needsReconcile = false
       renderer.reconcile(map: map)
+    }
+    let reconcileMs = (CACurrentMediaTime() - reconcileStart) * 1000
+    if probe == nil && (cameraMoving || animationMoving) {
+      let targetFrame = 1.0 / Double(max(60, window?.screen.maximumFramesPerSecond ?? 60))
+      perfWindowMaxElapsed = max(perfWindowMaxElapsed, elapsed)
+      if elapsed > targetFrame * 1.75 { perfWindowDroppedFrames += 1 }
+      perfWindowReconcileMaxMs = max(perfWindowReconcileMaxMs, reconcileMs)
     }
     #if DEBUG
     let reconcileEnd = CACurrentMediaTime()
@@ -535,7 +593,28 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     probe?.recordAnchor(mapAnchor.sample(map: map))
     let continuous = needsReconcile || cameraMoving || animationMoving || mapAnchor.needsPlacementUpdate || probe != nil
     frameClock?.requestContinuous(continuous)
-    if !continuous { lastTimestamp = 0 }
+    if !continuous {
+      lastTimestamp = 0
+      if probe == nil && perfWindowMaxElapsed > 0 {
+        let now = CACurrentMediaTime()
+        if now - perfSampleLastEmittedAt >= 30 {
+          // Sampled lightweight real-device frame health (10% random, or always if droppedFrames >= 3).
+          let shouldEmit = perfWindowDroppedFrames >= 3 || Int.random(in: 0..<10) == 0
+          if shouldEmit {
+            perfSampleLastEmittedAt = now
+            OnboardingTelemetry.emit("cluster_perf_sample", [
+              "droppedFrames": perfWindowDroppedFrames,
+              "reconcileDurationMs": (perfWindowReconcileMaxMs * 10).rounded() / 10,
+              "durationMs": Int((perfWindowMaxElapsed * 1000).rounded()),
+              "stationCount": latestStations.count,
+            ])
+          }
+        }
+        perfWindowMaxElapsed = 0
+        perfWindowDroppedFrames = 0
+        perfWindowReconcileMaxMs = 0
+      }
+    }
   }
 
   private func updatePresentation() {

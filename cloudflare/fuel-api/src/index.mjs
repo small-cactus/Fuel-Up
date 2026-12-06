@@ -220,6 +220,21 @@ export default {
       }
       const elapsedMs = Math.round(performance.now() - started);
 
+      if (env.FUEL_ANALYTICS && typeof env.FUEL_ANALYTICS.writeDataPoint === 'function') {
+        const quoteCount = Array.isArray(result?.quotes) ? result.quotes.length : 0;
+        env.FUEL_ANALYTICS.writeDataPoint({
+          indexes: [String(input?.scope || 'nearby')],
+          blobs: [
+            'api_gas_prices',
+            String(input?.scope || 'nearby'),
+            String(input?.fuelType || 'regular'),
+            String(result?.source || 'r2'),
+            quoteCount === 0 ? 'empty' : 'ok',
+          ],
+          doubles: [1, elapsedMs, quoteCount, Number(input?.radiusMiles || 0) || 0],
+        });
+      }
+
       return jsonResponse(result, {
         cacheControl,
         extraHeaders: { 'X-FuelUp-Edge-Ms': String(elapsedMs) },
@@ -231,7 +246,7 @@ export default {
         { error: code },
         {
           status,
-          extraHeaders: status === 503 ? { 'Retry-After': '2' } : {},
+          extraHeaders: status === 429 ? { 'Retry-After': '30' } : status === 503 ? { 'Retry-After': '2' } : {},
         }
       );
     }

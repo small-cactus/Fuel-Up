@@ -8,6 +8,26 @@ import { loadTile } from './serving.mjs';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN_HEX_RE = /^[a-f0-9]{32,128}$/i;
 const MEMBERSHIPS_KEY = 'memberships/v1/by-state.json';
+const TELEMETRY_MAX_BATCHES_PER_MINUTE = 12;
+const telemetryRateByInstall = new Map();
+
+export function resetTelemetryRateLimitsForTest() {
+  telemetryRateByInstall.clear();
+}
+
+function checkTelemetryRateLimit(id, nowMs) {
+  const prev = telemetryRateByInstall.get(id);
+  const windowStart = prev && nowMs - prev.windowStart < 60_000 ? prev.windowStart : nowMs;
+  const count = prev && nowMs - prev.windowStart < 60_000 ? prev.count : 0;
+  if (count >= TELEMETRY_MAX_BATCHES_PER_MINUTE) return false;
+  telemetryRateByInstall.set(id, { windowStart, count: count + 1 });
+  if (telemetryRateByInstall.size > 5000) {
+    for (const [k, v] of telemetryRateByInstall) {
+      if (nowMs - v.windowStart >= 60_000) telemetryRateByInstall.delete(k);
+    }
+  }
+  return true;
+}
 
 async function sha256Hex(value) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
@@ -136,29 +156,92 @@ export async function handleInstallationTelemetry({ request, env }) {
   if (!events.length || events.length > 50) throw new ServiceError('INVALID_BATCH', 400);
   const ids = events.map((e) => String(e?.id || '')).filter((eid) => UUID_RE.test(eid));
   if (ids.length !== events.length) throw new ServiceError('INVALID_EVENTS', 400);
+  for (const ev of events) {
+    if (JSON.stringify(ev).length > 12_288) throw new ServiceError('EVENT_TOO_LARGE', 400);
+  }
+
+  // Server-side burst guard: protect R2 Class A write budget before writing to R2.
+  const nowMs = Date.now();
+  if (!checkTelemetryRateLimit(id, nowMs)) {
+    throw new ServiceError('RATE_LIMITED', 429);
+  }
 
   const day = nowIso.slice(0, 10);
-  const batchKey = `telemetry/events/${day}/${id}-${Date.now()}.json.gz`;
+  const batchKey = `telemetry/events/${day}/${id}-${nowMs}.json.gz`;
+  const incomingProfile = body?.profile && typeof body.profile === 'object' ? body.profile : {};
+  const incomingPrefs =
+    incomingProfile.latestPreferences && typeof incomingProfile.latestPreferences === 'object'
+      ? incomingProfile.latestPreferences
+      : meta?.latestPreferences || {};
   const compressed = await gzipJson({ installationId: id, receivedAt: nowIso, events });
 
-  const nextMeta = {
-    id,
-    tokenHash,
-    firstSeenAt: meta?.firstSeenAt || nowIso,
-    lastSeenAt: nowIso,
-    profile: body?.profile || meta?.profile || {},
-    eventCount: Number(meta?.eventCount || 0) + events.length,
-  };
-  await Promise.all([
+  const prevMetaMs = Number(meta?.metaUpdatedAtMs || 0);
+  const profileChanged =
+    !meta ||
+    JSON.stringify(meta?.latestPreferences || {}) !== JSON.stringify(incomingPrefs) ||
+    String(meta?.profile?.appVersion || '') !== String(incomingProfile.appVersion || '') ||
+    String(meta?.profile?.build || '') !== String(incomingProfile.build || '');
+  // Coalesce R2 metaKey writes: skip redundant meta writes within 5 minutes unless profile/prefs changed.
+  // Cuts R2 Class A writes ~50% on active sessions without losing event batches.
+  const shouldWriteMeta = profileChanged || nowMs - prevMetaMs >= 5 * 60_000;
+
+  const writes = [
     env.FUEL_TILES.put(batchKey, compressed, {
       httpMetadata: { contentType: 'application/json', contentEncoding: 'gzip' },
     }),
-    env.FUEL_TILES.put(metaKey, JSON.stringify(nextMeta), {
-      httpMetadata: { contentType: 'application/json' },
-    }),
-  ]);
+  ];
+  if (shouldWriteMeta) {
+    const nextMeta = {
+      id,
+      tokenHash,
+      firstSeenAt: meta?.firstSeenAt || nowIso,
+      lastSeenAt: nowIso,
+      metaUpdatedAtMs: nowMs,
+      profile: Object.keys(incomingProfile).length ? incomingProfile : meta?.profile || {},
+      latestPreferences: incomingPrefs,
+      eventCount: Number(meta?.eventCount || 0) + events.length,
+    };
+    writes.push(
+      env.FUEL_TILES.put(metaKey, JSON.stringify(nextMeta), {
+        httpMetadata: { contentType: 'application/json' },
+      })
+    );
+  }
+  await Promise.all(writes);
 
-  return { ids };
+  // Optional zero-R2-write mirror to Cloudflare Workers Analytics Engine when bound.
+  if (env.FUEL_ANALYTICS && typeof env.FUEL_ANALYTICS.writeDataPoint === 'function') {
+    const appVer = String(incomingProfile.appVersion || meta?.profile?.appVersion || '');
+    const fuelGrade = String(incomingPrefs.fuelGrade || '');
+    for (const ev of events) {
+      const kind = String(ev?.kind || 'unknown');
+      let parsed = {};
+      try {
+        parsed = typeof ev?.payload === 'string' ? JSON.parse(ev.payload) : ev?.payload || {};
+      } catch {
+        parsed = {};
+      }
+      env.FUEL_ANALYTICS.writeDataPoint({
+        indexes: [id],
+        blobs: [
+          'client_event',
+          kind,
+          String(parsed.action || parsed.reason || ''),
+          String(parsed.fuelGrade || fuelGrade),
+          appVer,
+          String(parsed.surface || parsed.screen || ''),
+        ],
+        doubles: [
+          1,
+          Number(parsed.durationMs ?? parsed.durationSeconds ?? 0) || 0,
+          Number(parsed.displayedRank ?? 0) || 0,
+          Number(parsed.altitudeMetersEnd ?? parsed.price ?? 0) || 0,
+        ],
+      });
+    }
+  }
+
+  return { ids, metaWritten: shouldWriteMeta };
 }
 
 export async function handleDrivingResearch({ request, env, cache = null }) {

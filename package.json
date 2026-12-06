@@ -9,6 +9,7 @@
     "ios": "expo run:ios --device",
     "ios:device": "bash scripts/ios-device.sh",
     "ios:sim": "expo start --ios",
+    "ios:sim:build": "bash scripts/ios-sim.sh",
     "push:send": "node ./scripts/sendPushNotification.cjs",
     "route:probe": "swift ./scripts/predictiveRouteProbe.swift",
     "web": "expo start --web",

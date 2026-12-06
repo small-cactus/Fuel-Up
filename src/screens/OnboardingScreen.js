@@ -1,4 +1,6 @@
 import { trackInstallationEvent } from '../lib/installationTelemetry';
+import { defaultSearchRadiusForFuel } from '../lib/fuelSearchState';
+import { firstSessionTracker } from '../lib/productTelemetry';
 import React, { useRef, useState, useSyncExternalStore } from 'react';
 import { useAppState } from '../AppStateContext';
 import { buildResolvedFuelSearchContext } from '../lib/fuelSearchState';
@@ -34,7 +36,20 @@ export default function OnboardingScreen() {
             const ready = onboardingHandoff.prepare();
             await ready;
             await completeOnboarding(choices);
-            void trackInstallationEvent('onboarding_complete', { screen: 'onboarding' });
+            const defaultRadius = defaultSearchRadiusForFuel(choices);
+            const finalRadius = Number(choices.searchRadiusMiles || defaultRadius);
+            void trackInstallationEvent('onboarding_complete', {
+                screen: 'onboarding',
+                fuelGrade: String(choices.preferredOctane || 'regular'),
+                requiresE85: Boolean(choices.requiresE85),
+                defaultRadiusMiles: defaultRadius,
+                finalRadiusMiles: finalRadius,
+                didAdjustRadius: finalRadius !== defaultRadius,
+                alertsAccepted: Boolean(choices.priceAlertsEnabled),
+                selectedBrandCount: Array.isArray(choices.preferredBrands) ? choices.preferredBrands.length : 0,
+                membershipCount: Array.isArray(choices.fuelMemberships) ? choices.fuelMemberships.length : 0,
+            });
+            firstSessionTracker.start();
             onboardingHandoff.reveal();
         } catch (error) {
             void trackInstallationEvent('onboarding_error', { errorCode: 'save_or_map_handoff_failed', screen: 'onboarding' });

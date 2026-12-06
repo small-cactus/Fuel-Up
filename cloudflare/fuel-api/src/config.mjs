@@ -40,6 +40,11 @@ export const DEFAULT_RUNTIME_CONFIG = {
     liveActivitiesEnabled: false,
     maintenanceBanner: null,
   },
+  telemetry: {
+    flushIntervalSeconds: 15,
+    maxEventsPerMinute: 120,
+  },
+  experiments: ['zoom_v3_density16', 'radius_10_12'],
   memberships: {
     catalog: [
       { id: 'costco', label: 'Costco', patterns: ['^costco(?:\\s|$)'] },
