@@ -1,6 +1,6 @@
 // Fuel Up Cloudflare Workers + R2 Alpha API entry point.
 import { ServiceError } from '../../../supabase/functions/_shared/gasPrices.mjs';
-import { handleIngestBatch, handleLocalHistory, handleNational, handleNearby } from './serving.mjs';
+import { handleIngestBatch, handleLocalHistory, handleNational, handleNearby, handleStats, handleSyncComplete } from './serving.mjs';
 
 const BASE_HEADERS = {
   'Content-Type': 'application/json',
@@ -48,6 +48,11 @@ export default {
       });
     }
 
+    if (request.method === 'GET' && url.pathname === '/stats') {
+      const stats = await handleStats({ env });
+      return jsonResponse(stats, { cacheControl: 'no-store' });
+    }
+
     if (request.method === 'PUT' && url.pathname.startsWith('/internal/r2/')) {
       const expected = env.INGEST_SECRET;
       const provided = request.headers.get('x-fuel-ingest-key') || '';
@@ -82,6 +87,17 @@ export default {
     }
 
     try {
+      if (url.pathname === '/internal/sync-complete') {
+        const expected = env.INGEST_SECRET;
+        const provided = request.headers.get('x-fuel-ingest-key') || '';
+        if (!expected || !timingSafeEqual(provided, expected)) {
+          return jsonResponse({ error: 'UNAUTHORIZED' }, { status: 401 });
+        }
+        const body = await request.json();
+        const result = await handleSyncComplete({ body, env });
+        return jsonResponse(result);
+      }
+
       if (url.pathname === '/internal/ingest-batch') {
         const expected = env.INGEST_SECRET;
         const provided = request.headers.get('x-fuel-ingest-key') || '';

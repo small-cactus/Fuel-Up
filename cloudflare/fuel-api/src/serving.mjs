@@ -293,42 +293,62 @@ export async function handleNational({ input, env, cache = null }) {
 
 export async function handleIngestBatch({ body, env, cache = null }) {
   const stations = body?.stations;
+  const dailySnapshots = body?.dailySnapshots;
   const observedAt = body?.observedAt || new Date().toISOString();
-  if (!Array.isArray(stations) || !stations.length || stations.length > 2500) {
+  const skipUnchanged = body?.skipUnchanged !== false;
+
+  const hasStations = Array.isArray(stations) && stations.length > 0;
+  const hasDaily = Array.isArray(dailySnapshots) && dailySnapshots.length > 0;
+  if ((!hasStations && !hasDaily) || (stations?.length || 0) > 2500 || (dailySnapshots?.length || 0) > 5000) {
     throw new ServiceError('INVALID_BATCH', 400);
   }
 
-  // Group incoming station updates by tile key.
+  // Group incoming station updates and daily snapshots by tile key.
   const byTile = new Map();
-  for (const s of stations) {
-    const id = String(s?.id || '');
-    if (!id || !Number.isFinite(s.latitude) || !Number.isFinite(s.longitude)) continue;
-    const { latIdx, lonIdx } = tileCoordsForPoint(s.latitude, s.longitude);
-    const key = tileKey(latIdx, lonIdx);
-    let list = byTile.get(key);
-    if (!list) {
-      list = [];
-      byTile.set(key, list);
+  const ensureBucket = (key) => {
+    let bucket = byTile.get(key);
+    if (!bucket) {
+      bucket = { stations: [], daily: [] };
+      byTile.set(key, bucket);
     }
-    list.push(s);
+    return bucket;
+  };
+
+  if (hasStations) {
+    for (const s of stations) {
+      const id = String(s?.id || '');
+      if (!id || !Number.isFinite(s.latitude) || !Number.isFinite(s.longitude)) continue;
+      const { latIdx, lonIdx } = tileCoordsForPoint(s.latitude, s.longitude);
+      ensureBucket(tileKey(latIdx, lonIdx)).stations.push(s);
+    }
+  }
+  if (hasDaily) {
+    for (const d of dailySnapshots) {
+      const id = String(d?.station_id || d?.stationId || '');
+      if (!id || !Number.isFinite(d.latitude) || !Number.isFinite(d.longitude) || !d.day || !d.prices) continue;
+      const { latIdx, lonIdx } = tileCoordsForPoint(d.latitude, d.longitude);
+      ensureBucket(tileKey(latIdx, lonIdx)).daily.push(d);
+    }
   }
 
   const todayUtc = observedAt.slice(0, 10);
   let tilesUpdated = 0;
+  let tilesSkipped = 0;
   let stationsMerged = 0;
 
-  for (const [key, incoming] of byTile.entries()) {
+  for (const [key, bucket] of byTile.entries()) {
     const existing = (await loadTile(key, { env, cache, bypassCache: true })) || {
       v: 1,
       key,
       updatedAt: observedAt,
-      days: [todayUtc],
+      days: [],
       stations: [],
     };
     const days = Array.isArray(existing.days) ? [...existing.days] : [];
-    let dayIndex = days.indexOf(todayUtc);
-    if (dayIndex === -1) {
-      days.push(todayUtc);
+    const ensureDayIndex = (dayStr) => {
+      let idx = days.indexOf(dayStr);
+      if (idx !== -1) return idx;
+      days.push(dayStr);
       days.sort();
       while (days.length > 8) {
         days.shift();
@@ -339,41 +359,87 @@ export async function handleIngestBatch({ body, env, cache = null }) {
           }
         }
       }
-      dayIndex = days.indexOf(todayUtc);
-    }
+      return days.indexOf(dayStr);
+    };
 
+    let tileDirty = existing.stations.length === 0;
     const stationMap = new Map(existing.stations.map((e) => [String(e.station.id), e]));
-    for (const s of incoming) {
-      const id = String(s.id);
-      const prev = stationMap.get(id);
-      const mergedStation = prev ? { ...prev.station, ...s } : s;
-      mergedStation.offersE85 =
-        mergedStation.offersE85 === true ||
-        (Array.isArray(mergedStation.prices) && mergedStation.prices.some((p) => p?.fuelProduct === 'e85'));
 
-      const daily = prev?.daily ? { ...prev.daily } : {};
-      // Record first fresh reported observation of the UTC day per product.
-      if (Array.isArray(mergedStation.prices)) {
-        for (const entry of mergedStation.prices) {
-          const prod = entry?.fuelProduct;
-          if (!prod) continue;
-          const payment = entry.credit?.price > 0 ? entry.credit : entry.cash?.price > 0 ? entry.cash : null;
-          if (!payment || !isFreshReportedPrice(payment.price, payment.postedTime, Date.parse(observedAt))) continue;
-          const series = Array.isArray(daily[prod]) ? [...daily[prod]] : new Array(days.length).fill(null);
-          while (series.length < days.length) series.push(null);
-          if (series[dayIndex] == null) {
-            series[dayIndex] = [Number(payment.price), observedAt, payment.postedTime];
+    if (bucket.stations.length > 0) {
+      const dayIndex = ensureDayIndex(todayUtc);
+      for (const s of bucket.stations) {
+        const id = String(s.id);
+        const prev = stationMap.get(id);
+        const prevPricesSig = prev ? JSON.stringify(prev.station?.prices || []) : null;
+        const mergedStation = prev ? { ...prev.station, ...s } : s;
+        mergedStation.offersE85 =
+          mergedStation.offersE85 === true ||
+          (Array.isArray(mergedStation.prices) && mergedStation.prices.some((p) => p?.fuelProduct === 'e85'));
+        const nextPricesSig = JSON.stringify(mergedStation.prices || []);
+        const pricesChanged = prevPricesSig !== nextPricesSig || !prev || prev.station?.offersE85 !== mergedStation.offersE85;
+
+        const daily = prev?.daily ? { ...prev.daily } : {};
+        let dailyChanged = false;
+        if (Array.isArray(mergedStation.prices)) {
+          for (const entry of mergedStation.prices) {
+            const prod = entry?.fuelProduct;
+            if (!prod) continue;
+            const payment = entry.credit?.price > 0 ? entry.credit : entry.cash?.price > 0 ? entry.cash : null;
+            if (!payment || !isFreshReportedPrice(payment.price, payment.postedTime, Date.parse(observedAt))) continue;
+            const series = Array.isArray(daily[prod]) ? [...daily[prod]] : new Array(days.length).fill(null);
+            while (series.length < days.length) series.push(null);
+            if (series[dayIndex] == null) {
+              series[dayIndex] = [Number(payment.price), observedAt, payment.postedTime];
+              dailyChanged = true;
+            }
+            daily[prod] = series;
           }
-          daily[prod] = series;
+        }
+
+        if (pricesChanged || dailyChanged) {
+          tileDirty = true;
+          stationMap.set(id, {
+            station: mergedStation,
+            observedAt,
+            daily,
+          });
+          stationsMerged += 1;
         }
       }
+    }
 
-      stationMap.set(id, {
-        station: mergedStation,
-        observedAt,
-        daily,
-      });
-      stationsMerged += 1;
+    if (bucket.daily.length > 0) {
+      for (const snap of bucket.daily) {
+        const id = String(snap.station_id || snap.stationId);
+        const prev = stationMap.get(id);
+        if (!prev) continue;
+        const dIdx = ensureDayIndex(String(snap.day).slice(0, 10));
+        const daily = prev.daily ? { ...prev.daily } : {};
+        let changed = false;
+        for (const [prod, quote] of Object.entries(snap.prices)) {
+          const price = Number(quote?.price);
+          const posted = quote?.postedTime;
+          if (!Number.isFinite(price) || price <= 0 || !posted) continue;
+          const series = Array.isArray(daily[prod]) ? [...daily[prod]] : new Array(days.length).fill(null);
+          while (series.length < days.length) series.push(null);
+          const nextPt = [price, snap.observed_at || snap.observedAt || observedAt, posted];
+          if (JSON.stringify(series[dIdx]) !== JSON.stringify(nextPt)) {
+            series[dIdx] = nextPt;
+            daily[prod] = series;
+            changed = true;
+          }
+        }
+        if (changed) {
+          tileDirty = true;
+          stationMap.set(id, { ...prev, daily });
+          stationsMerged += 1;
+        }
+      }
+    }
+
+    if (skipUnchanged && !tileDirty) {
+      tilesSkipped += 1;
+      continue;
     }
 
     const nextTile = {
@@ -394,5 +460,107 @@ export async function handleIngestBatch({ body, env, cache = null }) {
     tilesUpdated += 1;
   }
 
-  return { ok: true, tilesUpdated, stationsMerged, observedAt };
+  return { ok: true, tilesUpdated, tilesSkipped, stationsMerged, observedAt };
+}
+
+const SYNC_LOG_KEY = 'stats/sync-log.json';
+const MAX_SYNC_LOG_ENTRIES = 168; // 7 days of hourly syncs
+const R2_FREE_MONTHLY_WRITES = 1_000_000;
+
+export async function handleSyncComplete({ body, env }) {
+  const nowIso = new Date().toISOString();
+  const manifestObj = await env.FUEL_TILES.get('manifest.json');
+  const prevManifest = manifestObj ? await manifestObj.json() : { version: 1, days: [] };
+
+  const logObj = await env.FUEL_TILES.get(SYNC_LOG_KEY);
+  const log = logObj ? await logObj.json() : [];
+
+  const tilesUpdated = Number(body?.tilesUpdated || 0);
+  const tilesSkipped = Number(body?.tilesSkipped || 0);
+  const nationalScopesUpdated = Number(body?.nationalScopesUpdated || 0);
+  const r2WritesThisRun = tilesUpdated + nationalScopesUpdated + 2; // +manifest +sync-log
+
+  const entry = {
+    syncedAt: nowIso,
+    runId: body?.runId ?? null,
+    slotAt: body?.slotAt ?? null,
+    stationsChanged: Number(body?.stationsChanged || 0),
+    stationsMerged: Number(body?.stationsMerged || 0),
+    tilesUpdated,
+    tilesSkipped,
+    dailyRollover: Boolean(body?.dailyRollover),
+    nationalScopesUpdated,
+    r2Writes: r2WritesThisRun,
+    errors: Number(body?.errors || 0),
+    durationMs: Number(body?.durationMs || 0),
+  };
+
+  const nextLog = [entry, ...(Array.isArray(log) ? log : [])].slice(0, MAX_SYNC_LOG_ENTRIES);
+  const cutoff24h = Date.now() - 24 * 60 * 60 * 1000;
+  const last24h = nextLog.filter((e) => Date.parse(e.syncedAt) >= cutoff24h);
+  const writesLast24h = last24h.reduce((sum, e) => sum + Number(e.r2Writes || 0), 0);
+  const avgWritesPerRun = last24h.length ? Math.round(writesLast24h / last24h.length) : r2WritesThisRun;
+  const projectedMonthlyWrites = avgWritesPerRun * 24 * 30;
+
+  const days = new Set(Array.isArray(prevManifest.days) ? prevManifest.days : []);
+  if (typeof body?.slotAt === 'string' && body.slotAt.length >= 10) {
+    days.add(body.slotAt.slice(0, 10));
+  }
+  const sortedDays = [...days].sort().slice(-8);
+
+  const nextManifest = {
+    ...prevManifest,
+    latestRunId: entry.runId ?? prevManifest.latestRunId ?? null,
+    latestSlotAt: entry.slotAt ?? prevManifest.latestSlotAt ?? null,
+    lastSyncedAt: nowIso,
+    days: sortedDays,
+    lastSync: {
+      tilesUpdated,
+      tilesSkipped,
+      r2Writes: r2WritesThisRun,
+      durationMs: entry.durationMs,
+      errors: entry.errors,
+    },
+    r2WriteBudget: {
+      runsLast24h: last24h.length,
+      writesLast24h,
+      avgWritesPerRun,
+      projectedMonthlyWrites,
+      freeLimitMonthly: R2_FREE_MONTHLY_WRITES,
+      projectedPctOfFree: Number(((projectedMonthlyWrites / R2_FREE_MONTHLY_WRITES) * 100).toFixed(1)),
+    },
+  };
+
+  await Promise.all([
+    env.FUEL_TILES.put('manifest.json', JSON.stringify(nextManifest, null, 2), {
+      httpMetadata: { contentType: 'application/json', cacheControl: 'no-store' },
+    }),
+    env.FUEL_TILES.put(SYNC_LOG_KEY, JSON.stringify(nextLog), {
+      httpMetadata: { contentType: 'application/json', cacheControl: 'no-store' },
+    }),
+  ]);
+
+  return { ok: true, manifest: nextManifest };
+}
+
+export async function handleStats({ env }) {
+  const [manifestObj, logObj] = await Promise.all([
+    env.FUEL_TILES.get('manifest.json'),
+    env.FUEL_TILES.get(SYNC_LOG_KEY),
+  ]);
+  const manifest = manifestObj ? await manifestObj.json() : null;
+  const log = logObj ? await logObj.json() : [];
+  const latestSlotMs = Date.parse(manifest?.latestSlotAt || manifest?.builtAt || '');
+  const freshnessLagMinutes = Number.isFinite(latestSlotMs)
+    ? Number(((Date.now() - latestSlotMs) / 60000).toFixed(1))
+    : null;
+
+  return {
+    ok: true,
+    service: 'fuel-up-api-alpha',
+    freshnessLagMinutes,
+    r2WriteBudget: manifest?.r2WriteBudget || null,
+    manifest,
+    recentSyncs: Array.isArray(log) ? log.slice(0, 24) : [],
+  };
 }

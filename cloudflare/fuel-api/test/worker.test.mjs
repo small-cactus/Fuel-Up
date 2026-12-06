@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipJson, nationalKey, tileCoordsForPoint, tileKey, tilesForCircle } from '../src/tiles.mjs';
-import { handleIngestBatch, handleLocalHistory, handleNational, handleNearby } from '../src/serving.mjs';
+import { handleIngestBatch, handleLocalHistory, handleNational, handleNearby, handleStats, handleSyncComplete } from '../src/serving.mjs';
 import worker from '../src/index.mjs';
 
 function makeMemoryR2() {
@@ -182,4 +182,47 @@ test('ingestBatch merges stations into R2 tiles and updates daily series', async
   });
   assert.equal(nearby.quotes.length, 1);
   assert.equal(nearby.quotes[0].price, 2.79);
+
+  // Identical second ingest skips R2 write to conserve Class A free-tier writes.
+  const repeat = await handleIngestBatch({
+    body: {
+      observedAt: '2026-12-06T06:30:00Z',
+      stations: [
+        {
+          id: '2001',
+          name: 'RaceTrac',
+          latitude: 27.95,
+          longitude: -82.45,
+          prices: [{ fuelProduct: 'regular_gas', credit: { price: 2.79, postedTime: '2026-12-06T05:30:00Z' } }],
+        },
+      ],
+    },
+    env,
+  });
+  assert.equal(repeat.tilesUpdated, 0);
+  assert.equal(repeat.tilesSkipped, 1);
+
+  // Sync telemetry updates manifest, write budget projection, and /stats.
+  const syncRes = await handleSyncComplete({
+    body: {
+      runId: 92062,
+      slotAt: '2026-12-06T05:00:00Z',
+      stationsChanged: 7399,
+      stationsMerged: 7399,
+      tilesUpdated: 1100,
+      tilesSkipped: 50,
+      nationalScopesUpdated: 10,
+      errors: 0,
+      durationMs: 8400,
+    },
+    env,
+  });
+  assert.equal(syncRes.ok, true);
+  assert.equal(syncRes.manifest.latestRunId, 92062);
+  assert.equal(syncRes.manifest.r2WriteBudget.writesLast24h, 1112);
+
+  const stats = await handleStats({ env });
+  assert.equal(stats.ok, true);
+  assert.equal(stats.recentSyncs.length, 1);
+  assert.equal(stats.r2WriteBudget.freeLimitMonthly, 1_000_000);
 });

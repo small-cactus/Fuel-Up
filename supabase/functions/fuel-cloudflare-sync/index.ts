@@ -1,0 +1,309 @@
+// Non-blocking dual-write mirror: syncs completed hourly Supabase sweeps
+// (changed stations + 10 national scopes + once-daily UTC history rollover)
+// to Cloudflare Workers + R2 alpha for live transition measurement.
+
+import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
+import { authorizedResearchRequest } from '../_shared/researchCollector.mjs';
+import { getNationalLeaderboard } from '../_shared/nationalLeaderboard.mjs';
+
+const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
+const TILE_DEG = 0.5;
+const tileBucketKey = (lat: number, lon: number) => `${Math.floor(lat / TILE_DEG)}/${Math.floor(lon / TILE_DEG)}`;
+
+async function runPool<T>(items: T[], concurrency: number, fn: (item: T) => Promise<void>) {
+  let idx = 0;
+  async function worker() {
+    while (idx < items.length) {
+      const item = items[idx++];
+      await fn(item);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length || 1) }, () => worker()));
+}
+
+Deno.serve(async (request: Request) => {
+  if (!authorizedResearchRequest(request, Deno.env.get('FUEL_RESEARCH_SECRET'))) {
+    return new Response(JSON.stringify({ error: 'UNAUTHORIZED' }), { status: 401, headers });
+  }
+  if (request.method !== 'POST') {
+    return new Response(JSON.stringify({ error: 'METHOD_NOT_ALLOWED' }), { status: 405, headers });
+  }
+
+  const cfUrl = (Deno.env.get('CLOUDFLARE_ALPHA_URL') || '').replace(/\/$/, '');
+  const ingestSecret = Deno.env.get('CLOUDFLARE_INGEST_SECRET') || '';
+  if (!cfUrl || !ingestSecret) {
+    return new Response(JSON.stringify({ status: 'disabled', reason: 'MISSING_CLOUDFLARE_CONFIG' }), { headers });
+  }
+
+  let body: { force?: boolean; runId?: number; dailyRollover?: boolean } = {};
+  try {
+    const raw = await request.text();
+    if (raw) body = JSON.parse(raw);
+  } catch { /* ignore empty/invalid optional body */ }
+
+  const started = performance.now();
+  try {
+    // 1. Find the latest completed run and check Cloudflare's current manifest.
+    const [runRes, healthRes] = await Promise.all([
+      body.runId
+        ? db.from('fuel_national_runs').select('id,slot_at,completed_at,status').eq('id', body.runId).maybeSingle()
+        : db.from('fuel_national_runs').select('id,slot_at,completed_at,status').eq('status', 'complete').order('slot_at', { ascending: false }).limit(1).maybeSingle(),
+      fetch(`${cfUrl}/health`, { signal: AbortSignal.timeout(8000) }),
+    ]);
+
+    const run = runRes.data;
+    if (runRes.error || !run || run.status !== 'complete') {
+      return new Response(JSON.stringify({ status: 'idle', reason: 'NO_COMPLETE_RUN' }), { headers });
+    }
+    const health = healthRes.ok ? await healthRes.json() : null;
+    const manifest = health?.manifest || null;
+
+    if (!body.force && manifest?.latestRunId === run.id) {
+      return new Response(JSON.stringify({ status: 'idle', runId: run.id, slotAt: run.slot_at }), { headers });
+    }
+
+    // 2. Fetch ONLY stations that actually changed in this completed run (paginated by 1000).
+    const tileGroups = new Map<string, Record<string, unknown>[]>();
+    let afterStation = '';
+    let stationsChanged = 0;
+    let latestObservedAt = run.completed_at || new Date().toISOString();
+
+    for (let page = 0; page < 40; page++) {
+      const { data: rows, error } = await db.rpc('cloudflare_sync_run_changes', {
+        p_run_id: run.id,
+        p_after_station: afterStation,
+        p_limit: 1000,
+      });
+      if (error) throw new Error(`RUN_CHANGES_FAILED:${error.message}`);
+      if (!Array.isArray(rows) || rows.length === 0) break;
+
+      for (const r of rows) {
+        afterStation = String(r.station_id);
+        const lat = Number(r.latitude);
+        const lon = Number(r.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) || !r.station) continue;
+        const st = {
+          ...r.station,
+          id: afterStation,
+          latitude: lat,
+          longitude: lon,
+          offersE85: Boolean(r.offers_e85),
+        };
+        const tKey = tileBucketKey(lat, lon);
+        let list = tileGroups.get(tKey);
+        if (!list) {
+          list = [];
+          tileGroups.set(tKey, list);
+        }
+        list.push(st);
+        stationsChanged += 1;
+        if (typeof r.observed_at === 'string' && r.observed_at > latestObservedAt) {
+          latestObservedAt = r.observed_at;
+        }
+      }
+      if (rows.length < 1000) break;
+    }
+
+    // 3. Pack tile groups into chunks (max 10 tiles & max 200 stations per Worker call)
+    // so each Cloudflare Free-tier invocation stays well inside 10ms CPU and 50 subrequests,
+    // while cutting Deno outbound HTTP calls by ~10x.
+    function chunkTileMap(map: Map<string, Record<string, unknown>[]>, maxTiles = 10, maxItems = 200) {
+      const chunks: Record<string, unknown>[][] = [];
+      let cur: Record<string, unknown>[] = [];
+      let curTiles = 0;
+      for (const list of map.values()) {
+        if (cur.length > 0 && (curTiles >= maxTiles || cur.length + list.length > maxItems)) {
+          chunks.push(cur);
+          cur = [];
+          curTiles = 0;
+        }
+        cur.push(...list);
+        curTiles += 1;
+        if (curTiles >= maxTiles || cur.length >= maxItems) {
+          chunks.push(cur);
+          cur = [];
+          curTiles = 0;
+        }
+      }
+      if (cur.length > 0) chunks.push(cur);
+      return chunks;
+    }
+
+    let tilesUpdated = 0;
+    let tilesSkipped = 0;
+    let stationsMerged = 0;
+    let errors = 0;
+
+    const stationChunks = chunkTileMap(tileGroups, 10, 200);
+    await runPool(stationChunks, 10, async (stations) => {
+      try {
+        const res = await fetch(`${cfUrl}/internal/ingest-batch`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-fuel-ingest-key': ingestSecret,
+          },
+          body: JSON.stringify({ observedAt: latestObservedAt, stations, skipUnchanged: true }),
+          signal: AbortSignal.timeout(15000),
+        });
+        if (!res.ok) {
+          errors += 1;
+          return;
+        }
+        const out = await res.json();
+        tilesUpdated += Number(out.tilesUpdated || 0);
+        tilesSkipped += Number(out.tilesSkipped || 0);
+        stationsMerged += Number(out.stationsMerged || 0);
+      } catch {
+        errors += 1;
+      }
+    });
+
+    // 4. Once per UTC day (when slot_at's UTC day is not yet in manifest.days),
+    // also roll forward today's first-observation daily snapshots into tiles.
+    const slotDay = String(run.slot_at).slice(0, 10);
+    const knownDays: string[] = Array.isArray(manifest?.days) ? manifest.days : [];
+    const needsDailyRollover = Boolean(body.dailyRollover) || (knownDays.length > 0 && !knownDays.includes(slotDay));
+
+    if (needsDailyRollover) {
+      const dailyByTile = new Map<string, Record<string, unknown>[]>();
+      let afterDaily = '';
+      for (let page = 0; page < 120; page++) {
+        const { data: rows, error } = await db.rpc('cloudflare_sync_daily_page', {
+          p_day: slotDay,
+          p_after_station: afterDaily,
+          p_limit: 1000,
+        });
+        if (error) {
+          errors += 1;
+          break;
+        }
+        if (!Array.isArray(rows) || rows.length === 0) break;
+        for (const r of rows) {
+          afterDaily = String(r.station_id);
+          const lat = Number(r.latitude);
+          const lon = Number(r.longitude);
+          if (!Number.isFinite(lat) || !Number.isFinite(lon) || !r.prices) continue;
+          const tKey = tileBucketKey(lat, lon);
+          let list = dailyByTile.get(tKey);
+          if (!list) {
+            list = [];
+            dailyByTile.set(tKey, list);
+          }
+          list.push({
+            station_id: afterDaily,
+            latitude: lat,
+            longitude: lon,
+            day: slotDay,
+            observed_at: r.observed_at,
+            prices: r.prices,
+          });
+        }
+        if (rows.length < 1000) break;
+      }
+
+      const dailyChunks = chunkTileMap(dailyByTile, 10, 400);
+      await runPool(dailyChunks, 10, async (dailySnapshots) => {
+        try {
+          const res = await fetch(`${cfUrl}/internal/ingest-batch`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-fuel-ingest-key': ingestSecret,
+            },
+            body: JSON.stringify({ observedAt: latestObservedAt, dailySnapshots, skipUnchanged: true }),
+            signal: AbortSignal.timeout(15000),
+          });
+          if (!res.ok) {
+            errors += 1;
+            return;
+          }
+          const out = await res.json();
+          tilesUpdated += Number(out.tilesUpdated || 0);
+          tilesSkipped += Number(out.tilesSkipped || 0);
+          stationsMerged += Number(out.stationsMerged || 0);
+        } catch {
+          errors += 1;
+        }
+      });
+    }
+
+    // 5. Mirror all 10 national Trends scopes to R2.
+    let nationalScopesUpdated = 0;
+    const nationalPairs: [string, boolean][] = [];
+    for (const fuelType of ['regular', 'midgrade', 'premium', 'diesel', 'e85']) {
+      nationalPairs.push([fuelType, false], [fuelType, true]);
+    }
+    await runPool(nationalPairs, 5, async ([fuelType, requiresE85]) => {
+      try {
+        const payload = await getNationalLeaderboard({ input: { scope: 'national', fuelType, requiresE85 }, db });
+        const key = `national/v1/${fuelType}-${requiresE85 ? 'e85' : 'all'}.json`;
+        const res = await fetch(`${cfUrl}/internal/r2/${key}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-fuel-ingest-key': ingestSecret,
+          },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(10000),
+        });
+        if (res.ok) nationalScopesUpdated += 1;
+        else errors += 1;
+      } catch {
+        errors += 1;
+      }
+    });
+
+    // 6. Record sync completion & write budget telemetry on Cloudflare.
+    const durationMs = Math.round(performance.now() - started);
+    const completeRes = await fetch(`${cfUrl}/internal/sync-complete`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-fuel-ingest-key': ingestSecret,
+      },
+      body: JSON.stringify({
+        runId: run.id,
+        slotAt: run.slot_at,
+        stationsChanged,
+        stationsMerged,
+        tilesUpdated,
+        tilesSkipped,
+        dailyRollover: needsDailyRollover,
+        nationalScopesUpdated,
+        errors,
+        durationMs,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    const completeJson = completeRes.ok ? await completeRes.json() : null;
+
+    return new Response(
+      JSON.stringify({
+        status: 'synced',
+        runId: run.id,
+        slotAt: run.slot_at,
+        stationsChanged,
+        stationsMerged,
+        tilesUpdated,
+        tilesSkipped,
+        dailyRollover: needsDailyRollover,
+        nationalScopesUpdated,
+        errors,
+        durationMs,
+        r2WriteBudget: completeJson?.manifest?.r2WriteBudget || null,
+      }),
+      { headers }
+    );
+  } catch (error) {
+    console.error('fuel-cloudflare-sync', error instanceof Error ? error.message : 'unknown');
+    return new Response(
+      JSON.stringify({ status: 'error', error: error instanceof Error ? error.message : 'SYNC_FAILED' }),
+      { status: 503, headers }
+    );
+  }
+});
