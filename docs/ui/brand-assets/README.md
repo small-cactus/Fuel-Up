@@ -76,11 +76,15 @@ The card prefers an exact station-name match, then checks reported brands.
 Unmatched cards display the original station name. VoiceOver uses that name
 for both presentations.
 
-Crop the source to the wordmark and export a transparent PNG. Use
+Isolate the lettering from any sign or plate and export a transparent PNG.
+Use a legible positive-color version for reversed white lettering. Use
 `python3 scripts/brand-assets/prepareWordmark.py input.png wordmark-ID.png`
 with Pillow installed. Place the result in
 `modules/fuel-up-map-kit-routing/ios/Resources/StationWordmarks/`.
 Run `pod install` in `ios/` when adding or renaming resources. The card loads
 the artwork locally and preserves its proportions inside a common title area.
+The preparation script adds a 1.5-point white outline around the visible ink.
+The native card adds a slight shadow in both appearances. Verify the alpha
+margins and white edges with `python3 -m unittest discover -s tests -p test_station_wordmark_artwork.py`.
 Check `node --test tests/clusterLabCards.test.mjs` and inspect the card in
 both light and dark appearance on iOS.
