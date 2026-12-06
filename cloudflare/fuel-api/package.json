@@ -1,0 +1,19 @@
+{
+  "name": "fuel-api",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "Fuel Up Cloudflare Workers + R2 edge serving alpha",
+  "main": "src/index.mjs",
+  "scripts": {
+    "test": "node --test ./test/worker.test.mjs",
+    "deploy": "wrangler deploy",
+    "seed": "node ./scripts/seed-from-supabase.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "wrangler": "^4.171.0"
+  }
+}

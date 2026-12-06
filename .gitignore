@@ -51,3 +51,7 @@ supabase/functions/gas-prices-candidate/
 
 # Raw repeated color-checkpoint screenshots
 /.argent/color-checkpoints/
+
+# Cloudflare local build and tile staging artifacts
+.wrangler/
+cloudflare/fuel-api/.seed-out/

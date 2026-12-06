@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fuel-up-api-alpha",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-12-01",
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "LIVE_REFRESH_ENABLED": "true",
+    "LIVE_REFRESH_TTL_SECONDS": "300"
+  },
+  "r2_buckets": [
+    {
+      "binding": "FUEL_TILES",
+      "bucket_name": "fuel-up-tiles"
+    }
+  ]
+}

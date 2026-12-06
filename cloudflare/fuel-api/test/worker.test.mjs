@@ -1,0 +1,185 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { gzipJson, nationalKey, tileCoordsForPoint, tileKey, tilesForCircle } from '../src/tiles.mjs';
+import { handleIngestBatch, handleLocalHistory, handleNational, handleNearby } from '../src/serving.mjs';
+import worker from '../src/index.mjs';
+
+function makeMemoryR2() {
+  const store = new Map();
+  return {
+    store,
+    async put(key, value) {
+      const bytes = value instanceof Uint8Array ? value : new TextEncoder().encode(String(value));
+      store.set(key, bytes);
+    },
+    async get(key) {
+      const bytes = store.get(key);
+      if (!bytes) return null;
+      return {
+        async arrayBuffer() {
+          return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+        },
+        async json() {
+          return JSON.parse(new TextDecoder().decode(bytes));
+        },
+      };
+    },
+  };
+}
+
+test('tilesForCircle returns 1-4 tiles for ordinary 10-mile radius and handles dateline', () => {
+  const orlando = tilesForCircle(28.5383, -81.3792, 10);
+  assert.ok(orlando.length >= 1 && orlando.length <= 4, `expected 1-4 tiles, got ${orlando.length}`);
+  const primary = tileCoordsForPoint(28.5383, -81.3792);
+  assert.ok(orlando.some((t) => t.key === tileKey(primary.latIdx, primary.lonIdx)));
+
+  const dateline = tilesForCircle(51.88, 179.95, 15);
+  assert.ok(dateline.some((t) => t.lonIdx === 359));
+  assert.ok(dateline.some((t) => t.lonIdx === -360));
+});
+
+test('nearby returns quotes + pre-computed localTrends in one call and enforces 24h freshness', async () => {
+  const now = Date.parse('2026-12-06T06:00:00Z');
+  const r2 = makeMemoryR2();
+  const coords = tileCoordsForPoint(28.5383, -81.3792);
+  const key = tileKey(coords.latIdx, coords.lonIdx);
+
+  const tile = {
+    v: 1,
+    key,
+    updatedAt: '2026-12-06T05:58:00Z',
+    liveRefreshedAt: '2026-12-06T05:58:00Z',
+    days: ['2026-12-04', '2026-12-05', '2026-12-06'],
+    stations: [
+      {
+        observedAt: '2026-12-06T05:55:00Z',
+        station: {
+          id: '1001',
+          name: 'Wawa',
+          latitude: 28.54,
+          longitude: -81.38,
+          address: { line1: '100 Main St', locality: 'Orlando', region: 'FL', postalCode: '32801' },
+          prices: [
+            {
+              fuelProduct: 'regular_gas',
+              credit: { price: 2.89, postedTime: '2026-12-06T04:00:00Z' },
+              cash: { price: 2.85, postedTime: '2026-12-06T04:00:00Z' },
+            },
+          ],
+        },
+        daily: {
+          regular_gas: [
+            [3.05, '2026-12-04T01:00:00Z', '2026-12-04T00:10:00Z'],
+            [2.95, '2026-12-05T01:00:00Z', '2026-12-05T00:10:00Z'],
+            [2.89, '2026-12-06T01:00:00Z', '2026-12-06T00:10:00Z'],
+          ],
+        },
+      },
+      {
+        observedAt: '2026-12-06T05:55:00Z',
+        station: {
+          id: '1002',
+          name: 'Stale Station',
+          latitude: 28.541,
+          longitude: -81.381,
+          address: { line1: '200 Main St', locality: 'Orlando', region: 'FL', postalCode: '32801' },
+          prices: [
+            {
+              fuelProduct: 'regular_gas',
+              credit: { price: 2.11, postedTime: '2026-12-03T01:00:00Z' }, // >24h old
+            },
+          ],
+        },
+        daily: {},
+      },
+    ],
+  };
+
+  await r2.put(key, await gzipJson(tile));
+  const env = { FUEL_TILES: r2, LIVE_REFRESH_ENABLED: 'false' };
+
+  const nearby = await handleNearby({
+    input: { latitude: 28.5383, longitude: -81.3792, radiusMiles: 5, fuelType: 'regular' },
+    env,
+    now,
+  });
+
+  assert.equal(nearby.version, 1);
+  assert.equal(nearby.source, 'national-cache');
+  assert.equal(nearby.quotes.length, 1);
+  assert.equal(nearby.quotes[0].stationId, '1001');
+  assert.equal(nearby.quotes[0].price, 2.89);
+  assert.equal(nearby.localTrends.averagePricesByDay.length, 3);
+  assert.equal(nearby.localTrends.overallTrend.isDecrease, true);
+  assert.equal(nearby.localTrends.overallTrend.delta, -0.16);
+
+  const history = await handleLocalHistory({
+    input: { scope: 'local-history', latitude: 28.5383, longitude: -81.3792, radiusMiles: 5, fuelType: 'regular' },
+    env,
+    now,
+  });
+  assert.equal(history.scope, 'local-history');
+  assert.equal(history.rows.length, 3);
+  assert.equal(history.rows[0].price, 3.05);
+  assert.equal(history.rows[2].price, 2.89);
+});
+
+test('national scope serves pre-built R2 payload and worker rejects invalid input with 400', async () => {
+  const r2 = makeMemoryR2();
+  const payload = {
+    version: 1,
+    scope: 'national',
+    source: 'national-cache',
+    scanId: 91906,
+    completedAt: '2026-12-06T02:45:18Z',
+    refreshAfter: '2026-12-06T03:45:18Z',
+    history: [{ date: '2026-12-06T02:00:00Z', price: 3.12, stationCount: 91000 }],
+    historyError: null,
+    quotes: [],
+    summary: { pricePolicy: 'reported-last-24-hours' },
+  };
+  await r2.put(nationalKey('regular', false), JSON.stringify(payload));
+  const env = { FUEL_TILES: r2, LIVE_REFRESH_ENABLED: 'false' };
+
+  const nat = await handleNational({ input: { scope: 'national', fuelType: 'regular' }, env });
+  assert.equal(nat.scanId, 91906);
+  assert.equal(nat.history.length, 1);
+
+  const badReq = new Request('https://example.workers.dev/v1/gas-prices', {
+    method: 'POST',
+    body: JSON.stringify({ latitude: 999, longitude: 0, radiusMiles: 10, fuelType: 'regular' }),
+  });
+  const badRes = await worker.fetch(badReq, env, { waitUntil() {} });
+  assert.equal(badRes.status, 400);
+});
+
+test('ingestBatch merges stations into R2 tiles and updates daily series', async () => {
+  const r2 = makeMemoryR2();
+  const env = { FUEL_TILES: r2, INGEST_SECRET: 'test-secret' };
+  const result = await handleIngestBatch({
+    body: {
+      observedAt: '2026-12-06T06:00:00Z',
+      stations: [
+        {
+          id: '2001',
+          name: 'RaceTrac',
+          latitude: 27.95,
+          longitude: -82.45,
+          prices: [{ fuelProduct: 'regular_gas', credit: { price: 2.79, postedTime: '2026-12-06T05:30:00Z' } }],
+        },
+      ],
+    },
+    env,
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.tilesUpdated, 1);
+  assert.equal(result.stationsMerged, 1);
+
+  const nearby = await handleNearby({
+    input: { latitude: 27.95, longitude: -82.45, radiusMiles: 5, fuelType: 'regular' },
+    env,
+    now: Date.parse('2026-12-06T06:05:00Z'),
+  });
+  assert.equal(nearby.quotes.length, 1);
+  assert.equal(nearby.quotes[0].price, 2.79);
+});
