@@ -38,13 +38,14 @@ export const DEFAULT_RUNTIME_CONFIG = {
   features: {
     drivingAlertsEnabled: false,
     liveActivitiesEnabled: false,
+    liveRefreshEnabled: null,
     maintenanceBanner: null,
   },
   telemetry: {
     flushIntervalSeconds: 15,
     maxEventsPerMinute: 120,
   },
-  experiments: ['zoom_v3_density16', 'radius_10_12'],
+  experiments: ['zoom_overview_all_focus_6k', 'radius_10_12'],
   memberships: {
     catalog: [
       { id: 'costco', label: 'Costco', patterns: ['^costco(?:\\s|$)'] },

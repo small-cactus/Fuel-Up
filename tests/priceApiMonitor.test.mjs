@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deliverNext, observe, probe, projectUrl } from '../scripts/price-api-monitor/health.mjs';
 
-const config = { url: projectUrl, key: 'public-test-key' };
+const config = { url: projectUrl };
 const valid = { version: 1, source: 'national-cache', quotes: [], summary: { quoteCount: 0, pricePolicy: 'reported-last-24-hours' } };
 
-test('the monitor exercises the app route and accepts a valid empty result', async () => {
+test('the monitor exercises the production Cloudflare app route and accepts a valid empty result', async () => {
+  assert.equal(projectUrl, 'https://fuel-up-api-alpha.antmannacho.workers.dev');
   const result = await probe(config, async (url, init) => {
-    assert.equal(url, projectUrl + '/functions/v1/gas-prices');
+    assert.equal(url, projectUrl + '/v1/gas-prices');
     assert.equal(init.method, 'POST');
     assert.equal(init.headers['x-region'], 'us-east-2');
     assert.equal(init.redirect, 'error');
@@ -15,7 +16,8 @@ test('the monitor exercises the app route and accepts a valid empty result', asy
     return Response.json(valid);
   });
   assert.equal(result, 'healthy');
-  await assert.rejects(probe({ ...config, url: 'https://example.com' }, assert.fail), /configuration/);
+  await assert.rejects(probe({ url: 'https://vjindchxfebaltbslqwc.supabase.co' }, assert.fail), /configuration/);
+  await assert.rejects(probe({ url: 'https://example.com' }, assert.fail), /configuration/);
 });
 
 test('a denial, malformed body, broken contract or network failure is unhealthy', async () => {

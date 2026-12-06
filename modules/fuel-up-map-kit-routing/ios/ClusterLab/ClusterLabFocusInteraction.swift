@@ -54,29 +54,34 @@ extension ClusterLabMapView {
     let wasCluster = clusterSize > 1
     var usedHardZoomFloor = false
     let targetDistance: CLLocationDistance
-    if probe != nil {
-      let minimumDistance = max(20, zoomRangeMin)
-      guard let plan = ClusterLabFocus.plan(id: id, stations: points, previous: renderer.clusterOwners,
-        dot: dot, bounds: fitBounds, maximumScale: max(1, distance / minimumDistance)) else { return false }
-      targetDistance = min(camera.centerCoordinateDistance, distance / plan.scale)
-    } else {
-      let preferredFloor = max(ClusterLabZoomPolicy.focusPreferredMinDistance, zoomRangeMin)
-      let hardFloor = max(ClusterLabZoomPolicy.focusHardMinDistance, zoomRangeMin)
-      guard let preferredPlan = ClusterLabFocus.plan(id: id, stations: points, previous: renderer.clusterOwners,
-        dot: dot, bounds: fitBounds, maximumScale: max(1, distance / preferredFloor)) else { return false }
-      if preferredPlan.isolated {
-        if distance < hardFloor {
-          // Relax back out to the comfortable single-station view if previously over-zoomed.
-          targetDistance = preferredFloor
-        } else {
-          targetDistance = min(camera.centerCoordinateDistance, max(preferredFloor, distance / preferredPlan.scale))
-        }
+    // Unified focus algorithm for BOTH real station taps and the live map probe:
+    // 1. Prefer the comfortable 6 km floor when the station is already isolated there.
+    // 2. Fall back to the 3.5 km floor when closer zoom isolates it.
+    // 3. For very dense stations that still overlap at 3.5 km, zoom to the exact
+    //    isolation scale (down to minimumDistance) so tapping a dense station always isolates it.
+    let preferredFloor = max(ClusterLabZoomPolicy.focusPreferredMinDistance, zoomRangeMin)
+    let hardFloor = max(ClusterLabZoomPolicy.focusHardMinDistance, zoomRangeMin)
+    let minimumDistance = max(20, zoomRangeMin)
+    guard let preferredPlan = ClusterLabFocus.plan(id: id, stations: points, previous: renderer.clusterOwners,
+      dot: dot, bounds: fitBounds, maximumScale: max(1, distance / preferredFloor)) else { return false }
+    if preferredPlan.isolated {
+      if distance < hardFloor {
+        // Relax back out to the comfortable single-station view if previously over-zoomed.
+        targetDistance = preferredFloor
       } else {
-        usedHardZoomFloor = true
-        guard let tightPlan = ClusterLabFocus.plan(id: id, stations: points, previous: renderer.clusterOwners,
-          dot: dot, bounds: fitBounds, maximumScale: max(1, distance / hardFloor)) else { return false }
+        targetDistance = min(camera.centerCoordinateDistance, max(preferredFloor, distance / preferredPlan.scale))
+      }
+    } else {
+      usedHardZoomFloor = true
+      guard let tightPlan = ClusterLabFocus.plan(id: id, stations: points, previous: renderer.clusterOwners,
+        dot: dot, bounds: fitBounds, maximumScale: max(1, distance / hardFloor)) else { return false }
+      if tightPlan.isolated {
         let solvedDistance = max(hardFloor, distance / tightPlan.scale)
         targetDistance = distance < hardFloor ? hardFloor : min(camera.centerCoordinateDistance, solvedDistance)
+      } else {
+        guard let isolationPlan = ClusterLabFocus.plan(id: id, stations: points, previous: renderer.clusterOwners,
+          dot: dot, bounds: fitBounds, maximumScale: max(1, distance / minimumDistance)) else { return false }
+        targetDistance = min(camera.centerCoordinateDistance, max(minimumDistance, distance / isolationPlan.scale))
       }
     }
     let effectiveScale = distance / targetDistance

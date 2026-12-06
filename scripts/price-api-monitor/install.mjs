@@ -24,8 +24,9 @@ const jobTag = `v1:codex:${originChat}:fuel-up:monitor-price-api`;
 const codex = ['/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex', '/opt/homebrew/bin/codex'].find(existsSync);
 if (!codex) throw new Error('Install and sign in to Codex first.');
 execFileSync(codex, ['login', 'status'], { stdio: 'inherit' });
-const { url, key } = JSON.parse(readFileSync(join(repo, 'app.json'), 'utf8')).expo.extra.supabase;
-if (url !== projectUrl || !key) throw new Error('Expected the production app public configuration.');
+const extra = JSON.parse(readFileSync(join(repo, 'app.json'), 'utf8')).expo.extra;
+const url = String(extra?.fuelApi?.url || '').trim().replace(/\/+$/, '');
+if (url !== projectUrl) throw new Error('Expected the production Cloudflare Fuel API configuration.');
 mkdirSync(root, { recursive: true, mode: 0o700 });
 mkdirSync(dirname(template), { recursive: true });
 const ctl = (...args) => execFileSync('/bin/launchctl', args, { stdio: 'pipe' });
@@ -37,7 +38,7 @@ if (loaded) {
   ctl('bootout', domain + '/' + label);
 }
 for (const name of ['worker.mjs', 'health.mjs']) copyFileSync(join(source, name), join(root, name));
-writeFileSync(configPath, JSON.stringify({ repo, codex, url, key, originChat }), { mode: 0o600 });
+writeFileSync(configPath, JSON.stringify({ repo, codex, url, originChat }), { mode: 0o600 });
 const xml = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const path = dirname(process.execPath) + ':/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin';
 writeFileSync(template, `<?xml version="1.0" encoding="UTF-8"?>

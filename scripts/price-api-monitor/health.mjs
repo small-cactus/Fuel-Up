@@ -1,15 +1,16 @@
-export const projectUrl = 'https://vjindchxfebaltbslqwc.supabase.co';
+export const projectUrl = 'https://fuel-up-api-alpha.antmannacho.workers.dev';
 export const intervalMs = 15_000;
 const timeoutMs = 20_000; // Same deadline as the app's nearby-price request.
 const maxSampleGap = intervalMs + timeoutMs + 5_000;
 
-export async function probe({ url, key }, request = fetch) {
-  if (url !== projectUrl || !key) throw new Error('Invalid price monitor configuration');
+export async function probe({ url }, request = fetch) {
+  const normalizedUrl = String(url || '').replace(/\/+$/, '');
+  if (normalizedUrl !== projectUrl) throw new Error('Invalid price monitor configuration');
   const signal = AbortSignal.timeout(timeoutMs);
   try {
-    const response = await request(url + '/functions/v1/gas-prices', {
+    const response = await request(normalizedUrl + '/v1/gas-prices', {
       method: 'POST', redirect: 'error', signal,
-      headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'x-region': 'us-east-2' },
+      headers: { 'Content-Type': 'application/json', 'x-region': 'us-east-2' },
       body: JSON.stringify({ latitude: 27.9659, longitude: -82.8001, radiusMiles: 2, fuelType: 'regular' }),
     });
     if (response.status !== 200) {

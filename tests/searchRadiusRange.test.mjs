@@ -231,4 +231,11 @@ test('onboarding radius defaults and native map zoom bounds stay aligned across 
     assert.ok(!/clampedOverviewDistance/.test(cameraFit));
     assert.ok(/focusPreferredMinDistance:\s*CLLocationDistance\s*=\s*6_000/.test(cameraFit));
     assert.ok(/focusHardMinDistance:\s*CLLocationDistance\s*=\s*3_500/.test(cameraFit));
+
+    const focusInteraction = fs.readFileSync(
+        path.join(REPO_ROOT, 'modules', 'fuel-up-map-kit-routing', 'ios', 'ClusterLab', 'ClusterLabFocusInteraction.swift'),
+        'utf8'
+    );
+    assert.ok(!/if\s+probe\s*!=\s*nil/.test(focusInteraction), 'focusStation must run the exact same zoom algorithm for users and the probe');
+    assert.ok(/isolationPlan/.test(focusInteraction), 'focusStation must isolate dense stations even when 3.5 km is insufficient');
 });

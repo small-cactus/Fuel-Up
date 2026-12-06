@@ -1,5 +1,5 @@
-// Non-price Fuel Up endpoints hosted on Cloudflare Workers + R2 so the entire app
-// runs 100% on Cloudflare Free Tier (memberships, installation telemetry, price watches, driving research, push tokens).
+// Non-price Fuel Up endpoints hosted on Cloudflare Workers + R2 (memberships, installation telemetry,
+// price watches, driving research, push tokens), with synchronous Postgres mirroring for alert & research state.
 import { ServiceError } from '../../../supabase/functions/_shared/gasPrices.mjs';
 import { calculateDistanceMiles } from '../../../supabase/functions/_shared/core.mjs';
 import { gzipJson, tilesForCircle } from './tiles.mjs';
@@ -7,8 +7,23 @@ import { loadTile } from './serving.mjs';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN_HEX_RE = /^[a-f0-9]{32,128}$/i;
+const DEVICE_TOKEN_RE = /^[a-f0-9]{32,512}$/i;
+const STATION_ID_RE = /^[a-zA-Z0-9_-]{1,80}$/;
+const ZONE_RE = /^[A-Za-z0-9/_+-]{1,80}$/;
+const WATCH_PRODUCTS = new Set(['regular_gas', 'midgrade_gas', 'premium_gas', 'diesel', 'e85']);
+const RESEARCH_TEST_STATUSES = new Set([
+  'preparing',
+  'scheduled',
+  'permission_missing',
+  'schedule_failed',
+  'dismissed',
+  'answered',
+]);
+const RESEARCH_VISIT_LABELS = new Set(['fueled', 'not_fueling', 'not_a_stop', 'wrong_station', 'unsure']);
 const MEMBERSHIPS_KEY = 'memberships/v1/by-state.json';
 const TELEMETRY_MAX_BATCHES_PER_MINUTE = 12;
+const RECENT_EVENT_ID_LIMIT = 200;
+const MAX_META_WRITE_ATTEMPTS = 4;
 const telemetryRateByInstall = new Map();
 
 export function resetTelemetryRateLimitsForTest() {
@@ -32,6 +47,44 @@ function checkTelemetryRateLimit(id, nowMs) {
 async function sha256Hex(value) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function forwardToSupabase({ env, path, headerName, token, body, fetchImpl = fetch }) {
+  const baseUrl = String(env?.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const apiKey = String(env?.SUPABASE_PUBLISHABLE_KEY || env?.SUPABASE_ANON_KEY || '').trim();
+  if (!baseUrl || !apiKey) return null;
+
+  let res;
+  try {
+    res = await fetchImpl(`${baseUrl}${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: apiKey,
+        Authorization: `Bearer ${apiKey}`,
+        [headerName]: token,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    throw new ServiceError('UPSTREAM_UNAVAILABLE', 503);
+  }
+
+  let parsed = null;
+  try {
+    parsed = await res.json();
+  } catch {
+    parsed = null;
+  }
+
+  if (!res.ok) {
+    if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 429) {
+      throw new ServiceError(String(parsed?.error || 'UPSTREAM_REJECTED').toUpperCase(), res.status);
+    }
+    throw new ServiceError('UPSTREAM_UNAVAILABLE', 503);
+  }
+  return parsed;
 }
 
 export async function handleMemberships({ state, env, cache = null }) {
@@ -83,12 +136,81 @@ async function verifyOrPinIdentity({ env, prefix, id, token }) {
     if (meta.tokenHash && meta.tokenHash !== tokenHash) {
       throw new ServiceError('UNAUTHORIZED', 401);
     }
-    return { metaKey, meta, tokenHash };
+    return { metaKey, meta, etag: existingObj.etag || null, tokenHash };
   }
-  return { metaKey, meta: null, tokenHash };
+  return { metaKey, meta: null, etag: null, tokenHash };
 }
 
-export async function handleInstallationTelemetry({ request, env }) {
+async function updateInstallationMetaAtomic({
+  env,
+  metaKey,
+  id,
+  tokenHash,
+  incomingProfile,
+  incomingPrefs,
+  ids,
+  nowIso,
+  nowMs,
+  initialMeta = null,
+  initialEtag = null,
+}) {
+  let meta = initialMeta;
+  let etag = initialEtag;
+
+  for (let attempt = 0; attempt < MAX_META_WRITE_ATTEMPTS; attempt += 1) {
+    if (attempt > 0) {
+      const freshObj = await env.FUEL_TILES.get(metaKey);
+      if (freshObj) {
+        meta = await freshObj.json();
+        etag = freshObj.etag || null;
+        if (meta.tokenHash && meta.tokenHash !== tokenHash) {
+          throw new ServiceError('UNAUTHORIZED', 401);
+        }
+      } else {
+        meta = null;
+        etag = null;
+      }
+    }
+
+    const prevRecent = Array.isArray(meta?.recentEventIds) ? meta.recentEventIds : [];
+    const seenSet = new Set(prevRecent);
+    const newlyCounted = ids.filter((eid) => !seenSet.has(eid));
+    const nextRecent = [...prevRecent, ...newlyCounted].slice(-RECENT_EVENT_ID_LIMIT);
+    const mergedPrefs =
+      incomingPrefs && Object.keys(incomingPrefs).length
+        ? incomingPrefs
+        : meta?.latestPreferences || {};
+    const mergedProfile =
+      incomingProfile && Object.keys(incomingProfile).length
+        ? incomingProfile
+        : meta?.profile || {};
+
+    const nextMeta = {
+      id,
+      tokenHash,
+      firstSeenAt: meta?.firstSeenAt || nowIso,
+      lastSeenAt: nowIso,
+      metaUpdatedAtMs: nowMs,
+      profile: mergedProfile,
+      latestPreferences: mergedPrefs,
+      eventCount: Number(meta?.eventCount || 0) + newlyCounted.length,
+      recentEventIds: nextRecent,
+    };
+
+    const putResult = await env.FUEL_TILES.put(metaKey, JSON.stringify(nextMeta), {
+      ...(etag ? { onlyIf: { etagMatches: etag } } : {}),
+      httpMetadata: { contentType: 'application/json' },
+    });
+    if (putResult === null && etag) {
+      continue;
+    }
+    return nextMeta;
+  }
+
+  throw new ServiceError('META_CONTENTION', 503);
+}
+
+export async function handleInstallationTelemetry({ request, env, fetchImpl = fetch }) {
   const token = request.headers.get('x-installation-token') || '';
   if (!TOKEN_HEX_RE.test(token)) throw new ServiceError('UNAUTHORIZED', 401);
   const raw = await request.text();
@@ -102,7 +224,7 @@ export async function handleInstallationTelemetry({ request, env }) {
   const id = String(body?.installationId || '').toLowerCase();
   if (!UUID_RE.test(id)) throw new ServiceError('INVALID_INSTALLATION', 400);
 
-  const { metaKey, meta, tokenHash } = await verifyOrPinIdentity({
+  const { metaKey, meta, etag, tokenHash } = await verifyOrPinIdentity({
     env,
     prefix: 'telemetry/installs',
     id,
@@ -114,22 +236,56 @@ export async function handleInstallationTelemetry({ request, env }) {
   if (action === 'registerPush') {
     const deviceToken = String(body?.deviceToken || '').trim();
     const environment = String(body?.environment || 'production').trim();
-    if (!deviceToken || deviceToken.length > 256) throw new ServiceError('INVALID_TOKEN', 400);
+    if (!DEVICE_TOKEN_RE.test(deviceToken) || !['sandbox', 'production'].includes(environment)) {
+      throw new ServiceError('INVALID_TOKEN', 400);
+    }
+    // Synchronously mirror to Supabase Postgres so the hosted price-alert sender sees every token.
+    const upstream = await forwardToSupabase({
+      env,
+      path: '/functions/v1/installation-telemetry',
+      headerName: 'x-installation-token',
+      token,
+      body: { action: 'registerPush', installationId: id, deviceToken, environment },
+      fetchImpl,
+    });
     await env.FUEL_TILES.put(
       `telemetry/push/${id}.json`,
       JSON.stringify({ installationId: id, deviceToken, environment, updatedAt: nowIso }),
       { httpMetadata: { contentType: 'application/json' } }
     );
     if (!meta) {
-      await env.FUEL_TILES.put(metaKey, JSON.stringify({ id, tokenHash, firstSeenAt: nowIso, lastSeenAt: nowIso }));
+      await env.FUEL_TILES.put(
+        metaKey,
+        JSON.stringify({ id, tokenHash, firstSeenAt: nowIso, lastSeenAt: nowIso, eventCount: 0, recentEventIds: [] }),
+        { httpMetadata: { contentType: 'application/json' } }
+      );
     }
-    return { ok: true };
+    return { ok: true, registered: true, ...(upstream && typeof upstream === 'object' ? upstream : {}) };
   }
 
   if (action === 'priceWatch') {
-    const stationIds = Array.isArray(body?.stationIds) ? body.stationIds.map(String).slice(0, 100) : [];
+    if (!Array.isArray(body?.stationIds)) throw new ServiceError('INVALID_WATCH', 400);
+    const stationIds = [...new Set(body.stationIds.map(String))];
     const product = String(body?.product || 'regular_gas');
     const zone = String(body?.zone || 'America/New_York');
+    if (
+      stationIds.length > 40 ||
+      !stationIds.every((sid) => STATION_ID_RE.test(sid)) ||
+      !WATCH_PRODUCTS.has(product) ||
+      !ZONE_RE.test(zone)
+    ) {
+      throw new ServiceError('INVALID_WATCH', 400);
+    }
+    // Synchronously mirror registrations AND opt-outs (stationIds: []) to Supabase Postgres
+    // so claim_price_alert() immediately honors new watches and opt-outs.
+    const upstream = await forwardToSupabase({
+      env,
+      path: '/functions/v1/installation-telemetry',
+      headerName: 'x-installation-token',
+      token,
+      body: { action: 'priceWatch', installationId: id, stationIds, product, zone },
+      fetchImpl,
+    });
     const watchKey = `watches/v1/${id}.json`;
     if (stationIds.length === 0) {
       await env.FUEL_TILES.delete(watchKey);
@@ -140,7 +296,14 @@ export async function handleInstallationTelemetry({ request, env }) {
         { httpMetadata: { contentType: 'application/json' } }
       );
     }
-    return { ok: true };
+    if (!meta) {
+      await env.FUEL_TILES.put(
+        metaKey,
+        JSON.stringify({ id, tokenHash, firstSeenAt: nowIso, lastSeenAt: nowIso, eventCount: 0, recentEventIds: [] }),
+        { httpMetadata: { contentType: 'application/json' } }
+      );
+    }
+    return { ok: true, watching: stationIds.length, ...(upstream && typeof upstream === 'object' ? upstream : {}) };
   }
 
   if (action === 'control') {
@@ -175,43 +338,29 @@ export async function handleInstallationTelemetry({ request, env }) {
       : meta?.latestPreferences || {};
   const compressed = await gzipJson({ installationId: id, receivedAt: nowIso, events });
 
-  const prevMetaMs = Number(meta?.metaUpdatedAtMs || 0);
-  const profileChanged =
-    !meta ||
-    JSON.stringify(meta?.latestPreferences || {}) !== JSON.stringify(incomingPrefs) ||
-    String(meta?.profile?.appVersion || '') !== String(incomingProfile.appVersion || '') ||
-    String(meta?.profile?.build || '') !== String(incomingProfile.build || '');
-  // Coalesce R2 metaKey writes: skip redundant meta writes within 5 minutes unless profile/prefs changed.
-  // Cuts R2 Class A writes ~50% on active sessions without losing event batches.
-  const shouldWriteMeta = profileChanged || nowMs - prevMetaMs >= 5 * 60_000;
+  await env.FUEL_TILES.put(batchKey, compressed, {
+    httpMetadata: { contentType: 'application/json', contentEncoding: 'gzip' },
+  });
 
-  const writes = [
-    env.FUEL_TILES.put(batchKey, compressed, {
-      httpMetadata: { contentType: 'application/json', contentEncoding: 'gzip' },
-    }),
-  ];
-  if (shouldWriteMeta) {
-    const nextMeta = {
-      id,
-      tokenHash,
-      firstSeenAt: meta?.firstSeenAt || nowIso,
-      lastSeenAt: nowIso,
-      metaUpdatedAtMs: nowMs,
-      profile: Object.keys(incomingProfile).length ? incomingProfile : meta?.profile || {},
-      latestPreferences: incomingPrefs,
-      eventCount: Number(meta?.eventCount || 0) + events.length,
-    };
-    writes.push(
-      env.FUEL_TILES.put(metaKey, JSON.stringify(nextMeta), {
-        httpMetadata: { contentType: 'application/json' },
-      })
-    );
-  }
-  await Promise.all(writes);
+  // Always update installation metadata atomically with ETag CAS + recent-ID dedupe
+  // so eventCount accurately reflects every accepted batch (never undercounted).
+  const nextMeta = await updateInstallationMetaAtomic({
+    env,
+    metaKey,
+    id,
+    tokenHash,
+    incomingProfile,
+    incomingPrefs,
+    ids,
+    nowIso,
+    nowMs,
+    initialMeta: meta,
+    initialEtag: etag,
+  });
 
   // Optional zero-R2-write mirror to Cloudflare Workers Analytics Engine when bound.
   if (env.FUEL_ANALYTICS && typeof env.FUEL_ANALYTICS.writeDataPoint === 'function') {
-    const appVer = String(incomingProfile.appVersion || meta?.profile?.appVersion || '');
+    const appVer = String(incomingProfile.appVersion || nextMeta?.profile?.appVersion || '');
     const fuelGrade = String(incomingPrefs.fuelGrade || '');
     for (const ev of events) {
       const kind = String(ev?.kind || 'unknown');
@@ -241,10 +390,10 @@ export async function handleInstallationTelemetry({ request, env }) {
     }
   }
 
-  return { ids, metaWritten: shouldWriteMeta };
+  return { ids, metaWritten: true, eventCount: nextMeta.eventCount };
 }
 
-export async function handleDrivingResearch({ request, env, cache = null }) {
+export async function handleDrivingResearch({ request, env, cache = null, fetchImpl = fetch }) {
   const url = new URL(request.url);
   if (request.method === 'GET' && url.pathname.endsWith('/driving-research/health')) {
     return { available: true };
@@ -276,38 +425,160 @@ export async function handleDrivingResearch({ request, env, cache = null }) {
 
   if (action === 'enroll') {
     if (input.consentVersion !== 1) throw new ServiceError('CONSENT_REQUIRED', 400);
+    await forwardToSupabase({
+      env,
+      path: '/functions/v1/driving-research',
+      headerName: 'x-research-token',
+      token,
+      body: { action: 'enroll', participantId, consentVersion: 1 },
+      fetchImpl,
+    });
     await env.FUEL_TILES.put(
       metaKey,
-      JSON.stringify({ id: participantId, tokenHash, consentVersion: 1, enrolledAt: meta?.enrolledAt || nowIso, revokedAt: null }),
+      JSON.stringify({
+        id: participantId,
+        tokenHash,
+        consentVersion: 1,
+        enrolledAt: meta?.enrolledAt || nowIso,
+        revokedAt: null,
+      }),
       { httpMetadata: { contentType: 'application/json' } }
     );
     return { enrolled: true };
   }
 
   if (action === 'delete') {
-    await env.FUEL_TILES.put(
-      metaKey,
-      JSON.stringify({ id: participantId, tokenHash, revokedAt: nowIso }),
-      { httpMetadata: { contentType: 'application/json' } }
-    );
+    await forwardToSupabase({
+      env,
+      path: '/functions/v1/driving-research',
+      headerName: 'x-research-token',
+      token,
+      body: { action: 'delete', participantId },
+      fetchImpl,
+    });
+    await Promise.all([
+      env.FUEL_TILES.put(
+        metaKey,
+        JSON.stringify({ id: participantId, tokenHash, enrolledAt: meta?.enrolledAt || null, revokedAt: nowIso }),
+        { httpMetadata: { contentType: 'application/json' } }
+      ),
+      typeof env.FUEL_TILES.delete === 'function'
+        ? env.FUEL_TILES.delete(`research/push/${participantId}.json`)
+        : Promise.resolve(),
+    ]);
     return { deleted: true };
   }
 
+  // Enforce active enrollment for ALL post-enrollment actions so revoked or non-enrolled
+  // participants cannot upload queued batches, register push tokens, or save test answers.
+  let isActivelyEnrolled = Boolean(meta && meta.enrolledAt && !meta.revokedAt);
+  if (!meta && env?.SUPABASE_URL && (env?.SUPABASE_PUBLISHABLE_KEY || env?.SUPABASE_ANON_KEY)) {
+    // Support participants who enrolled directly on Supabase before the Cloudflare pivot:
+    // verify active non-revoked consent against Postgres before caching enrollment in R2.
+    const verified = await forwardToSupabase({
+      env,
+      path: '/functions/v1/driving-research',
+      headerName: 'x-research-token',
+      token,
+      body: { action: 'control', participantId },
+      fetchImpl,
+    });
+    if (verified && typeof verified === 'object') {
+      isActivelyEnrolled = true;
+      await env.FUEL_TILES.put(
+        metaKey,
+        JSON.stringify({ id: participantId, tokenHash, consentVersion: 1, enrolledAt: nowIso, revokedAt: null }),
+        { httpMetadata: { contentType: 'application/json' } }
+      );
+    }
+  }
+  if (!isActivelyEnrolled) {
+    throw new ServiceError('CONSENT_REVOKED_OR_NOT_ENROLLED', 403);
+  }
+
   if (action === 'registerPush') {
+    const deviceToken = String(input?.deviceToken || '').trim();
+    const environment = String(input?.environment || 'production').trim();
+    if (!DEVICE_TOKEN_RE.test(deviceToken) || !['sandbox', 'production'].includes(environment)) {
+      throw new ServiceError('INVALID_PUSH_DEVICE', 400);
+    }
+    const upstream = await forwardToSupabase({
+      env,
+      path: '/functions/v1/driving-research',
+      headerName: 'x-research-token',
+      token,
+      body: { action: 'registerPush', participantId, deviceToken, environment },
+      fetchImpl,
+    });
     await env.FUEL_TILES.put(
       `research/push/${participantId}.json`,
-      JSON.stringify({ participantId, deviceToken: input.deviceToken, environment: input.environment || 'production', updatedAt: nowIso }),
+      JSON.stringify({ participantId, deviceToken, environment, updatedAt: nowIso }),
       { httpMetadata: { contentType: 'application/json' } }
     );
-    return { registered: true };
+    return { registered: upstream ? Boolean(upstream.registered) : true };
   }
 
   if (action === 'control') {
+    const upstream = await forwardToSupabase({
+      env,
+      path: '/functions/v1/driving-research',
+      headerName: 'x-research-token',
+      token,
+      body: input,
+      fetchImpl,
+    });
+    if (upstream && typeof upstream === 'object') return upstream;
     return { requestId: null, test: null };
   }
 
   if (action === 'testStatus') {
-    return { saved: true };
+    const testId = String(input?.testId || '').toLowerCase();
+    const status = String(input?.status || '');
+    const label = input?.label;
+    const responseAt = input?.responseAt;
+    const nowSec = Date.now() / 1000;
+
+    if (
+      !UUID_RE.test(testId) ||
+      !RESEARCH_TEST_STATUSES.has(status) ||
+      (status === 'answered' ? !RESEARCH_VISIT_LABELS.has(label) : label !== undefined) ||
+      ((status === 'answered' || status === 'dismissed') &&
+        (!Number.isFinite(responseAt) || responseAt < 0 || responseAt > nowSec + 300))
+    ) {
+      throw new ServiceError('INVALID_TEST_RESPONSE', 400);
+    }
+
+    // Persist to Supabase Postgres (when configured) AND durably to R2 before acknowledging saved: true.
+    const upstream = await forwardToSupabase({
+      env,
+      path: '/functions/v1/driving-research',
+      headerName: 'x-research-token',
+      token,
+      body: {
+        action: 'testStatus',
+        participantId,
+        testId,
+        status,
+        ...(label !== undefined ? { label } : {}),
+        ...(responseAt !== undefined ? { responseAt } : {}),
+      },
+      fetchImpl,
+    });
+
+    const record = {
+      participantId,
+      testId,
+      status,
+      ...(label !== undefined ? { label } : {}),
+      ...(responseAt !== undefined ? { responseAt } : {}),
+      savedAt: nowIso,
+    };
+    await env.FUEL_TILES.put(
+      `research/test-status/${participantId}/${testId}.json`,
+      JSON.stringify(record),
+      { httpMetadata: { contentType: 'application/json' } }
+    );
+    return { saved: upstream ? Boolean(upstream.saved) : true };
   }
 
   if (action === 'stations') {
@@ -343,7 +614,7 @@ export async function handleDrivingResearch({ request, env, cache = null }) {
     if (!events.length || events.length > 1000) throw new ServiceError('INVALID_BATCH', 400);
     const ids = events.map((e) => String(e?.id || '')).filter((eid) => UUID_RE.test(eid));
     const day = nowIso.slice(0, 10);
-    const key = `research/events/${day}/${participantId}-${Date.now()}.json.gz`;
+    const key = `research/events/${day}/${participantId}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.json.gz`;
     const compressed = await gzipJson({ participantId, receivedAt: nowIso, events });
     await env.FUEL_TILES.put(key, compressed, {
       httpMetadata: { contentType: 'application/json', contentEncoding: 'gzip' },

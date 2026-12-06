@@ -59,7 +59,10 @@ Deno.serve(async (request: Request) => {
     if (runRes.error || !run || run.status !== 'complete') {
       return new Response(JSON.stringify({ status: 'idle', reason: 'NO_COMPLETE_RUN' }), { headers });
     }
-    const health = healthRes.ok ? await healthRes.json() : null;
+    if (!healthRes.ok) {
+      throw new Error(`CLOUDFLARE_HEALTH_FAILED:${healthRes.status}`);
+    }
+    const health = await healthRes.json();
     const manifest = health?.manifest || null;
 
     if (!body.force && manifest?.latestRunId === run.id) {
@@ -260,7 +263,9 @@ Deno.serve(async (request: Request) => {
     });
 
     // 6. Record sync completion & write budget telemetry on Cloudflare.
+    // Never advance the checkpoint when any tile, daily snapshot, or national scope failed.
     const durationMs = Math.round(performance.now() - started);
+    const failed = errors > 0;
     const completeRes = await fetch(`${cfUrl}/internal/sync-complete`, {
       method: 'POST',
       headers: {
@@ -277,15 +282,19 @@ Deno.serve(async (request: Request) => {
         dailyRollover: needsDailyRollover,
         nationalScopesUpdated,
         errors,
+        failed,
         durationMs,
       }),
       signal: AbortSignal.timeout(10000),
     });
     const completeJson = completeRes.ok ? await completeRes.json() : null;
+    const checkpointAdvanced = Boolean(completeRes.ok && !failed && completeJson?.checkpointAdvanced !== false);
+    const ok = !failed && checkpointAdvanced;
 
     return new Response(
       JSON.stringify({
-        status: 'synced',
+        status: ok ? 'synced' : 'partial_failure',
+        checkpointAdvanced,
         runId: run.id,
         slotAt: run.slot_at,
         stationsChanged,
@@ -298,7 +307,7 @@ Deno.serve(async (request: Request) => {
         durationMs,
         r2WriteBudget: completeJson?.manifest?.r2WriteBudget || null,
       }),
-      { headers }
+      { status: ok ? 200 : 503, headers }
     );
   } catch (error) {
     console.error('fuel-cloudflare-sync', error instanceof Error ? error.message : 'unknown');

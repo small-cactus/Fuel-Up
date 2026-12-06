@@ -2,21 +2,35 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipJson, nationalKey, normalizeIsoTimestamp, packStationEntry, tileCoordsForPoint, tileKey, tilesForCircle } from '../src/tiles.mjs';
 import { handleIngestBatch, handleLocalHistory, handleNational, handleNearby, handleStats, handleSyncComplete } from '../src/serving.mjs';
+import { refreshTileLive } from '../src/liveRefresh.mjs';
 import worker from '../src/index.mjs';
-import { resetTelemetryRateLimitsForTest } from '../src/appEndpoints.mjs';
+import { handleDrivingResearch, handleInstallationTelemetry, resetTelemetryRateLimitsForTest } from '../src/appEndpoints.mjs';
 
 function makeMemoryR2() {
   const store = new Map();
+  let version = 0;
   return {
     store,
-    async put(key, value) {
+    async put(key, value, options = {}) {
+      const existing = store.get(key);
+      if (options?.onlyIf?.etagMatches && existing?.etag !== options.onlyIf.etagMatches) {
+        return null;
+      }
       const bytes = value instanceof Uint8Array ? value : new TextEncoder().encode(String(value));
-      store.set(key, bytes);
+      version += 1;
+      const etag = `etag-${version}`;
+      store.set(key, { bytes, etag });
+      return { key, etag };
+    },
+    async delete(key) {
+      store.delete(key);
     },
     async get(key) {
-      const bytes = store.get(key);
-      if (!bytes) return null;
+      const entry = store.get(key);
+      if (!entry) return null;
+      const { bytes, etag } = entry;
       return {
+        etag,
         async arrayBuffer() {
           return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
         },
@@ -380,7 +394,7 @@ test('/v1/config and /v1/health honor R2 config/v1.json overrides and dynamic pr
   assert.equal(nearby.summary.priceMaxAgeMs, 48 * 3600 * 1000);
 });
 
-test('installation-telemetry coalesces R2 meta writes, mirrors Analytics Engine, and enforces 429 burst cap', async () => {
+test('installation-telemetry accurately counts every accepted batch, deduplicates retries, mirrors Analytics Engine, and enforces 429 burst cap', async () => {
   resetTelemetryRateLimitsForTest();
   const r2 = makeMemoryR2();
   const analyticsPoints = [];
@@ -403,7 +417,7 @@ test('installation-telemetry coalesces R2 meta writes, mirrors Analytics Engine,
         headers: { 'Content-Type': 'application/json', 'x-installation-token': token },
         body: JSON.stringify({
           installationId: installId,
-          profile: { appVersion: '1.0.7', build: '45', latestPreferences: prefs },
+          profile: { appVersion: '1.0.7', build: '48', latestPreferences: prefs },
           events: [{ id: eid, kind: 'ui_action', payload: { action: 'station_go', displayedRank: 1, price: 3.19 } }],
         }),
       }),
@@ -412,34 +426,319 @@ test('installation-telemetry coalesces R2 meta writes, mirrors Analytics Engine,
     );
   };
 
-  // Batch 1 writes meta (new install) + batch.
+  // Batch 1 -> eventCount === 1
   const r1 = await sendBatch(1);
   assert.equal(r1.status, 200);
   const j1 = await r1.json();
-  assert.equal(j1.metaWritten, true);
+  assert.equal(j1.eventCount, 1);
   assert.equal(analyticsPoints.length, 1);
   assert.equal(analyticsPoints[0].blobs[1], 'ui_action');
 
-  // Batch 2 with identical prefs skips redundant R2 meta write.
+  // Batch 2 with identical prefs STILL accurately increments eventCount -> 2 (Regression #9).
   const r2Res = await sendBatch(2);
   assert.equal(r2Res.status, 200);
-  assert.equal((await r2Res.json()).metaWritten, false);
+  assert.equal((await r2Res.json()).eventCount, 2);
 
-  // Batch 3 with changed prefs updates metaKey.
+  // Duplicate retry of batch 2 does NOT double-count -> stays 2.
+  const r2Dup = await sendBatch(2);
+  assert.equal(r2Dup.status, 200);
+  assert.equal((await r2Dup.json()).eventCount, 2);
+
+  // Batch 3 with changed prefs updates metaKey -> eventCount === 3.
   const r3 = await sendBatch(3, { fuelGrade: 'diesel', radiusMiles: 12 });
   assert.equal(r3.status, 200);
-  assert.equal((await r3.json()).metaWritten, true);
+  assert.equal((await r3.json()).eventCount, 3);
   const metaObj = await r2.get(`telemetry/installs/${installId}.json`);
   const meta = await metaObj.json();
+  assert.equal(meta.eventCount, 3);
   assert.equal(meta.latestPreferences.fuelGrade, 'diesel');
   assert.equal(meta.latestPreferences.radiusMiles, 12);
 
-  // Batches 4..12 succeed; batch 13 in the same minute returns 429 + Retry-After: 30.
-  for (let i = 4; i <= 12; i++) {
+  // Batches 4..11 succeed (12 total requests incl. duplicate retry); 13th in same minute returns 429.
+  for (let i = 4; i <= 11; i++) {
     const ok = await sendBatch(i, { fuelGrade: 'diesel', radiusMiles: 12 });
     assert.equal(ok.status, 200);
   }
-  const limited = await sendBatch(13, { fuelGrade: 'diesel', radiusMiles: 12 });
+  const limited = await sendBatch(12, { fuelGrade: 'diesel', radiusMiles: 12 });
   assert.equal(limited.status, 429);
   assert.equal(limited.headers.get('Retry-After'), '30');
+});
+
+test('Blocker #1 & #6: driving research blocks uploads after consent revocation and durably persists testStatus answers', async () => {
+  const r2 = makeMemoryR2();
+  const forwarded = [];
+  const fetchImpl = async (url, init) => {
+    const payload = JSON.parse(init.body);
+    forwarded.push({ url, action: payload.action, payload });
+    if (payload.action === 'testStatus') return Response.json({ saved: true });
+    if (payload.action === 'enroll') return Response.json({ enrolled: true });
+    if (payload.action === 'delete') return Response.json({ deleted: true });
+    return Response.json({ ok: true });
+  };
+  const env = {
+    FUEL_TILES: r2,
+    SUPABASE_URL: 'https://supabase.test',
+    SUPABASE_PUBLISHABLE_KEY: 'pub-key',
+  };
+  const token = 'c'.repeat(64);
+  const pid = '55555555-5555-4555-8555-555555555555';
+  const testId = '66666666-6666-4666-8666-666666666666';
+  const req = (body) =>
+    new Request('https://example.workers.dev/functions/v1/driving-research', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-research-token': token },
+      body: JSON.stringify({ participantId: pid, ...body }),
+    });
+
+  // Enroll first.
+  const enrolled = await handleDrivingResearch({ request: req({ action: 'enroll', consentVersion: 1 }), env, fetchImpl });
+  assert.equal(enrolled.enrolled, true);
+
+  // Blocker #6: testStatus answer is forwarded AND persisted to R2 before returning saved: true.
+  const answered = await handleDrivingResearch({
+    request: req({ action: 'testStatus', testId, status: 'answered', label: 'fueled', responseAt: Math.floor(Date.now() / 1000) }),
+    env,
+    fetchImpl,
+  });
+  assert.equal(answered.saved, true);
+  const savedObj = await r2.get(`research/test-status/${pid}/${testId}.json`);
+  assert.ok(savedObj, 'testStatus confirmation answer must be stored in R2');
+  assert.equal((await savedObj.json()).label, 'fueled');
+  assert.ok(forwarded.some((f) => f.action === 'testStatus' && f.payload.label === 'fueled'));
+
+  // If Supabase persistence fails on testStatus, return 503 instead of fake saved: true.
+  await assert.rejects(
+    handleDrivingResearch({
+      request: req({ action: 'testStatus', testId, status: 'answered', label: 'not_fueling', responseAt: Math.floor(Date.now() / 1000) }),
+      env,
+      fetchImpl: async () => new Response('down', { status: 503 }),
+    }),
+    (err) => err.status === 503
+  );
+
+  // Revoke consent via delete.
+  const deleted = await handleDrivingResearch({ request: req({ action: 'delete' }), env, fetchImpl });
+  assert.equal(deleted.deleted, true);
+
+  // Blocker #1: queued upload after revocation MUST fail with 403 and store zero batches.
+  const beforeKeys = [...r2.store.keys()].filter((k) => k.startsWith('research/events/'));
+  await assert.rejects(
+    handleDrivingResearch({
+      request: req({ action: 'upload', events: [{ id: '77777777-7777-4777-8777-777777777777', kind: 'location' }] }),
+      env,
+      fetchImpl,
+    }),
+    (err) => err.status === 403
+  );
+  const afterKeys = [...r2.store.keys()].filter((k) => k.startsWith('research/events/'));
+  assert.equal(afterKeys.length, beforeKeys.length);
+});
+
+test('Blocker #2: priceWatch registrations, opt-outs, and registerPush mirror synchronously to Supabase Postgres', async () => {
+  const r2 = makeMemoryR2();
+  const forwarded = [];
+  const fetchImpl = async (url, init) => {
+    const body = JSON.parse(init.body);
+    forwarded.push({ url, token: init.headers['x-installation-token'], body });
+    if (body.action === 'registerPush') return Response.json({ registered: true });
+    if (body.action === 'priceWatch') return Response.json({ watching: body.stationIds.length });
+    return Response.json({ ok: true });
+  };
+  const env = {
+    FUEL_TILES: r2,
+    SUPABASE_URL: 'https://supabase.test',
+    SUPABASE_PUBLISHABLE_KEY: 'pub-key',
+  };
+  const token = 'd'.repeat(64);
+  const id = '88888888-8888-4888-8888-888888888888';
+  const req = (body) =>
+    new Request('https://example.workers.dev/functions/v1/installation-telemetry', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-installation-token': token },
+      body: JSON.stringify({ installationId: id, ...body }),
+    });
+
+  const pushRes = await handleInstallationTelemetry({
+    request: req({ action: 'registerPush', deviceToken: 'f'.repeat(64), environment: 'production' }),
+    env,
+    fetchImpl,
+  });
+  assert.equal(pushRes.registered, true);
+
+  const watchRes = await handleInstallationTelemetry({
+    request: req({ action: 'priceWatch', stationIds: ['1001', '1002'], product: 'diesel', zone: 'America/Denver' }),
+    env,
+    fetchImpl,
+  });
+  assert.equal(watchRes.watching, 2);
+  assert.ok(await r2.get(`watches/v1/${id}.json`));
+
+  // Opt-out (stationIds: []) forwards to Supabase AND deletes R2 watch.
+  const optOutRes = await handleInstallationTelemetry({
+    request: req({ action: 'priceWatch', stationIds: [], product: 'diesel', zone: 'America/Denver' }),
+    env,
+    fetchImpl,
+  });
+  assert.equal(optOutRes.watching, 0);
+  assert.equal(await r2.get(`watches/v1/${id}.json`), null);
+  assert.equal(forwarded.length, 3);
+  assert.deepEqual(forwarded[2].body.stationIds, []);
+
+  // If Supabase is unreachable during opt-out, Worker returns 503 so client retries.
+  await assert.rejects(
+    handleInstallationTelemetry({
+      request: req({ action: 'priceWatch', stationIds: [], product: 'diesel', zone: 'America/Denver' }),
+      env,
+      fetchImpl: async () => new Response('err', { status: 503 }),
+    }),
+    (err) => err.status === 503
+  );
+});
+
+test('Blocker #3: handleSyncComplete refuses to advance checkpoint when errors > 0', async () => {
+  const r2 = makeMemoryR2();
+  const env = { FUEL_TILES: r2 };
+
+  const okRun = await handleSyncComplete({
+    body: { runId: 100, slotAt: '2026-12-06T04:00:00Z', tilesUpdated: 10, nationalScopesUpdated: 10, errors: 0 },
+    env,
+  });
+  assert.equal(okRun.ok, true);
+  assert.equal(okRun.checkpointAdvanced, true);
+  assert.equal(okRun.manifest.latestRunId, 100);
+
+  const failedRun = await handleSyncComplete({
+    body: { runId: 101, slotAt: '2026-12-07T05:00:00Z', tilesUpdated: 5, nationalScopesUpdated: 9, errors: 1 },
+    env,
+  });
+  assert.equal(failedRun.ok, false);
+  assert.equal(failedRun.checkpointAdvanced, false);
+  assert.equal(failedRun.manifest.latestRunId, 100, 'latestRunId must NOT advance on error');
+  assert.equal(failedRun.manifest.latestSlotAt, '2026-12-06T04:00:00Z');
+  assert.ok(!failedRun.manifest.days.includes('2026-12-07'), 'failed day must NOT be added to manifest.days');
+});
+
+test('Blocker #4 & #5: forceRefresh honors provider kill switch, and live refresh never overwrites newer concurrent sync prices or stations', async () => {
+  const now = Date.parse('2026-12-06T07:00:00Z');
+  const r2 = makeMemoryR2();
+  const coords = tileCoordsForPoint(28.5383, -81.3792);
+  const key = tileKey(coords.latIdx, coords.lonIdx);
+
+  const initialTile = {
+    v: 2,
+    key,
+    updatedAt: '2026-12-06T05:00:00Z',
+    liveRefreshedAt: '2026-12-06T05:00:00Z',
+    days: ['2026-12-05', '2026-12-06'],
+    stations: [
+      packStationEntry({
+        observedAt: '2026-12-06T05:00:00Z',
+        station: {
+          id: '1001',
+          name: 'Wawa',
+          latitude: 28.54,
+          longitude: -81.38,
+          address: { line1: '100 Main St', locality: 'Orlando', region: 'FL', postalCode: '32801' },
+          prices: [{ fuelProduct: 'regular_gas', credit: { price: 2.99, postedTime: '2026-12-06T04:00:00Z' } }],
+        },
+        daily: { regular_gas: [[3.05, '2026-12-05T01:00:00Z', '2026-12-05T00:10:00Z'], null] },
+      }),
+    ],
+  };
+  await r2.put(key, await gzipJson(initialTile));
+
+  // Blocker #4: forceRefresh with LIVE_REFRESH_ENABLED='false' must NEVER call fetchImpl.
+  let providerCalls = 0;
+  const nearbyDisabled = await handleNearby({
+    input: { latitude: 28.5383, longitude: -81.3792, radiusMiles: 5, fuelType: 'regular', forceRefresh: true },
+    env: { FUEL_TILES: r2, LIVE_REFRESH_ENABLED: 'false' },
+    fetchImpl: async () => {
+      providerCalls += 1;
+      throw new Error('provider must not be called when kill switch is off');
+    },
+    now,
+  });
+  assert.equal(providerCalls, 0);
+  assert.equal(nearbyDisabled.summary.liveRefreshQueued, false);
+
+  // Blocker #5: During liveRefresh provider wait, an hourly sync writes a newer price for 1001 AND adds station 1002 + daily history.
+  const refreshResult = await refreshTileLive({
+    tile: initialTile,
+    key,
+    env: { FUEL_TILES: r2, LIVE_REFRESH_ENABLED: 'true' },
+    enabled: true,
+    now,
+    fetchImpl: async () => {
+      // Simulate concurrent hourly sync landing in R2 while provider call is in flight!
+      const syncTile = {
+        ...initialTile,
+        updatedAt: '2026-12-06T06:59:00Z',
+        days: ['2026-12-05', '2026-12-06'],
+        stations: [
+          packStationEntry({
+            observedAt: '2026-12-06T06:59:00Z',
+            station: {
+              id: '1001',
+              name: 'Wawa',
+              latitude: 28.54,
+              longitude: -81.38,
+              address: { line1: '100 Main St', locality: 'Orlando', region: 'FL', postalCode: '32801' },
+              prices: [{ fuelProduct: 'regular_gas', credit: { price: 2.75, postedTime: '2026-12-06T06:50:00Z' } }],
+            },
+            daily: {
+              regular_gas: [
+                [3.05, '2026-12-05T01:00:00Z', '2026-12-05T00:10:00Z'],
+                [2.75, '2026-12-06T06:59:00Z', '2026-12-06T06:50:00Z'],
+              ],
+            },
+          }),
+          packStationEntry({
+            observedAt: '2026-12-06T06:59:00Z',
+            station: {
+              id: '1002',
+              name: 'Costco New',
+              latitude: 28.542,
+              longitude: -81.382,
+              address: { line1: '200 Main St', locality: 'Orlando', region: 'FL', postalCode: '32801' },
+              prices: [{ fuelProduct: 'regular_gas', credit: { price: 2.69, postedTime: '2026-12-06T06:50:00Z' } }],
+            },
+            daily: {},
+          }),
+        ],
+      };
+      await r2.put(key, await gzipJson(syncTile));
+      // Provider returns an OLDER quote for 1001 (05:30 < 06:50) plus a fresh diesel quote.
+      return Response.json({
+        data: {
+          s0: {
+            id: '1001',
+            prices: [
+              { fuelProduct: 'regular_gas', credit: { price: 2.95, postedTime: '2026-12-06T05:30:00Z' } },
+              { fuelProduct: 'diesel', credit: { price: 3.89, postedTime: '2026-12-06T06:55:00Z' } },
+            ],
+          },
+        },
+      });
+    },
+  });
+  assert.equal(refreshResult.refreshed, true);
+
+  // Verify the newer sync price ($2.75), newly added station (1002), daily history, AND new diesel price ($3.89) all survived!
+  const afterNearby = await handleNearby({
+    input: { latitude: 28.5383, longitude: -81.3792, radiusMiles: 5, fuelType: 'regular' },
+    env: { FUEL_TILES: r2, LIVE_REFRESH_ENABLED: 'false' },
+    now: now + 1000,
+  });
+  assert.equal(afterNearby.quotes.length, 2, 'concurrently added station 1002 must survive live refresh');
+  const q1001 = afterNearby.quotes.find((q) => q.stationId === '1001');
+  assert.equal(q1001.price, 2.75, 'newer hourly-sync price ($2.75) must NOT be overwritten by older live quote ($2.95)');
+  assert.equal(afterNearby.localHistoryByStation['1001'].length, 2, 'daily history must survive live refresh');
+
+  const afterDiesel = await handleNearby({
+    input: { latitude: 28.5383, longitude: -81.3792, radiusMiles: 5, fuelType: 'diesel' },
+    env: { FUEL_TILES: r2, LIVE_REFRESH_ENABLED: 'false' },
+    now: now + 1000,
+  });
+  assert.equal(afterDiesel.quotes.length, 1);
+  assert.equal(afterDiesel.quotes[0].price, 3.89);
 });

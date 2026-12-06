@@ -16,7 +16,7 @@ const save = () => {
 };
 
 function repairPrompt(event) {
-  return `Fuel Up production price API incident ${event.id}. The regular nearby-price read in Clearwater via us-east-2 failed continuously from ${new Date(event.id).toISOString()} through ${new Date(event.confirmed).toISOString()}. Last probe: ${event.result}. This is one Mac's observation.
+  return `Fuel Up production price API incident ${event.id}. The regular nearby-price read in Clearwater via ${config.url}/v1/gas-prices failed continuously from ${new Date(event.id).toISOString()} through ${new Date(event.confirmed).toISOString()}. Last probe: ${event.result}. This is one Mac's observation.
 Immediately recheck the ordinary app request from multiple saved fixture locations. If healthy, report automatic recovery and stop. Distinguish network, authentication, and service failures. Review Agents.md, scripts/price-api-monitor, docs/operations/2026-12-06-price-serving-outage and docs/operations/2026-11-08-database-timeouts. Use bounded protected diagnostics. For a confirmed internal fault, apply the smallest tested repair under existing project authorization, verify live app reads and preserve evidence. Limit the incident to three repair attempts total across sessions. Record attempts before making changes and check existing evidence before retrying. Keep billing, pauses, provider budgets, cooldowns and research protections intact. Never trigger collection or change raw prices. Commit and push scoped verified changes. If an external blocker requires the owner, describe the exact action needed. Summarize your evidence and outcome.`;
 }
 

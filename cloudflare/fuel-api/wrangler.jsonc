@@ -7,8 +7,11 @@
     "enabled": true
   },
   "vars": {
-    "LIVE_REFRESH_ENABLED": "true",
-    "LIVE_REFRESH_TTL_SECONDS": "300"
+    "LIVE_REFRESH_ENABLED": "false",
+    "LIVE_REFRESH_TTL_SECONDS": "300",
+    "LIVE_REFRESH_MAX_PER_HOUR": "20",
+    "SUPABASE_URL": "https://vjindchxfebaltbslqwc.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_PXXDbGA0iU5sOiNHe1hqTw_Ms3pE0cm"
   },
   "r2_buckets": [
     {

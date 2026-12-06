@@ -230,8 +230,13 @@ export async function handleNearby({ input: rawInput, env, ctx = null, cache = n
   const matchedIds = new Set(matched.map(({ entry }) => String(entry.station.id)));
 
   // Trigger bounded Tier-2 live refresh for the user's primary tile without blocking response.
-  const liveEnabled = String(env.LIVE_REFRESH_ENABLED || 'false') === 'true';
+  // Kill switch (env.LIVE_REFRESH_ENABLED !== 'true' or runtimeCfg.features.liveRefreshEnabled === false)
+  // ALWAYS blocks provider requests, even when forceRefresh is true (forceRefresh only bypasses edge cache).
+  const liveEnabled =
+    String(env.LIVE_REFRESH_ENABLED || 'false') === 'true' &&
+    runtimeCfg?.features?.liveRefreshEnabled !== false;
   const liveTtlMs = Math.max(60, Number(env.LIVE_REFRESH_TTL_SECONDS || 300)) * 1000;
+  const effectiveTtlMs = input.forceRefresh ? Math.min(liveTtlMs, 60_000) : liveTtlMs;
   const primaryCoords = tileCoordsForPoint(input.latitude, input.longitude);
   const primaryKey = tileKey(primaryCoords.latIdx, primaryCoords.lonIdx);
   const primaryIndex = tileSpecs.findIndex((s) => s.key === primaryKey);
@@ -239,8 +244,9 @@ export async function handleNearby({ input: rawInput, env, ctx = null, cache = n
 
   let liveRefreshQueued = false;
   if (
+    liveEnabled &&
     primaryTile &&
-    (input.forceRefresh || shouldLiveRefreshTile(primaryTile, { now, ttlMs: liveTtlMs, enabled: liveEnabled }))
+    shouldLiveRefreshTile(primaryTile, { now, ttlMs: effectiveTtlMs, enabled: liveEnabled })
   ) {
     liveRefreshQueued = true;
     const refreshPromise = refreshTileLive({
@@ -251,6 +257,7 @@ export async function handleNearby({ input: rawInput, env, ctx = null, cache = n
       cache,
       fetchImpl,
       now,
+      enabled: liveEnabled,
     });
     if (ctx && typeof ctx.waitUntil === 'function') {
       ctx.waitUntil(refreshPromise);
@@ -577,8 +584,9 @@ export async function handleSyncComplete({ body, env }) {
   const avgWritesPerRun = last24h.length ? Math.round(writesLast24h / last24h.length) : r2WritesThisRun;
   const projectedMonthlyWrites = avgWritesPerRun * 24 * 30;
 
+  const hasErrors = entry.errors > 0 || body?.failed === true;
   const days = new Set(Array.isArray(prevManifest.days) ? prevManifest.days : []);
-  if (typeof body?.slotAt === 'string' && body.slotAt.length >= 10) {
+  if (!hasErrors && typeof body?.slotAt === 'string' && body.slotAt.length >= 10) {
     days.add(body.slotAt.slice(0, 10));
   }
   const sortedDays = [...days].sort().slice(-8);
@@ -587,16 +595,20 @@ export async function handleSyncComplete({ body, env }) {
     ...prevManifest,
     version: 2,
     tileDegrees: 1.0,
-    latestRunId: entry.runId ?? prevManifest.latestRunId ?? null,
-    latestSlotAt: entry.slotAt ?? prevManifest.latestSlotAt ?? null,
-    lastSyncedAt: nowIso,
+    // Never advance the sync checkpoint when any tile, daily snapshot, or national scope failed.
+    latestRunId: !hasErrors ? (entry.runId ?? prevManifest.latestRunId ?? null) : (prevManifest.latestRunId ?? null),
+    latestSlotAt: !hasErrors ? (entry.slotAt ?? prevManifest.latestSlotAt ?? null) : (prevManifest.latestSlotAt ?? null),
+    lastSyncedAt: !hasErrors ? nowIso : (prevManifest.lastSyncedAt ?? null),
+    lastAttemptedAt: nowIso,
     days: sortedDays,
     lastSync: {
+      runId: entry.runId,
       tilesUpdated,
       tilesSkipped,
       r2Writes: r2WritesThisRun,
       durationMs: entry.durationMs,
       errors: entry.errors,
+      checkpointAdvanced: !hasErrors,
     },
     r2WriteBudget: {
       runsLast24h: last24h.length,
@@ -617,7 +629,7 @@ export async function handleSyncComplete({ body, env }) {
     }),
   ]);
 
-  return { ok: true, manifest: nextManifest };
+  return { ok: !hasErrors, checkpointAdvanced: !hasErrors, manifest: nextManifest };
 }
 
 export async function handleStats({ env }) {
