@@ -1,16 +1,18 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { lazyFixture } = require('./helpers/lazyFixture.cjs');
 
 const { runMlAugmentedFlowDesigns } = require('../src/lib/mlAugmentedRecommender.js');
 
-const experiment = runMlAugmentedFlowDesigns({
+const getExperiment = lazyFixture(() => runMlAugmentedFlowDesigns({
   trainSeeds: [3101, 3102, 3103, 3104, 3105],
   validationSeeds: [4101, 4102, 4103],
   testSeeds: [5101],
   routeCount: 96,
-});
+}));
 
-test('hidden-intent ML benchmark remains a diagnostic scorecard suite across designs', () => {
+test('hidden-intent ML benchmark remains a diagnostic scorecard suite across designs', async () => {
+  const experiment = await getExperiment();
   const scorecardKeys = Object.keys(experiment.designs[0].test.scorecard).sort();
   for (const design of experiment.designs) {
     assert.deepEqual(
@@ -33,7 +35,8 @@ test('hidden-intent ML benchmark remains a diagnostic scorecard suite across des
   }
 });
 
-test('hidden-intent diagnostic still shows at least one ML design improving over the best heuristic-only budgeted baseline', () => {
+test('hidden-intent diagnostic still shows at least one ML design improving over the best heuristic-only budgeted baseline', async () => {
+  const experiment = await getExperiment();
   const heuristicBudgetedDesigns = experiment.designs.filter(design =>
     design.family.startsWith('heuristic') &&
     design.test.scorecard.falsePositiveRate <= 5
@@ -60,7 +63,8 @@ test('hidden-intent diagnostic still shows at least one ML design improving over
   );
 });
 
-test('hidden-intent diagnostic best ML design stays quieter than permissive proposals without becoming a wrong-station chatter path', () => {
+test('hidden-intent diagnostic best ML design stays quieter than permissive proposals without becoming a wrong-station chatter path', async () => {
+  const experiment = await getExperiment();
   const permissive = experiment.designs.find(design => design.name === 'proposal_only_permissive');
   const best = experiment.bestDesign;
 
@@ -77,7 +81,8 @@ test('hidden-intent diagnostic best ML design stays quieter than permissive prop
   );
 });
 
-test('hidden-intent diagnostic best ML design stays within the false-positive budget and keeps wrong-station risk at zero', () => {
+test('hidden-intent diagnostic best ML design stays within the false-positive budget and keeps wrong-station risk at zero', async () => {
+  const experiment = await getExperiment();
   const best = experiment.bestDesign;
 
   assert.ok(best, 'expected a best ML design');

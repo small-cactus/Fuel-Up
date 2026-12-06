@@ -1,16 +1,18 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { lazyFixture } = require('./helpers/lazyFixture.cjs');
 
 const { runScaledMlCapacityExperiment } = require('../src/lib/mlAugmentedRecommender.js');
 
-const experiment = runScaledMlCapacityExperiment({
+const getExperiment = lazyFixture(() => runScaledMlCapacityExperiment({
   trainSeeds: Array.from({ length: 18 }, (_, index) => 9101 + index),
   validationSeeds: Array.from({ length: 4 }, (_, index) => 9201 + index),
   testSeeds: Array.from({ length: 4 }, (_, index) => 9301 + index),
   routeCount: 128,
-});
+}));
 
-test('scaled ML capacity experiment reports large dataset sizes and standardized scorecards', () => {
+test('scaled ML capacity experiment reports large dataset sizes and standardized scorecards', async () => {
+  const experiment = await getExperiment();
   assert.ok(experiment.datasets.train.replayCount >= 6000, `expected large train replay count, got ${experiment.datasets.train.replayCount}`);
   assert.ok(experiment.datasets.train.exampleCount >= 1000, `expected large train example count, got ${experiment.datasets.train.exampleCount}`);
   assert.ok(experiment.datasets.train.sequenceExampleCount >= experiment.datasets.train.exampleCount, 'expected sequence examples to be at least as many as base examples');
@@ -26,7 +28,8 @@ test('scaled ML capacity experiment reports large dataset sizes and standardized
   }
 });
 
-test('larger data and larger models materially change the held-out tradeoff versus the scaled logistic baseline', () => {
+test('larger data and larger models materially change the held-out tradeoff versus the scaled logistic baseline', async () => {
+  const experiment = await getExperiment();
   const baseline = experiment.designs.find(design => design.name === 'logistic_large_data');
   const challengers = experiment.designs.filter(design => design.name !== 'logistic_large_data');
 

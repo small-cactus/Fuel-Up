@@ -165,8 +165,9 @@ function recommend(window, profile, stations, options = {}) {
     meanSpeedMps,
   };
 
+  // Each location update needs only these three limits for the corridor lookup.
   const candidates = findCorridorCandidates(window, stations, {
-    ...opts,
+    minAheadDistanceMeters: opts.minAheadDistanceMeters,
     projectionDistanceMeters: effectiveProjectionDistance,
     corridorHalfWidthMeters: effectiveCorridorHalfWidthMeters,
   });

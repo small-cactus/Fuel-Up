@@ -45,6 +45,17 @@ function summarizeNeedBuckets(routes) {
   };
 }
 
+let standardBatch;
+function standardNoHistoryBatch() {
+  return standardBatch ??= simulateRealisticHiddenIntentBatch({
+    createEngineFn: makeEngine,
+    applyNoise: true,
+    noiseSeed: 4242,
+    routeCount: 96,
+    historyLevel: 'none',
+  });
+}
+
 test('realistic hidden-intent sim keeps the same route context world across history levels while allowing habit-dependent choices', () => {
   const runs = Object.fromEntries(
     ['none', 'light', 'rich'].map(historyLevel => [
@@ -112,13 +123,7 @@ test('realistic hidden-intent sim keeps the same route context world across hist
 });
 
 test('realistic hidden-intent sim produces a no-fuel majority and diverse trip purposes', () => {
-  const result = simulateRealisticHiddenIntentBatch({
-    createEngineFn: makeEngine,
-    applyNoise: true,
-    noiseSeed: 4242,
-    routeCount: 96,
-    historyLevel: 'none',
-  });
+  const result = standardNoHistoryBatch();
 
   assert.ok(
     result.routeCount - result.summary.actualFuelStopCount > result.summary.actualFuelStopCount,
@@ -178,13 +183,7 @@ test('realistic hidden-intent sim exposes the same scorecard schema as the older
     routeCount: 96,
     historyLevel: 'none',
   }).summary.scorecard;
-  const realistic = simulateRealisticHiddenIntentBatch({
-    createEngineFn: makeEngine,
-    applyNoise: true,
-    noiseSeed: 4242,
-    routeCount: 96,
-    historyLevel: 'none',
-  }).summary.scorecard;
+  const realistic = standardNoHistoryBatch().summary.scorecard;
 
   assert.deepEqual(
     Object.keys(realistic).sort(),

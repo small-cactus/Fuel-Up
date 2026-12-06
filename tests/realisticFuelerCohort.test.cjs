@@ -66,6 +66,22 @@ function computeRepeatedRouteTargetConcentration(run) {
   return concentrations.reduce((sum, value) => sum + value, 0) / concentrations.length;
 }
 
+// Three cases inspect this reference cohort. Keep only that seed between cases.
+let referenceCohort;
+function noHistoryCohort(noiseSeed) {
+  if (noiseSeed === 4242 && referenceCohort) return referenceCohort;
+  const result = simulateRealisticCohortBatch({
+    createEngineFn: makeEngine,
+    applyNoise: true,
+    noiseSeed,
+    driverCount: 6,
+    routesPerDriver: 24,
+    historyLevel: 'none',
+  });
+  if (noiseSeed === 4242) referenceCohort = result;
+  return result;
+}
+
 test('realistic cohort batch keeps the same route context world across history levels while allowing habit-dependent choices', () => {
   const runs = Object.fromEntries(
     ['none', 'light', 'rich'].map(historyLevel => [
@@ -169,14 +185,7 @@ test('realistic cohort learned history increases repeated-route station consiste
 });
 
 test('realistic cohort batch produces broad real-world context diversity and coherent exposure', () => {
-  const result = simulateRealisticCohortBatch({
-    createEngineFn: makeEngine,
-    applyNoise: true,
-    noiseSeed: 4242,
-    driverCount: 6,
-    routesPerDriver: 24,
-    historyLevel: 'none',
-  });
+  const result = noHistoryCohort(4242);
 
   assert.ok(result.routes.length === 144, `expected 144 routes, got ${result.routes.length}`);
   assert.ok(
@@ -211,14 +220,7 @@ test('realistic cohort batch ties lower remaining fuel to materially higher hidd
   let highReserveStops = 0;
 
   for (const seed of seeds) {
-    const result = simulateRealisticCohortBatch({
-      createEngineFn: makeEngine,
-      applyNoise: true,
-      noiseSeed: seed,
-      driverCount: 6,
-      routesPerDriver: 24,
-      historyLevel: 'none',
-    });
+    const result = noHistoryCohort(seed);
     for (const route of result.routes) {
       if (route.estimatedRemainingMiles != null && route.estimatedRemainingMiles <= 120) {
         lowNeedRoutes += 1;
@@ -242,14 +244,7 @@ test('realistic cohort batch ties lower remaining fuel to materially higher hidd
 });
 
 test('realistic cohort benchmark exposes standardized scorecards and diagnostics', () => {
-  const result = simulateRealisticCohortBatch({
-    createEngineFn: makeEngine,
-    applyNoise: true,
-    noiseSeed: 4242,
-    driverCount: 6,
-    routesPerDriver: 24,
-    historyLevel: 'none',
-  });
+  const result = noHistoryCohort(4242);
 
   const scorecardKeys = [
     'accuracy',
