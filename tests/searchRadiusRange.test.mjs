@@ -27,9 +27,11 @@ import assert from 'node:assert/strict';
 
 import {
     DEFAULT_SEARCH_RADIUS_MILES,
+    WIDE_FUEL_DEFAULT_SEARCH_RADIUS_MILES,
     MAX_SEARCH_RADIUS_MILES,
     MIN_SEARCH_RADIUS_MILES,
     buildFuelSearchCriteriaSignature,
+    defaultSearchRadiusForFuel,
     normalizeFuelSearchPreferences,
     normalizeSearchRadiusMiles,
 } from '../src/lib/fuelSearchState.js';
@@ -186,4 +188,47 @@ test('NativeSettingsForm wires the slider to MIN/MAX search radius constants', (
         /max=\{MAX_SEARCH_RADIUS_MILES\}/.test(source),
         'NativeSettingsForm Slider must use MAX_SEARCH_RADIUS_MILES as its `max` prop'
     );
+});
+
+test('defaultSearchRadiusForFuel defaults gas to 10 mi and Diesel/E85 to 12 mi within [MIN, MAX]', () => {
+    assert.equal(DEFAULT_SEARCH_RADIUS_MILES, 10);
+    assert.equal(WIDE_FUEL_DEFAULT_SEARCH_RADIUS_MILES, 12);
+    assert.equal(defaultSearchRadiusForFuel({ preferredOctane: 'regular' }), 10);
+    assert.equal(defaultSearchRadiusForFuel({ preferredOctane: 'midgrade' }), 10);
+    assert.equal(defaultSearchRadiusForFuel({ preferredOctane: 'premium' }), 10);
+    assert.equal(defaultSearchRadiusForFuel({ preferredOctane: 'diesel' }), 12);
+    assert.equal(defaultSearchRadiusForFuel({ preferredOctane: 'e85' }), 12);
+    assert.equal(defaultSearchRadiusForFuel({ preferredOctane: 'regular', requiresE85: true }), 12);
+    assert.equal(defaultSearchRadiusForFuel({}), 10);
+});
+
+test('onboarding radius defaults and native map zoom bounds stay aligned across JS and Swift', () => {
+    const nativeOnboarding = fs.readFileSync(
+        path.join(REPO_ROOT, 'src', 'screens', 'onboarding', 'NativeOnboarding.js'),
+        'utf8'
+    );
+    assert.ok(
+        /defaultSearchRadiusForFuel\(preferences\)/.test(nativeOnboarding),
+        'NativeOnboarding.js must initialize searchRadiusMiles via defaultSearchRadiusForFuel'
+    );
+    assert.ok(
+        !/searchRadiusMiles:\s*6\b/.test(nativeOnboarding),
+        'NativeOnboarding.js must not hardcode searchRadiusMiles: 6'
+    );
+
+    const onboardingModel = fs.readFileSync(
+        path.join(REPO_ROOT, 'modules', 'fuel-up-map-kit-routing', 'ios', 'Onboarding', 'OnboardingModel.swift'),
+        'utf8'
+    );
+    assert.ok(/standardDefaultRadius\s*=\s*10\.0/.test(onboardingModel));
+    assert.ok(/wideFuelDefaultRadius\s*=\s*12\.0/.test(onboardingModel));
+
+    const cameraFit = fs.readFileSync(
+        path.join(REPO_ROOT, 'modules', 'fuel-up-map-kit-routing', 'ios', 'ClusterLab', 'ClusterLabCameraFit.swift'),
+        'utf8'
+    );
+    assert.ok(/overviewMinDistance:\s*CLLocationDistance\s*=\s*4_000/.test(cameraFit));
+    assert.ok(/initialOverviewMaxDistance:\s*CLLocationDistance\s*=\s*20_000/.test(cameraFit));
+    assert.ok(/focusPreferredMinDistance:\s*CLLocationDistance\s*=\s*6_000/.test(cameraFit));
+    assert.ok(/focusHardMinDistance:\s*CLLocationDistance\s*=\s*3_500/.test(cameraFit));
 });

@@ -47,18 +47,42 @@ extension ClusterLabMapView {
       MKMetersPerMapPointAtLatitude(camera.centerCoordinate.latitude)
     let distance = camera.centerCoordinateDistance * latitudeScale
     guard distance.isFinite, distance > 0 else { return false }
-    let minimumDistance = max(20, map.cameraZoomRange?.minCenterCoordinateDistance ?? 0)
+    let zoomRangeMin = map.cameraZoomRange?.minCenterCoordinateDistance ?? 0
     let dot = map.userLocation.location.map { map.convert($0.coordinate, toPointTo: map) }
-    guard let plan = ClusterLabFocus.plan(id: id, stations: points, previous: renderer.clusterOwners,
-      dot: dot, bounds: fitBounds, maximumScale: max(1, distance / minimumDistance)) else { return false }
+    let targetDistance: CLLocationDistance
+    if probe != nil {
+      let minimumDistance = max(20, zoomRangeMin)
+      guard let plan = ClusterLabFocus.plan(id: id, stations: points, previous: renderer.clusterOwners,
+        dot: dot, bounds: fitBounds, maximumScale: max(1, distance / minimumDistance)) else { return false }
+      targetDistance = min(camera.centerCoordinateDistance, distance / plan.scale)
+    } else {
+      let preferredFloor = max(ClusterLabZoomPolicy.focusPreferredMinDistance, zoomRangeMin)
+      let hardFloor = max(ClusterLabZoomPolicy.focusHardMinDistance, zoomRangeMin)
+      guard let preferredPlan = ClusterLabFocus.plan(id: id, stations: points, previous: renderer.clusterOwners,
+        dot: dot, bounds: fitBounds, maximumScale: max(1, distance / preferredFloor)) else { return false }
+      if preferredPlan.isolated {
+        if distance < hardFloor {
+          // Relax back out to the comfortable single-station view if previously over-zoomed.
+          targetDistance = preferredFloor
+        } else {
+          targetDistance = min(camera.centerCoordinateDistance, max(preferredFloor, distance / preferredPlan.scale))
+        }
+      } else {
+        guard let tightPlan = ClusterLabFocus.plan(id: id, stations: points, previous: renderer.clusterOwners,
+          dot: dot, bounds: fitBounds, maximumScale: max(1, distance / hardFloor)) else { return false }
+        let solvedDistance = max(hardFloor, distance / tightPlan.scale)
+        targetDistance = distance < hardFloor ? hardFloor : min(camera.centerCoordinateDistance, solvedDistance)
+      }
+    }
+    let effectiveScale = distance / targetDistance
     // Center the station in the unobscured map, above the React card. Project
     // that offset back through the existing heading before the native zoom.
     let point = map.convert(station.coordinate, toPointTo: map)
     let cameraCenter = map.convert(camera.centerCoordinate, toPointTo: map)
     camera.centerCoordinate = map.convert(CGPoint(
-      x: point.x + (cameraCenter.x - fitBounds.midX) / plan.scale,
-      y: point.y + (cameraCenter.y - fitBounds.midY) / plan.scale), toCoordinateFrom: map)
-    camera.centerCoordinateDistance = min(camera.centerCoordinateDistance, distance / plan.scale)
+      x: point.x + (cameraCenter.x - fitBounds.midX) / effectiveScale,
+      y: point.y + (cameraCenter.y - fitBounds.midY) / effectiveScale), toCoordinateFrom: map)
+    camera.centerCoordinateDistance = targetDistance
     // Existing physical split/merge animation follows MapKit's actual movement.
     // No custom camera tween, intermediate camera probes, or gesture blocking.
     didFocusStation(id)

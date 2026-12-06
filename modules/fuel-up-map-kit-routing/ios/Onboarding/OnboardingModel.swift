@@ -15,10 +15,16 @@ struct OnboardingBrand: Identifiable {
 // Draft choices live in Swift throughout navigation. Only completion persists them.
 final class OnboardingModel: NSObject, ObservableObject, CLLocationManagerDelegate {
   static let pageCount = 5
+  static let standardDefaultRadius = 10.0
+  static let wideFuelDefaultRadius = 12.0
+  static func defaultRadius(for fuel: String, requiresE85: Bool) -> Double {
+    (fuel == "diesel" || fuel == "e85" || requiresE85) ? wideFuelDefaultRadius : standardDefaultRadius
+  }
   @Published var requestingAlerts = false
   @Published var alertsDenied = false
   private var skipBrands = false
   private var priceAlertsEnabled = false
+  private var radiusCustomized = false
   let mapPresentation = OnboardingMapPresentation()
   @Published var step = 0 {
     didSet {
@@ -29,7 +35,7 @@ final class OnboardingModel: NSObject, ObservableObject, CLLocationManagerDelega
   @Published var settledStep = 0
   @Published var searchFocused = false
   @Published var footerHeight: CGFloat = 134
-  @Published var radius = 6.0
+  @Published var radius = OnboardingModel.standardDefaultRadius
   @Published var adjustingRadius = false
   @Published var fuel = "regular"
   @Published var requiresE85 = false
@@ -72,10 +78,11 @@ final class OnboardingModel: NSObject, ObservableObject, CLLocationManagerDelega
     initialized = true
     if tracksLocation { OnboardingTelemetry.emit("onboarding_step", ["step": step]) }
     priceAlertsEnabled = value["priceAlertsEnabled"] as? Bool ?? false
-    radius = 6
     let grade = value["preferredOctane"] as? String ?? "regular"
     fuel = ["regular", "midgrade", "premium", "diesel", "e85"].contains(grade) ? grade : "regular"
     requiresE85 = value["requiresE85"] as? Bool ?? false
+    radius = Self.defaultRadius(for: fuel, requiresE85: requiresE85)
+    radiusCustomized = false
     memberships = Set(value["fuelMemberships"] as? [String] ?? [])
     favorites = Set(value["preferredBrands"] as? [String] ?? [])
     initialMemberships = memberships
@@ -95,6 +102,18 @@ final class OnboardingModel: NSObject, ObservableObject, CLLocationManagerDelega
   var choices: [String: Any] {
     ["searchRadiusMiles": radius.rounded(), "preferredOctane": fuel, "requiresE85": requiresE85,
      "preferredBrands": favorites.sorted(), "fuelMemberships": memberships.sorted()]
+  }
+  func updateFuelSelection(fuel nextFuel: String? = nil, requiresE85 nextRequiresE85: Bool? = nil) {
+    if let nextFuel { fuel = nextFuel }
+    if let nextRequiresE85 { requiresE85 = nextRequiresE85 }
+    if !radiusCustomized {
+      radius = Self.defaultRadius(for: fuel, requiresE85: requiresE85)
+    }
+    changed()
+  }
+  func setManualRadius(_ value: Double) {
+    radiusCustomized = true
+    radius = value
   }
   func changed() {
     OnboardingTelemetry.emit("preferences_changed", ["step": step, "fuelGrade": fuel, "requiresE85": requiresE85,

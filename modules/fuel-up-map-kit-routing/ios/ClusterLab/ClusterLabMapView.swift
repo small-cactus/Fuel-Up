@@ -16,7 +16,7 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
   let onOverviewChange = EventDispatcher()
   private var overview = true
   private var overviewDestination: MKMapCamera?
-  private var fittedOverview: (stations: [ClusterLabStation], bounds: CGRect, location: CGPoint?, camera: MKMapCamera)?
+  private var fittedOverview: (stations: [ClusterLabStation], bounds: CGRect, location: CGPoint?, explicitShowAll: Bool, camera: MKMapCamera)?
   private var overlayBottomInset: CGFloat = 0
   private var focusedStationId: String?
   private lazy var mapAnchor = ClusterLabMapAnchor(container: renderer.container)
@@ -279,7 +279,7 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     renderer.beginOverview()
     focusedStationId = nil
     renderer.emphasis.select(nil)
-    let fitted = fitCamera(to: renderer.stations, animated: !UIAccessibility.isReduceMotionEnabled)
+    let fitted = fitCamera(to: renderer.stations, animated: !UIAccessibility.isReduceMotionEnabled, explicitShowAll: true)
     if !fitted { needsCameraFit = true }
     refresh()
     return fitted
@@ -292,7 +292,7 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
   }
 
   @discardableResult
-  func fitCamera(to stations: [ClusterLabStation], animated: Bool = false) -> Bool {
+  func fitCamera(to stations: [ClusterLabStation], animated: Bool = false, explicitShowAll: Bool = false) -> Bool {
     guard !isFittingCamera, let first = stations.first else { return false }
     let world = MKMapRect.world.width
     let location = framingLocation.map(MKMapPoint.init)
@@ -328,7 +328,8 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     #if DEBUG
     launchProbe.fit(animated: animated, visible: hasPresentedStations, contentReady: contentReady, inset: overlayBottomInset)
     #endif
-    if animated, let saved = fittedOverview, saved.stations == stations, saved.bounds == fitBounds, saved.location == locationKey,
+    if animated, let saved = fittedOverview, saved.stations == stations, saved.bounds == fitBounds,
+       saved.location == locationKey, saved.explicitShowAll == explicitShowAll,
        let camera = saved.camera.copy() as? MKMapCamera {
       overviewDestination = camera.copy() as? MKMapCamera
       setOverview(true)
@@ -350,10 +351,32 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
                               y: fit.minY + center.y * unitsPerPoint).coordinate
       let latitudeScale = MKMetersPerMapPointAtLatitude(target.latitude) /
         MKMetersPerMapPointAtLatitude(camera.centerCoordinate.latitude)
-      camera.centerCoordinateDistance *= unitsPerPoint / currentUnitsPerPoint * latitudeScale
-      camera.centerCoordinate = target; camera.heading = 0; camera.pitch = 0
+      let rawDistance = camera.centerCoordinateDistance * (unitsPerPoint / currentUnitsPerPoint) * latitudeScale
+      let clampedDistance = probe == nil
+        ? ClusterLabZoomPolicy.clampedOverviewDistance(rawDistance, explicitShowAll: explicitShowAll)
+        : rawDistance
+      var resolvedCenter = target
+      if probe == nil && abs(clampedDistance - rawDistance) > 1 && rawDistance > 0 {
+        let clampedUnitsPerPoint = unitsPerPoint * (clampedDistance / rawDistance)
+        let anchorPoint: MKMapPoint
+        if !explicitShowAll && rawDistance > ClusterLabZoomPolicy.initialOverviewMaxDistance {
+          let recommended = stations.first(where: \.isRecommended)?.coordinate ?? stations.first?.coordinate
+          let anchor = ClusterLabZoomPolicy.initialOverviewCenter(
+            fittedCenter: target, userLocation: framingLocation, recommended: recommended)
+          anchorPoint = MKMapPoint(anchor)
+        } else {
+          anchorPoint = MKMapPoint(
+            x: fit.minX + Double(fitBounds.midX) * unitsPerPoint,
+            y: fit.minY + Double(fitBounds.midY) * unitsPerPoint)
+        }
+        resolvedCenter = MKMapPoint(
+          x: anchorPoint.x + Double(center.x - fitBounds.midX) * clampedUnitsPerPoint,
+          y: anchorPoint.y + Double(center.y - fitBounds.midY) * clampedUnitsPerPoint).coordinate
+      }
+      camera.centerCoordinateDistance = clampedDistance
+      camera.centerCoordinate = resolvedCenter; camera.heading = 0; camera.pitch = 0
       overviewDestination = camera.copy() as? MKMapCamera
-      fittedOverview = (stations, fitBounds, locationKey, camera.copy() as! MKMapCamera)
+      fittedOverview = (stations, fitBounds, locationKey, explicitShowAll, camera.copy() as! MKMapCamera)
       setOverview(true)
       map.setCamera(camera, animated: true)
       fittedSize = bounds.size; fittedInsets = safeAreaInsets
@@ -366,7 +389,30 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     map.setCamera(camera, animated: false)
     mapAnchor.prepareForCameraJump(to: MKMapPoint(x: rect.midX, y: rect.midY).coordinate)
     map.setVisibleMapRect(rect, animated: false)
-    fittedOverview = (stations, fitBounds, locationKey, map.camera.copy() as! MKMapCamera)
+    if probe == nil, let fitted = map.camera.copy() as? MKMapCamera {
+      let rawDistance = fitted.centerCoordinateDistance
+      let clampedDistance = ClusterLabZoomPolicy.clampedOverviewDistance(rawDistance, explicitShowAll: explicitShowAll)
+      if abs(clampedDistance - rawDistance) > 1 {
+        let cameraCenter = map.convert(fitted.centerCoordinate, toPointTo: map)
+        let anchorPoint: CGPoint
+        if !explicitShowAll && rawDistance > ClusterLabZoomPolicy.initialOverviewMaxDistance {
+          let recommended = stations.first(where: \.isRecommended)?.coordinate ?? stations.first?.coordinate
+          let anchor = ClusterLabZoomPolicy.initialOverviewCenter(
+            fittedCenter: fitted.centerCoordinate, userLocation: framingLocation, recommended: recommended)
+          anchorPoint = map.convert(anchor, toPointTo: map)
+        } else {
+          anchorPoint = CGPoint(x: fitBounds.midX, y: fitBounds.midY)
+        }
+        let zoomScale = rawDistance / clampedDistance
+        fitted.centerCoordinate = map.convert(CGPoint(
+          x: anchorPoint.x + (cameraCenter.x - fitBounds.midX) / zoomScale,
+          y: anchorPoint.y + (cameraCenter.y - fitBounds.midY) / zoomScale), toCoordinateFrom: map)
+        fitted.centerCoordinateDistance = clampedDistance
+        mapAnchor.prepareForCameraJump(to: fitted.centerCoordinate)
+        map.setCamera(fitted, animated: false)
+      }
+    }
+    fittedOverview = (stations, fitBounds, locationKey, explicitShowAll, map.camera.copy() as! MKMapCamera)
     renderer.prepareForCameraFit()
     overviewDestination = nil
     setOverview(true)

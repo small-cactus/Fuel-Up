@@ -54,7 +54,7 @@ private struct OnboardingRadiusMap: UIViewRepresentable {
   func makeUIView(context: Context) -> OnboardingMapCanvas {
     let view = OnboardingMapCanvas()
     view.radiusChanged = { value, settled in
-      model.adjustingRadius = !settled; model.radius = value
+      model.adjustingRadius = !settled; model.setManualRadius(value)
       if settled { model.changed() }
     }
     return view

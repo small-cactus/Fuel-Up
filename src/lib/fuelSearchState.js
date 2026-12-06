@@ -5,8 +5,16 @@ import { normalizePreferredBrands } from './stationPreferences.js';
 // Preserve the established 2–15 mile setting. Nationwide cache queries now
 // search this exact geographic radius, independent of provider search limits.
 export const DEFAULT_SEARCH_RADIUS_MILES = 10;
+export const WIDE_FUEL_DEFAULT_SEARCH_RADIUS_MILES = 12;
 export const MIN_SEARCH_RADIUS_MILES = 2;
 export const MAX_SEARCH_RADIUS_MILES = 15;
+
+export function defaultSearchRadiusForFuel({ preferredOctane, fuelGrade, requiresE85 = false } = {}) {
+    const grade = normalizeFuelGrade(preferredOctane ?? fuelGrade);
+    return grade === 'diesel' || grade === 'e85' || Boolean(requiresE85)
+        ? WIDE_FUEL_DEFAULT_SEARCH_RADIUS_MILES
+        : DEFAULT_SEARCH_RADIUS_MILES;
+}
 export const DEFAULT_PREFERRED_PROVIDER = 'gasbuddy';
 export const DEFAULT_MINIMUM_RATING = 0;
 export const DEFAULT_NAVIGATION_APP = 'apple-maps';

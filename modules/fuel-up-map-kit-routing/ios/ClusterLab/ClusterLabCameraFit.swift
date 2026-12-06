@@ -1,5 +1,36 @@
 import Foundation
 import CoreGraphics
+import CoreLocation
+
+// Empirical production camera bounds derived from real-device MapKit viewports:
+// settled overview converges around 19–20 km; post-map-pin zoom-outs settle around 6 km.
+enum ClusterLabZoomPolicy {
+  static let overviewMinDistance: CLLocationDistance = 4_000
+  static let initialOverviewMaxDistance: CLLocationDistance = 20_000
+  static let focusPreferredMinDistance: CLLocationDistance = 6_000
+  static let focusHardMinDistance: CLLocationDistance = 3_500
+  private static let recommendedFramingMaxSeparationMeters: CLLocationDistance = 9_656
+
+  static func clampedOverviewDistance(_ distance: CLLocationDistance, explicitShowAll: Bool) -> CLLocationDistance {
+    guard distance.isFinite, distance > 0 else { return overviewMinDistance }
+    let floored = max(overviewMinDistance, distance)
+    return explicitShowAll ? floored : min(initialOverviewMaxDistance, floored)
+  }
+
+  static func initialOverviewCenter(fittedCenter: CLLocationCoordinate2D,
+                                    userLocation: CLLocationCoordinate2D?,
+                                    recommended: CLLocationCoordinate2D?) -> CLLocationCoordinate2D {
+    guard let user = userLocation else { return recommended ?? fittedCenter }
+    guard let rec = recommended else { return user }
+    let separation = CLLocation(latitude: user.latitude, longitude: user.longitude)
+      .distance(from: CLLocation(latitude: rec.latitude, longitude: rec.longitude))
+    if separation <= recommendedFramingMaxSeparationMeters {
+      return CLLocationCoordinate2D(latitude: (user.latitude + rec.latitude) / 2,
+                                    longitude: (user.longitude + rec.longitude) / 2)
+    }
+    return user
+  }
+}
 
 // Solve in projected map coordinates before creating any pills. Small searches
 // use exact contact intervals; dense searches use bounded layout sampling.

@@ -17,8 +17,7 @@ struct OnboardingFuelPage: View {
           ForEach(grades, id: \.0) { grade in
             OnboardingSelectionRow(title: grade.1, subtitle: grade.2.isEmpty ? nil : grade.2,
                                    fuelIcon: grade.0, selected: model.fuel == grade.0) {
-              model.fuel = grade.0
-              model.changed()
+              model.updateFuelSelection(fuel: grade.0)
             }.accessibilityIdentifier("onboarding-grade-\(grade.0)")
             if grade.0 != "e85" { Divider().padding(.horizontal, 20) }
           }
@@ -27,7 +26,7 @@ struct OnboardingFuelPage: View {
           Toggle("Also show E85", isOn: $model.requiresE85)
             .font(.body).padding(20).modifier(OnboardingGlass())
             .accessibilityIdentifier("onboarding-requires-e85")
-            .onChange(of: model.requiresE85) { _ in model.changed() }
+            .onChange(of: model.requiresE85) { next in model.updateFuelSelection(requiresE85: next) }
         }
       }.padding(.horizontal, 24).padding(.bottom, 24 + bottomInset)
     }
