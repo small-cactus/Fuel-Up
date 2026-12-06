@@ -20,11 +20,13 @@ import { onboardingHandoff } from '../../lib/onboardingHandoff';
 import { finishLaunch } from '../../lib/launchReadiness';
 import { useLaunchReady } from '../../components/LaunchSplash';
 import useClusterLabStations from './useClusterLabStations';
+import useHighwayCorridor from './useHighwayCorridor';
 import { useAppState } from '../../AppStateContext';
 import usePriceWatch from './usePriceWatch';
 import useHomeDeviceLocation from './useHomeDeviceLocation';
 import StationCardCarousel from './StationCardCarousel';
 import FuelUpHeaderLogo from '../../components/FuelUpHeaderLogo';
+import HighwayCorridorPill from '../../components/native/HighwayCorridorPill';
 import TopCanopy from '../../components/TopCanopy';
 import useNetworkStatus from '../../lib/useNetworkStatus';
 import { nativeMapProbeToken } from './mapProbeRoute.cjs';
@@ -43,9 +45,17 @@ export default function HomeScreen() {
     const { preferences, isLoading: preferencesLoading } = usePreferences();
     const insets = useSafeAreaInsets();
     const headerStyle = useMemo(() => [styles.header, { paddingTop: insets.top }], [insets.top]);
-    const { origin, stations, loaded, error } = useClusterLabStations(active);
+    const { origin, stations: nearbyStations, loaded, error } = useClusterLabStations(active);
     const { manualLocationOverride } = useAppState();
-    usePriceWatch({active, preferencesReady: !preferencesLoading, manual: Boolean(manualLocationOverride), preferences, stations, origin, loaded, error});
+    const highway = useHighwayCorridor({
+        active,
+        origin,
+        preferences,
+        manualLocationOverride,
+        nearbyStations,
+    });
+    const stations = highway.corridorStations ?? nearbyStations;
+    usePriceWatch({active, preferencesReady: !preferencesLoading, manual: Boolean(manualLocationOverride), preferences, stations: nearbyStations, origin, loaded, error});
     useEffect(() => { if (error) onboardingHandoff.fail(new Error('Could not load nearby prices. Check your connection and try Save again.')); }, [error]);
     const mapReady = useCallback(() => { finishLaunch(); onboardingHandoff.mapReady(); }, []);
     const probeParams = useLocalSearchParams();
@@ -251,6 +261,7 @@ export default function HomeScreen() {
             isDark={isDark}
             satelliteView={Boolean(preferences.satelliteView)}
             active={active}
+            highwayModeEnabled={highway.highwayModeEnabled && !manualLocationOverride}
             overlayBottomInset={stations.length ? overlayHeight + 8 : 0}
             contentReady={loaded && (!stations.length || overlayHeight > 0)}
             revealed={revealed}
@@ -258,6 +269,7 @@ export default function HomeScreen() {
             onStationSelect={mapSelected}
             onResearchMapInteraction={handleMapInteraction}
             onOverviewChange={overviewChanged}
+            onHighwayCorridorChange={highway.onHighwayCorridorChange}
             probeToken={nativeMapProbeToken(probeParams, __DEV__)}
         />
         {stations.length > 0 && <StationCardCarousel ref={carousel} stations={stations} selectedId={selection}
@@ -265,9 +277,21 @@ export default function HomeScreen() {
             isDark={isDark} themeColors={themeColors} onSelect={select} onNavigate={navigate}
             onGoTelemetry={goTelemetry}
             onHeight={setOverlayHeight} onShowAll={showAll} overview={overview} />}
-        <TopCanopy height={insets.top + 44} />
-        <View pointerEvents="none" style={headerStyle}>
-            <FuelUpHeaderLogo isDark={isDark} />
+        <TopCanopy height={insets.top + (highway.showHighwayPill ? 84 : 44)} />
+        <View pointerEvents="box-none" style={headerStyle}>
+            <View pointerEvents="none">
+                <FuelUpHeaderLogo isDark={isDark} />
+            </View>
+            {highway.showHighwayPill && (
+                <HighwayCorridorPill
+                    roadName={highway.corridor.roadName}
+                    corridorLengthMiles={highway.corridor.corridorLengthMiles}
+                    stationCount={stations.length}
+                    enabled={highway.highwayModeEnabled}
+                    isDark={isDark}
+                    onToggle={highway.toggleHighwayMode}
+                />
+            )}
         </View>
         </View>
     );

@@ -43,7 +43,8 @@ public final class FuelUpMapKitRoutingModule: Module {
       Prop("overlayBottomInset") { (view, inset: Double) in view.setOverlayBottomInset(CGFloat(inset)) }
       Prop("contentReady") { (view, ready: Bool) in view.setContentReady(ready) }
       Prop("revealed") { (view, revealed: Bool) in view.setRevealed(revealed) }
-      Events("onStationSelect", "onOverviewChange", "onMapReady", "onResearchMapInteraction")
+      Prop("highwayModeEnabled") { (view, enabled: Bool) in view.setHighwayModeEnabled(enabled) }
+      Events("onStationSelect", "onOverviewChange", "onMapReady", "onResearchMapInteraction", "onHighwayCorridorChange")
       AsyncFunction("focusStation") { (view: ClusterLabMapView, id: String) in view.focusStation(id) }
       AsyncFunction("showAll") { (view: ClusterLabMapView) in view.showAll() }
     }
@@ -135,6 +136,22 @@ public final class FuelUpMapKitRoutingModule: Module {
         } catch {
           promise.reject(error)
         }
+      }
+    }
+
+    AsyncFunction("inspectHighwayStationAccessAsync") { (origin: [String: Double], speedMph: Double, stations: [[String: Any]], promise: Promise) in
+      guard let lat = origin["latitude"], let lon = origin["longitude"],
+            CLLocationCoordinate2DIsValid(.init(latitude: lat, longitude: lon)) else {
+        promise.resolve([])
+        return
+      }
+      Task {
+        let results = await ClusterLabHighwayAccessInspector.inspect(
+          origin: CLLocationCoordinate2D(latitude: lat, longitude: lon),
+          speedMph: speedMph,
+          stations: stations
+        )
+        promise.resolve(results)
       }
     }
   }

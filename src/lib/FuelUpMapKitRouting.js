@@ -35,9 +35,18 @@ export async function openDrivingDirectionsInMapsAsync({ destination }) {
     return nativeModule.openDrivingDirectionsInMapsAsync(destination);
 }
 
+export async function inspectHighwayStationAccessAsync({ origin, speedMph, stations }) {
+    if (typeof nativeModule?.inspectHighwayStationAccessAsync !== 'function') {
+        return [];
+    }
+
+    return nativeModule.inspectHighwayStationAccessAsync(origin, speedMph, stations);
+}
+
 export default {
     canOpenDrivingDirectionsInMaps,
     getDrivingRouteAsync,
+    inspectHighwayStationAccessAsync,
     isFuelUpMapKitRoutingAvailable,
     openDrivingDirectionsInMapsAsync,
 };

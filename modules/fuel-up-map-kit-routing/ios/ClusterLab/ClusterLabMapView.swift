@@ -14,6 +14,14 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
   private var revealed = false
   let onStationSelect = EventDispatcher()
   let onOverviewChange = EventDispatcher()
+  let onHighwayCorridorChange = EventDispatcher()
+  private let highwayCorridor = ClusterLabHighwayCorridor()
+  private var highwayModeEnabled = true
+  private var highwayPolylineOverlay: MKPolyline?
+  private var highwayConnectorOverlay: MKPolyline?
+  private var lastCorridorOverlayCoords: [CLLocationCoordinate2D] = []
+  private var lastHighwayActive = false
+  private var highwayRefitPending = false
   private var overview = true
   private var overviewDestination: MKMapCamera?
   private var fittedOverview: (stations: [ClusterLabStation], bounds: CGRect, location: CGPoint?, camera: MKMapCamera)?
@@ -67,6 +75,35 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     addSubview(map)
     mapAnchor.attach(to: map)
     focusInteraction = ClusterLabFocusInteraction(view: self)
+    highwayCorridor.onOverlayUpdate = { [weak self] coords in
+      self?.updateHighwayOverlay(coords)
+    }
+    highwayCorridor.onStateChange = { [weak self] payload in
+      guard let self, self.probe == nil else { return }
+      let isActive = (payload["active"] as? Bool) ?? false
+      if isActive != self.lastHighwayActive {
+        self.lastHighwayActive = isActive
+        if !isActive { self.clearHighwayConnector() }
+        if self.overview && !self.cameraMoving && self.focusedStationId == nil {
+          self.highwayRefitPending = true
+          // Frame the blue highway corridor immediately even before corridor stations finish fetching.
+          self.needsCameraFit = true
+          self.animateDeferredFit = true
+          self.refresh()
+        }
+      } else if isActive && self.highwayModeEnabled && self.overview && !self.cameraMoving && self.focusedStationId == nil {
+        // Keep the moving user dot & ahead blue corridor framed when cruising in overview.
+        if let coord = self.framingLocation {
+          let pt = self.map.convert(coord, toPointTo: self.map)
+          if !self.fitBounds.insetBy(dx: 28, dy: 28).contains(pt) {
+            self.needsCameraFit = true
+            self.animateDeferredFit = true
+            self.refresh()
+          }
+        }
+      }
+      self.onHighwayCorridorChange(payload)
+    }
     researchInteraction = ClusterLabResearchInteraction(map: map, contextProvider: { [weak self] in
       guard let self else { return [:] }
       var ctx: [String: Any] = ["priorCameraMode": self.lastCameraMode]
@@ -126,8 +163,14 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     var seen = Set<String>()
     let next = values.compactMap(ClusterLabStation.init).filter { seen.insert($0.id).inserted }
     // Background price/location refreshes update pins without taking the camera
-    // away from the user. Only the initial station presentation needs a fit.
+    // away from the user. Only the initial station presentation (or entering/exiting
+    // highway corridor mode while in overview) needs a camera fit.
     if !hasPresentedStations && next != latestStations { needsCameraFit = true }
+    if highwayRefitPending && overview && !cameraMoving && focusedStationId == nil && next != latestStations {
+      highwayRefitPending = false
+      needsCameraFit = true
+      animateDeferredFit = true
+    }
     latestStations = next
     guard probe == nil else { return }
     #if DEBUG
@@ -167,7 +210,32 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
   func setDark(_ value: Bool) {
     overrideUserInterfaceStyle = value ? .dark : .light
     renderer.dark = value
+    if !lastCorridorOverlayCoords.isEmpty {
+      updateHighwayOverlay(lastCorridorOverlayCoords)
+    }
+    if let focusedStationId {
+      updateHighwayConnector(forStationId: focusedStationId)
+    }
     refresh()
+  }
+
+  func setHighwayModeEnabled(_ value: Bool) {
+    guard value != highwayModeEnabled else { return }
+    highwayModeEnabled = value
+    if value {
+      if !lastCorridorOverlayCoords.isEmpty {
+        updateHighwayOverlay(lastCorridorOverlayCoords)
+      }
+      if let focusedStationId {
+        updateHighwayConnector(forStationId: focusedStationId)
+      }
+    } else {
+      removeHighwayPolylineOverlay()
+      clearHighwayConnector()
+    }
+    if overview && !cameraMoving && focusedStationId == nil {
+      highwayRefitPending = true
+    }
   }
 
   func setSatelliteView(_ value: Bool) {
@@ -192,6 +260,8 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     if active { refresh() } else {
       probe?.cancel()
       stopFrames()
+      removeHighwayPolylineOverlay()
+      clearHighwayConnector()
     }
   }
 
@@ -231,6 +301,16 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     annotation === mapAnchor.annotation ? mapAnchor.view : nil
   }
 
+  func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+    if let polyline = overlay as? MKPolyline {
+      let highwayRenderer = ClusterLabHighwayPolylineRenderer(overlay: polyline)
+      highwayRenderer.isDarkTheme = renderer.dark
+      highwayRenderer.isConnector = (polyline === highwayConnectorOverlay)
+      return highwayRenderer
+    }
+    return MKOverlayRenderer(overlay: overlay)
+  }
+
   func mapView(_ mapView: MKMapView, didAdd views: [MKAnnotationView]) {
     for view in views where view.annotation is MKUserLocation {
       view.zPriority = .max
@@ -242,6 +322,9 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
   func mapView(_ mapView: MKMapView, didUpdate userLocation: MKUserLocation) {
     // The location dot moves independently after the initial presentation.
     // Explicit station selection and Show All remain the camera controls.
+    if active && probe == nil, let location = userLocation.location {
+      highwayCorridor.ingest(location)
+    }
     if !hasPresentedStations && !reportedMapReady && overview && !cameraMoving && probe == nil,
        let coordinate = framingLocation {
       let point = map.convert(coordinate, toPointTo: map)
@@ -307,6 +390,7 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     focusedStartedAt = now
     lastCameraMode = "station_focus"
     renderer.emphasis.select(id)
+    updateHighwayConnector(forStationId: id)
   }
 
   func selectStation(_ id: String) -> Bool {
@@ -326,7 +410,10 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     focusedStationId = nil
     focusedStartedAt = 0
     renderer.emphasis.select(nil)
-    let fitted = fitCamera(to: renderer.stations, animated: !UIAccessibility.isReduceMotionEnabled, mode: "show_all")
+    clearHighwayConnector()
+    let fitted = (highwayModeEnabled && highwayCorridor.isActive && !highwayCorridor.aheadCoordinates.isEmpty)
+      ? fitHighwayCorridorCamera(stations: renderer.stations, animated: !UIAccessibility.isReduceMotionEnabled)
+      : fitCamera(to: renderer.stations, animated: !UIAccessibility.isReduceMotionEnabled, mode: "show_all")
     if !fitted { needsCameraFit = true }
     let toAltitude = overviewDestination?.centerCoordinateDistance ?? map.camera.centerCoordinateDistance
     if probe == nil {
@@ -459,6 +546,8 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
       }
     } else if let id = focusedStationId, latestStations.contains(where: { $0.id == id }) {
       focusStation(id)
+    } else if highwayModeEnabled && highwayCorridor.isActive && !highwayCorridor.aheadCoordinates.isEmpty {
+      fitHighwayCorridorCamera(stations: latestStations, animated: animateFit)
     } else {
       fitCamera(to: latestStations, animated: animateFit)
     }
@@ -599,6 +688,90 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     #endif
   }
 
+  @discardableResult
+  private func fitHighwayCorridorCamera(stations: [ClusterLabStation], animated: Bool) -> Bool {
+    guard !isFittingCamera else { return false }
+    let corridorCoords = highwayCorridor.aheadCoordinates
+    guard corridorCoords.count >= 2 else { return fitCamera(to: stations, animated: animated) }
+
+    // Frame the driver's blue dot + ahead curved highway line + top ahead stations.
+    var rect = MKMapRect.null
+    if let user = framingLocation {
+      let pt = MKMapPoint(user)
+      rect = rect.union(MKMapRect(x: pt.x, y: pt.y, width: 1, height: 1))
+    }
+    let step = max(1, corridorCoords.count / 24)
+    for i in stride(from: 0, to: corridorCoords.count, by: step) {
+      let pt = MKMapPoint(corridorCoords[i])
+      rect = rect.union(MKMapRect(x: pt.x, y: pt.y, width: 1, height: 1))
+    }
+    if let last = corridorCoords.last {
+      let pt = MKMapPoint(last)
+      rect = rect.union(MKMapRect(x: pt.x, y: pt.y, width: 1, height: 1))
+    }
+    for station in stations.prefix(12) {
+      let pt = station.mapPoint
+      rect = rect.union(MKMapRect(x: pt.x, y: pt.y, width: 1, height: 1))
+    }
+    guard !rect.isNull, rect.width > 0 || rect.height > 0 else { return false }
+
+    let insets = UIEdgeInsets(
+      top: safeAreaInsets.top + 96,
+      left: safeAreaInsets.left + 32,
+      bottom: max(safeAreaInsets.bottom + 36, min(overlayBottomInset + 24, bounds.height - safeAreaInsets.top - 120)),
+      right: safeAreaInsets.right + 32
+    )
+    isFittingCamera = true
+    defer { isFittingCamera = false }
+    if !animated { mapAnchor.prepareForCameraJump(to: MKMapPoint(x: rect.midX, y: rect.midY).coordinate) }
+    map.setVisibleMapRect(rect, edgePadding: insets, animated: animated)
+    lastProgrammaticCameraAt = CACurrentMediaTime()
+    lastCameraMode = "highway_corridor"
+    overviewDestination = nil
+    setOverview(true)
+    fittedSize = bounds.size; fittedInsets = safeAreaInsets
+    needsCameraFit = false; needsReconcile = true
+    return true
+  }
+
+  private func updateHighwayOverlay(_ coords: [CLLocationCoordinate2D]?) {
+    lastCorridorOverlayCoords = coords ?? []
+    removeHighwayPolylineOverlay()
+    guard probe == nil, highwayModeEnabled, let coords, coords.count >= 2 else { return }
+    var mutable = coords
+    let polyline = MKPolyline(coordinates: &mutable, count: mutable.count)
+    highwayPolylineOverlay = polyline
+    map.addOverlay(polyline, level: .aboveRoads)
+  }
+
+  private func removeHighwayPolylineOverlay() {
+    if let existing = highwayPolylineOverlay {
+      map.removeOverlay(existing)
+      highwayPolylineOverlay = nil
+    }
+  }
+
+  private func updateHighwayConnector(forStationId id: String) {
+    clearHighwayConnector()
+    guard probe == nil, highwayModeEnabled, highwayCorridor.isActive,
+          let station = latestStations.first(where: { $0.id == id }) else { return }
+    let stationCoord = CLLocationCoordinate2D(latitude: station.latitude, longitude: station.longitude)
+    guard let anchor = highwayCorridor.nearestCoordinate(to: stationCoord) else { return }
+    // Only draw an off-ramp connector when the station is noticeably off the highway centerline.
+    guard ClusterLabHighwayCorridor.distanceMeters(anchor, stationCoord) >= 80 else { return }
+    var pts = [anchor, stationCoord]
+    let connector = MKPolyline(coordinates: &pts, count: pts.count)
+    highwayConnectorOverlay = connector
+    map.addOverlay(connector, level: .aboveRoads)
+  }
+
+  private func clearHighwayConnector() {
+    if let existing = highwayConnectorOverlay {
+      map.removeOverlay(existing)
+      highwayConnectorOverlay = nil
+    }
+  }
+
   func requestProbe(_ token: String?) {
     #if DEBUG
     guard let token, !token.isEmpty, token != lastProbe else { return }
@@ -612,6 +785,8 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     // reported its height before the first-frame fixture is fitted/recorded.
     guard active, contentReady, window != nil, hasValidLayout, let token = pendingProbe, probe == nil else { return }
     pendingProbe = nil; lastProbe = token
+    removeHighwayPolylineOverlay()
+    clearHighwayConnector()
     probe = ClusterLabProbe(view: self, token: token)
     probe?.start()
     startFrames()

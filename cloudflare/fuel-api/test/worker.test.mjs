@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipJson, nationalKey, normalizeIsoTimestamp, packStationEntry, tileCoordsForPoint, tileKey, tilesForCircle } from '../src/tiles.mjs';
-import { handleIngestBatch, handleLocalHistory, handleNational, handleNearby, handleStats, handleSyncComplete } from '../src/serving.mjs';
+import { handleCorridor, handleIngestBatch, handleLocalHistory, handleNational, handleNearby, handleStats, handleSyncComplete } from '../src/serving.mjs';
 import { refreshTileLive } from '../src/liveRefresh.mjs';
 import worker from '../src/index.mjs';
 import { handleDrivingResearch, handleInstallationTelemetry, resetTelemetryRateLimitsForTest } from '../src/appEndpoints.mjs';
@@ -741,4 +741,98 @@ test('Blocker #4 & #5: forceRefresh honors provider kill switch, and live refres
   });
   assert.equal(afterDiesel.quotes.length, 1);
   assert.equal(afterDiesel.quotes[0].price, 3.89);
+});
+
+test('corridor scope returns stations along a curved highway polyline with alongMiles and offRouteMiles', async () => {
+  const now = Date.parse('2026-12-06T07:00:00Z');
+  const r2 = makeMemoryR2();
+  const coords = tileCoordsForPoint(37.33, -122.03);
+  const key = tileKey(coords.latIdx, coords.lonIdx);
+
+  // Curved I-280 style polyline heading SE then E across ~7 miles
+  const polyline = [
+    [37.335, -122.05],
+    [37.332, -122.01],
+    [37.326, -121.97],
+    [37.326, -121.93],
+  ];
+
+  const tile = {
+    v: 2,
+    key,
+    updatedAt: '2026-12-06T06:55:00Z',
+    liveRefreshedAt: '2026-12-06T06:55:00Z',
+    days: ['2026-12-06'],
+    stations: [
+      packStationEntry({
+        observedAt: '2026-12-06T06:50:00Z',
+        station: {
+          id: 'hwy-1',
+          name: 'Chevron De Anza',
+          latitude: 37.330,
+          longitude: -122.01, // ~0.14 mi off route, ~2.2 mi along
+          address: { line1: '100 De Anza Blvd', locality: 'Cupertino', region: 'CA', postalCode: '95014' },
+          prices: [{ fuelProduct: 'regular_gas', credit: { price: 4.59, postedTime: '2026-12-06T06:10:00Z' } }],
+        },
+        daily: {},
+      }),
+      packStationEntry({
+        observedAt: '2026-12-06T06:50:00Z',
+        station: {
+          id: 'hwy-2',
+          name: 'Costco Stevens Creek',
+          latitude: 37.324,
+          longitude: -121.95, // ~0.14 mi off route, ~5.5 mi along
+          address: { line1: '500 Stevens Creek', locality: 'San Jose', region: 'CA', postalCode: '95129' },
+          prices: [{ fuelProduct: 'regular_gas', credit: { price: 4.19, postedTime: '2026-12-06T06:10:00Z' } }],
+        },
+        daily: {},
+      }),
+      packStationEntry({
+        observedAt: '2026-12-06T06:50:00Z',
+        station: {
+          id: 'off-route',
+          name: 'Far North Station',
+          latitude: 37.41, // ~5.5 mi north of corridor (outside 2.0 mi buffer)
+          longitude: -122.01,
+          address: { line1: '999 Far Rd', locality: 'Mountain View', region: 'CA', postalCode: '94040' },
+          prices: [{ fuelProduct: 'regular_gas', credit: { price: 3.99, postedTime: '2026-12-06T06:10:00Z' } }],
+        },
+        daily: {},
+      }),
+    ],
+  };
+
+  await r2.put(key, await gzipJson(tile));
+  const env = { FUEL_TILES: r2, LIVE_REFRESH_ENABLED: 'false' };
+
+  const res = await handleCorridor({
+    input: { scope: 'corridor', points: polyline, bufferMiles: 2.0, fuelType: 'regular' },
+    env,
+    now,
+  });
+
+  assert.equal(res.scope, 'corridor');
+  assert.equal(res.quotes.length, 2);
+  const byId = new Map(res.quotes.map((q) => [q.stationId, q]));
+  assert.ok(byId.has('hwy-1'));
+  assert.ok(byId.has('hwy-2'));
+  assert.ok(!byId.has('off-route'), 'off-corridor station must be excluded');
+  assert.ok(byId.get('hwy-1').corridorAlongMiles > 1.8 && byId.get('hwy-1').corridorAlongMiles < 2.6);
+  assert.ok(byId.get('hwy-1').corridorOffRouteMiles < 0.3);
+  assert.ok(byId.get('hwy-2').corridorAlongMiles > byId.get('hwy-1').corridorAlongMiles);
+
+  // Worker HTTP route accepts scope: 'corridor'
+  const httpRes = await worker.fetch(
+    new Request('https://example.workers.dev/v1/gas-prices', {
+      method: 'POST',
+      body: JSON.stringify({ scope: 'corridor', points: polyline, bufferMiles: 2.0, fuelType: 'regular' }),
+    }),
+    env,
+    { waitUntil() {} }
+  );
+  assert.equal(httpRes.status, 200);
+  const body = await httpRes.json();
+  assert.equal(body.scope, 'corridor');
+  assert.equal(body.quotes.length, 2);
 });

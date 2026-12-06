@@ -144,4 +144,32 @@ async function fetchGasBuddyQuote({ latitude, longitude, radiusMiles, fuelType, 
         return { debugEntry, quotes: [] };
     }
 }
-module.exports = { fetchGasBuddyQuote };
+async function fetchCorridorGasPrices({ points, bufferMiles = 3.5, fuelType = 'regular', requiresE85 = false }) {
+    try {
+        const result = await invokeGasPrices({
+            scope: 'corridor',
+            points,
+            bufferMiles,
+            fuelType,
+            requiresE85,
+        });
+        if (result.error) throw result.error;
+        const data = result.data;
+        if (data?.version !== 1 || !Array.isArray(data.quotes)) {
+            return { quotes: [], summary: null };
+        }
+        const serverMaxAgeMs = Number(data?.summary?.priceMaxAgeMs);
+        const quotes = sanitizeStationQuotesForFuelType(
+            data.quotes
+                .filter(q => isAllowedQuoteProvider(q?.providerId))
+                .map(q => acceptServerQuote(q, serverMaxAgeMs))
+                .filter(Boolean),
+            fuelType
+        );
+        return { quotes, summary: data.summary || null };
+    } catch {
+        return { quotes: [], summary: null };
+    }
+}
+
+module.exports = { fetchGasBuddyQuote, fetchCorridorGasPrices };

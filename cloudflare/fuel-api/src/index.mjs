@@ -1,6 +1,7 @@
 // Fuel Up Cloudflare Workers + R2 Alpha API entry point (full backend pivot).
 import { ServiceError } from '../../../supabase/functions/_shared/gasPrices.mjs';
 import {
+  handleCorridor,
   handleIngestBatch,
   handleLocalHistory,
   handleNational,
@@ -197,7 +198,7 @@ export default {
       }
 
       const raw = await request.text();
-      if (raw.length > 2048) throw new ServiceError('INVALID_INPUT', 400);
+      if (raw.length > 8192) throw new ServiceError('INVALID_INPUT', 400);
       let input;
       try {
         input = JSON.parse(raw);
@@ -214,6 +215,9 @@ export default {
       } else if (input?.scope === 'local-history') {
         result = await handleLocalHistory({ input, env, cache });
         cacheControl = 'private, max-age=300';
+      } else if (input?.scope === 'corridor') {
+        result = await handleCorridor({ input, env, cache });
+        cacheControl = 'private, max-age=60';
       } else {
         result = await handleNearby({ input, env, ctx, cache });
         cacheControl = input?.forceRefresh ? 'no-store' : 'private, max-age=60';

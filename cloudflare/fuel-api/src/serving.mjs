@@ -24,6 +24,40 @@ const NATIONAL_EDGE_CACHE_SECONDS = 300;
 const LOCAL_HISTORY_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const DEFAULT_PRICE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
+// Bounded in-isolate parsed tile LRU cache avoids repeated multi-MB JSON.parse CPU spikes
+// in dense metros (Bay Area / LA / NYC), keeping Worker invocations well under the 10ms free-tier CPU limit.
+const ISOLATE_TILE_CACHE = new Map();
+const MAX_ISOLATE_TILES = 6;
+const ISOLATE_TILE_TTL_MS = TILE_EDGE_CACHE_SECONDS * 1000;
+
+function getIsolateTile(key, now = Date.now()) {
+  const entry = ISOLATE_TILE_CACHE.get(key);
+  if (!entry) return null;
+  if (now - entry.storedAt > ISOLATE_TILE_TTL_MS) {
+    ISOLATE_TILE_CACHE.delete(key);
+    return null;
+  }
+  // Refresh LRU order.
+  ISOLATE_TILE_CACHE.delete(key);
+  ISOLATE_TILE_CACHE.set(key, entry);
+  return entry.tile;
+}
+
+function setIsolateTile(key, tile, now = Date.now()) {
+  if (!tile) return;
+  if (ISOLATE_TILE_CACHE.has(key)) ISOLATE_TILE_CACHE.delete(key);
+  while (ISOLATE_TILE_CACHE.size >= MAX_ISOLATE_TILES) {
+    const oldest = ISOLATE_TILE_CACHE.keys().next().value;
+    if (oldest !== undefined) ISOLATE_TILE_CACHE.delete(oldest);
+    else break;
+  }
+  ISOLATE_TILE_CACHE.set(key, { tile, storedAt: now });
+}
+
+export function clearIsolateTileCache() {
+  ISOLATE_TILE_CACHE.clear();
+}
+
 function isFreshWithin(price, postedAt, now, maxAgeMs) {
   if (maxAgeMs === DEFAULT_PRICE_MAX_AGE_MS) return isFreshReportedPrice(price, postedAt, now);
   const posted = Date.parse(postedAt || '');
@@ -46,11 +80,18 @@ function filterStationByMaxAge(station, now, maxAgeMs) {
 }
 
 export async function loadTile(key, { env, cache = null, bypassCache = false }) {
+  const useIsolateCache = !bypassCache && cache !== null;
+  if (useIsolateCache) {
+    const mem = getIsolateTile(key);
+    if (mem) return mem;
+  }
   const cacheUrl = `${TILE_CACHE_URL_PREFIX}${key}`;
   if (cache && !bypassCache) {
     const cached = await cache.match(cacheUrl);
     if (cached) {
-      return await cached.json();
+      const tile = await cached.json();
+      setIsolateTile(key, tile);
+      return tile;
     }
   }
   const obj = await env.FUEL_TILES.get(key);
@@ -60,6 +101,7 @@ export async function loadTile(key, { env, cache = null, bypassCache = false }) 
     ? await gunzipJson(buf)
     : JSON.parse(new TextDecoder().decode(buf));
   if (cache) {
+    setIsolateTile(key, tile);
     await cache.put(
       cacheUrl,
       new Response(JSON.stringify(tile), {
@@ -341,6 +383,247 @@ export async function handleLocalHistory({ input: rawInput, env, cache = null, n
   };
 }
 
+const ALLOWED_CORRIDOR_FUEL_TYPES = new Set(['regular', 'midgrade', 'premium', 'diesel', 'e85']);
+
+function downsamplePolylinePoints(points, maxPoints = 20) {
+  if (points.length <= maxPoints) return points;
+  const out = [];
+  const step = (points.length - 1) / (maxPoints - 1);
+  for (let i = 0; i < maxPoints; i++) {
+    out.push(points[Math.min(points.length - 1, Math.round(i * step))]);
+  }
+  return out;
+}
+
+function buildProjectedSegments(points, cumMiles, refLat) {
+  const cosLat = Math.max(0.05, Math.cos((refLat * Math.PI) / 180));
+  const lonScale = 69.172 * cosLat;
+  const latScale = 69.054;
+  const segs = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const ax = points[i][1] * lonScale;
+    const ay = points[i][0] * latScale;
+    const bx = points[i + 1][1] * lonScale;
+    const by = points[i + 1][0] * latScale;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    segs.push({
+      ax,
+      ay,
+      dx,
+      dy,
+      invLenSq: lenSq > 1e-9 ? 1 / lenSq : 0,
+      cumStart: cumMiles[i],
+      segMiles: cumMiles[i + 1] - cumMiles[i],
+    });
+  }
+  return { lonScale, latScale, segs };
+}
+
+function projectPointOntoSegments(lat, lon, projected) {
+  const sx = lon * projected.lonScale;
+  const sy = lat * projected.latScale;
+  const segs = projected.segs;
+  let bestOffSq = Infinity;
+  let bestAlong = 0;
+
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    const rx = sx - s.ax;
+    const ry = sy - s.ay;
+    let t = s.invLenSq > 0 ? (rx * s.dx + ry * s.dy) * s.invLenSq : 0;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+    const px = rx - t * s.dx;
+    const py = ry - t * s.dy;
+    const distSq = px * px + py * py;
+    if (distSq < bestOffSq) {
+      bestOffSq = distSq;
+      bestAlong = s.cumStart + t * s.segMiles;
+    }
+  }
+
+  return { alongMiles: bestAlong, offRouteMiles: Math.sqrt(bestOffSq) };
+}
+
+export async function handleCorridor({ input: rawInput, env, cache = null, now = Date.now() }) {
+  const rawPoints = rawInput?.points;
+  const fuelType = rawInput?.fuelType || 'regular';
+  const requiresE85 = rawInput?.requiresE85 === true;
+  const bufferMiles = rawInput?.bufferMiles == null ? 2.5 : Number(rawInput.bufferMiles);
+
+  if (
+    !Array.isArray(rawPoints) ||
+    rawPoints.length < 2 ||
+    rawPoints.length > 60 ||
+    !ALLOWED_CORRIDOR_FUEL_TYPES.has(fuelType) ||
+    (rawInput?.requiresE85 != null && typeof rawInput.requiresE85 !== 'boolean') ||
+    !Number.isFinite(bufferMiles) ||
+    bufferMiles < 0.5 ||
+    bufferMiles > 5.0
+  ) {
+    throw new ServiceError('INVALID_INPUT', 400);
+  }
+
+  const rawParsedPoints = [];
+  for (const pt of rawPoints) {
+    if (!Array.isArray(pt) || pt.length < 2) throw new ServiceError('INVALID_INPUT', 400);
+    const lat = Number(pt[0]);
+    const lon = Number(pt[1]);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+      throw new ServiceError('INVALID_INPUT', 400);
+    }
+    rawParsedPoints.push([lat, lon]);
+  }
+  const points = downsamplePolylinePoints(rawParsedPoints, 20);
+
+  const cumMiles = [0];
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let minLon = Infinity;
+  let maxLon = -Infinity;
+  for (let i = 0; i < points.length; i++) {
+    const [lat, lon] = points[i];
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+    if (lon < minLon) minLon = lon;
+    if (lon > maxLon) maxLon = lon;
+    if (i > 0) {
+      const seg = calculateDistanceMiles(
+        { latitude: points[i - 1][0], longitude: points[i - 1][1] },
+        { latitude: lat, longitude: lon }
+      );
+      cumMiles.push(cumMiles[i - 1] + seg);
+    }
+  }
+
+  const corridorLengthMiles = cumMiles[cumMiles.length - 1];
+  if (corridorLengthMiles <= 0 || corridorLengthMiles > 40) {
+    throw new ServiceError('INVALID_INPUT', 400);
+  }
+
+  const midLat = (minLat + maxLat) / 2;
+  const latPad = bufferMiles / 68.7;
+  const lonPad = bufferMiles / (68.7 * Math.max(0.05, Math.cos((midLat * Math.PI) / 180)));
+  const bboxMinLat = minLat - latPad;
+  const bboxMaxLat = maxLat + latPad;
+  const bboxMinLon = minLon - lonPad;
+  const bboxMaxLon = maxLon + lonPad;
+
+  const tileSpecs = [];
+  const latStart = Math.floor(bboxMinLat);
+  const latEnd = Math.floor(bboxMaxLat);
+  const lonStart = Math.floor(bboxMinLon);
+  const lonEnd = Math.floor(bboxMaxLon);
+  for (let latIdx = latStart; latIdx <= latEnd; latIdx++) {
+    for (let lonIdx = lonStart; lonIdx <= lonEnd; lonIdx++) {
+      tileSpecs.push({ latIdx, lonIdx, key: tileKey(latIdx, lonIdx) });
+    }
+  }
+  if (tileSpecs.length === 0 || tileSpecs.length > 12) {
+    throw new ServiceError('INVALID_INPUT', 400);
+  }
+
+  const runtimeCfg = await loadRuntimeConfig({ env, cache });
+  const maxAgeHours = Number(runtimeCfg?.prices?.maxAgeHours);
+  const priceMaxAgeMs =
+    Number.isFinite(maxAgeHours) && maxAgeHours > 0 ? maxAgeHours * 60 * 60 * 1000 : DEFAULT_PRICE_MAX_AGE_MS;
+
+  const loadedTiles = await Promise.all(tileSpecs.map((spec) => loadTile(spec.key, { env, cache })));
+  const projectedSegs = buildProjectedSegments(points, cumMiles, midLat);
+  const seen = new Set();
+  const matched = [];
+  for (const tile of loadedTiles) {
+    if (!tile || !Array.isArray(tile.stations)) continue;
+    for (const raw of tile.stations) {
+      const isArr = Array.isArray(raw);
+      const id = isArr ? raw[0] : String(raw?.station?.id || '');
+      if (!id || seen.has(id)) continue;
+      const lat = isArr ? raw[1] : raw?.station?.latitude;
+      const lon = isArr ? raw[2] : raw?.station?.longitude;
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+      if (lat < bboxMinLat || lat > bboxMaxLat) continue;
+      if (bboxMinLon >= -180 && bboxMaxLon <= 180 && (lon < bboxMinLon || lon > bboxMaxLon)) continue;
+
+      const proj = projectPointOntoSegments(lat, lon, projectedSegs);
+      if (proj.offRouteMiles > bufferMiles) continue;
+      seen.add(id);
+      matched.push({
+        entry: unpackStationRow(raw),
+        alongMiles: proj.alongMiles,
+        offRouteMiles: proj.offRouteMiles,
+      });
+    }
+  }
+
+  const origin = { latitude: points[0][0], longitude: points[0][1] };
+  const observed = new Map(matched.map(({ entry }) => [String(entry.station.id), entry.observedAt]));
+  const projectionById = new Map(
+    matched.map(({ entry, alongMiles, offRouteMiles }) => [
+      String(entry.station.id),
+      {
+        corridorAlongMiles: Number(alongMiles.toFixed(2)),
+        corridorOffRouteMiles: Number(offRouteMiles.toFixed(2)),
+      },
+    ])
+  );
+
+  const normalized =
+    normalizeGasBuddyResponse({
+      origin,
+      fuelType,
+      payload: {
+        data: {
+          locationBySearchTerm: {
+            stations: {
+              results: matched.map(({ entry }) => filterStationByMaxAge(entry.station, now, priceMaxAgeMs)),
+            },
+          },
+        },
+      },
+    }) || [];
+
+  const quotes = sanitizeStationQuotesForFuelType(normalized, fuelType)
+    .map((quote) => {
+      const proj = projectionById.get(String(quote.stationId)) || {
+        corridorAlongMiles: 0,
+        corridorOffRouteMiles: 0,
+      };
+      return {
+        ...quote,
+        ...proj,
+        observedAt: observed.get(quote.stationId) || null,
+        distanceMiles: calculateDistanceMiles(origin, quote),
+      };
+    })
+    .map((quote) => {
+      if (priceMaxAgeMs === DEFAULT_PRICE_MAX_AGE_MS) return visibleReportedQuote(quote, now);
+      if (quote?.providerTier === 'station' && !quote.isEstimated && isFreshWithin(quote.price, quote.updatedAt, now, priceMaxAgeMs)) {
+        return quote;
+      }
+      return visibleReportedQuote(quote, now);
+    })
+    .filter(Boolean)
+    .filter((quote) => !requiresE85 || quote.offersE85 === true);
+
+  return {
+    version: 1,
+    scope: 'corridor',
+    source: 'national-cache',
+    quotes,
+    summary: {
+      stationCount: matched.length,
+      quoteCount: quotes.length,
+      corridorLengthMiles: Number(corridorLengthMiles.toFixed(2)),
+      bufferMiles,
+      edgeTilesRead: tileSpecs.length,
+      pricePolicy: `reported-last-${Math.round(priceMaxAgeMs / 3600000)}-hours`,
+      priceMaxAgeMs,
+    },
+  };
+}
+
 export async function handleNational({ input, env, cache = null }) {
   const fuelType = input?.fuelType || 'regular';
   const requiresE85 = input?.requiresE85 === true;
@@ -539,6 +822,7 @@ export async function handleIngestBatch({ body, env, cache = null }) {
     if (cache) {
       await cache.delete(`${TILE_CACHE_URL_PREFIX}${key}`);
     }
+    ISOLATE_TILE_CACHE.delete(key);
     tilesUpdated += 1;
   }
 
