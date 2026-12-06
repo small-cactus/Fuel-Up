@@ -8,6 +8,9 @@ SCALE = 6
 INK_WIDTH = 118
 INK_HEIGHT = 24
 OUTLINE = 1.5
+OUTPUT_SCALE = 4
+SLOT_WIDTH = 92
+SLOT_HEIGHT = 32
 
 
 def clear_white_matte(image):
@@ -37,6 +40,43 @@ def expand_silhouette(alpha, radius):
     return result
 
 
+def align_sticker(sticker):
+    """Center the colored ink on a shared 4x canvas while retaining the entire cut edge."""
+    alpha = sticker.getchannel("A")
+    bounds = alpha.point(lambda v: 255 if v >= 1 else 0).getbbox()
+    if bounds is None:
+        raise ValueError("Empty wordmark sticker")
+    sticker = sticker.crop(bounds)
+    def ink_center(image):
+        red, green, blue, alpha = image.split()
+        # Saturated yellow and near-black type have equal weight. White edging has none.
+        contrast = ImageOps.invert(ImageChops.darker(red, ImageChops.darker(green, blue)))
+        ink = ImageChops.multiply(alpha, contrast.point(lambda v: min(255, v * 5)))
+        if not ink.getbbox():
+            ink = alpha
+
+        def row_center(mask):
+            pixels = mask.tobytes()
+            rows = [sum(pixels[i:i + mask.width]) for i in range(0, len(pixels), mask.width)]
+            return sum((i + 0.5) * weight for i, weight in enumerate(rows)) / sum(rows)
+
+        return row_center(ink.transpose(Image.Transpose.TRANSPOSE)), row_center(ink)
+
+    x, y = ink_center(sticker)
+    width, height = SLOT_WIDTH * OUTPUT_SCALE, SLOT_HEIGHT * OUTPUT_SCALE
+    # Fit both sides of an asymmetric mark without moving its optical center.
+    scale = min(1, (width / 2 - 2) / max(x, sticker.width - x),
+                (height / 2 - 2) / max(y, sticker.height - y))
+    size = tuple(max(1, round(d * scale)) for d in sticker.size)
+    if size != sticker.size:
+        sticker = sticker.resize(size, Image.Resampling.LANCZOS)
+        # Downsampling changes small letters and the relative weight of fine print.
+        x, y = ink_center(sticker)
+    canvas = Image.new("RGBA", (width, height))
+    canvas.paste(sticker, (round(width / 2 - x), round(height / 2 - y)))
+    return canvas
+
+
 def prepare(image, *, white_matte=False):
     image = image.convert("RGBA")
     if white_matte or image.getchannel("A").getextrema()[0] == 255:
@@ -57,7 +97,8 @@ def prepare(image, *, white_matte=False):
     sticker.putalpha(expand_silhouette(silhouette, radius))
     sticker.alpha_composite(ink)
     sticker.info.clear()
-    return sticker.resize(tuple(round(d * 2 / 3) for d in sticker.size), Image.Resampling.LANCZOS)
+    size = tuple(round(d * OUTPUT_SCALE / SCALE) for d in sticker.size)
+    return align_sticker(sticker.resize(size, Image.Resampling.LANCZOS))
 
 
 if __name__ == "__main__":

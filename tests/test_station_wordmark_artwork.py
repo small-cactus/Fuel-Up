@@ -2,7 +2,7 @@
 from pathlib import Path
 import unittest
 
-from PIL import Image, ImageChops, ImageFilter
+from PIL import Image, ImageChops, ImageFilter, ImageOps
 
 
 BUNDLE = (Path(__file__).resolve().parents[1] / "modules/fuel-up-map-kit-routing"
@@ -29,3 +29,21 @@ class StationWordmarkArtworkTest(unittest.TestCase):
                 r, g, b = sticker.convert("RGB").split()
                 values = ImageChops.darker(ImageChops.darker(r, g), b).histogram(mask=rim)
                 self.assertGreater(sum(values[240:]) / sum(values), 0.85)
+
+    def test_logo_ink_centers_agree_with_the_card_center(self):
+        def vertical_center(mask):
+            pixels = mask.tobytes()
+            rows = [sum(pixels[i:i + mask.width]) for i in range(0, len(pixels), mask.width)]
+            return sum((y + 0.5) * mass for y, mass in enumerate(rows)) / sum(rows)
+
+        for path in BUNDLE.glob("wordmark-*.png"):
+            with self.subTest(asset=path.name), Image.open(path) as sticker:
+                self.assertEqual(sticker.size, (368, 128))
+                red, green, blue, alpha = sticker.split()
+                contrast = ImageOps.invert(ImageChops.darker(red, ImageChops.darker(green, blue)))
+                ink = ImageChops.multiply(alpha, contrast.point(lambda value: min(255, 5 * value)))
+                self.assertIsNotNone(ink.getbbox())
+                # One source pixel equals a quarter point at the default card size.
+                self.assertAlmostEqual(vertical_center(ink), sticker.height / 2, delta=1)
+                self.assertAlmostEqual(vertical_center(ink.transpose(Image.Transpose.TRANSPOSE)),
+                                       sticker.width / 2, delta=1)

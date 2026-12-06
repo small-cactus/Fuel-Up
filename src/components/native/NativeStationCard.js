@@ -44,7 +44,10 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
     compact, wordmark, onNavigate, onGoTelemetry, onLayout, isRefreshing = false, errorMsg, emptyTitle, presentation, getStation }) {
     const { fontScale, width } = useWindowDimensions();
     const scale = Math.min(fontScale, 2);
-    const stacked = fontScale > 1.3;
+    // Carousel insets and card padding take 68pt. Stack the controls when a
+    // single line would compress the logo differently depending on the rating.
+    const titleWidth = width - 68;
+    const stacked = fontScale > 1.3 || (Boolean(wordmark) && titleWidth < 276 * scale);
     const grade = getFuelGradeMeta(fuelGrade);
     const card = presentation || createStationCardPresentation(station, fuelGrade, now, { distanceText, relativeTime });
     const { price, rating, details, detailsPrefix, ageText } = card;
@@ -104,12 +107,18 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
 
     const isTopThree = Number.isFinite(rank) && rank >= 1 && rank <= 3;
     const medalColor = rank === 1 ? themeColors.text : rank === 2 ? '#8f8f8f' : '#CD7F32';
-    const wordmarkView = wordmark && <StationWordmark artwork={wordmark} stationName={name} scale={scale} />;
+    const rankColumnWidth = 42 * scale;
+    // Reserve the rank column, trailing laurel, and gaps even at large text sizes.
+    const wordmarkWidth = Math.max(1, Math.min(92 * scale, titleWidth - 64 * scale));
+    const wordmarkView = wordmark && (
+        <StationWordmark artwork={wordmark} stationName={name} scale={scale} slotWidth={wordmarkWidth} />
+    );
     const trailingLaurel = isTopThree && <Image systemName="laurel.trailing" size={26 * scale} color={medalColor} />;
     const rankModifiers = [fixedSize()];
-    if (presentation && !stacked) {
-        const rankSize = wordmark ? { minWidth: 42 * scale } : { width: 54 * scale };
-        rankModifiers.push(frame({ ...rankSize, alignment: 'leading' }));
+    if (wordmark) {
+        rankModifiers.push(frame({ width: rankColumnWidth, alignment: 'leading' }));
+    } else if (presentation && !stacked) {
+        rankModifiers.push(frame({ width: 54 * scale, alignment: 'leading' }));
     }
     const rankBadge = showRankBadge ? (
         <HStack alignment="center" spacing={0} modifiers={rankModifiers}>
@@ -126,7 +135,7 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
     ) : null;
     const stationTitle = wordmarkView ? (
         <HStack alignment="center" spacing={2 * scale}>
-            {rankBadge}
+            {rankBadge || <Spacer minLength={0} modifiers={[frame({ width: rankColumnWidth })]} />}
             {wordmarkView}
             {showRankBadge && trailingLaurel}
         </HStack>
