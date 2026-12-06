@@ -1,11 +1,16 @@
-import { t, language, relativeTime } from '../../localization';
+import { t, formatRankLabel, relativeTime } from '../../localization';
 import React from 'react';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { GlassView } from 'expo-glass-effect';
 import { SymbolView } from 'expo-symbols';
+import { stationWordmark } from '../../lib/stationWordmark.cjs';
+
+// Metro includes the existing sticker files only on platforms without the native iOS bundle.
+const wordmarks = require.context('../../../modules/fuel-up-map-kit-routing/ios/Resources/StationWordmarks', false, /\.png$/);
 
 export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, isDark, themeColors, national = false }) {
     const { fontScale } = useWindowDimensions();
+    const scale = Math.min(fontScale, 2);
     const stacked = fontScale > 1.3;
     const textColor = { color: themeColors.text };
     const secondaryColor = { color: themeColors.textOpacity };
@@ -16,8 +21,11 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
                 <Text style={[styles.updated, secondaryColor]}>{national ? t("United States · Last 24 hours") : t('Latest report {time}', { time: updatedLabel })}</Text>
             </View>
             {stations.map((station, index) => {
-                const rank = language !== 'en' ? String(index + 1) : index === 0 ? '1st' : index === 1 ? '2nd' : index === 2 ? '3rd' : `${index + 1}th`;
-                const medalColor = index === 0 ? themeColors.text : index === 1 ? '#8f8f8f' : '#CD7F32';
+                const name = station.name || t("Unknown Station");
+                const artwork = stationWordmark(station);
+                const source = artwork && wordmarks(`./wordmark-${artwork}.png`);
+                const size = source && Image.resolveAssetSource?.(source);
+                const logoWidth = size?.height ? Math.min(92, 36 * size.width / size.height) : 92;
                 const shift = Number(station.rankShift) || 0;
                 const shiftColor = shift > 0 ? '#51CF66' : shift < 0 ? '#FF6B6B' : themeColors.textOpacity;
                 return (
@@ -27,13 +35,11 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
                         index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: isDark ? '#333' : '#EEE' },
                     ]}>
                         <View style={[styles.details, stacked && styles.fullWidth]}>
-                            <View style={[styles.nameRow, stacked && styles.stacked]}>
-                                <Text style={[styles.name, textColor, { fontWeight: isDark ? '600' : '700' }]}>{station.name || t("Unknown Station")}</Text>
-                                <View style={styles.rank}>
-                                    {index < 3 && <SymbolView name="laurel.leading" tintColor={medalColor} size={30} />}
-                                    <Text style={[styles.numeric, { fontSize: index < 3 ? 18 : 13, color: index < 3 ? medalColor : themeColors.textOpacity, fontWeight: isDark ? '600' : '700' }]}>{rank}</Text>
-                                    {index < 3 && <SymbolView name="laurel.trailing" tintColor={medalColor} size={30} />}
-                                </View>
+                            <View style={styles.nameRow}>
+                                <Text maxFontSizeMultiplier={2} style={styles.rank}>{formatRankLabel(index + 1)}</Text>
+                                {source ? <Image source={source} accessibilityLabel={name} accessible resizeMode="contain"
+                                    style={{ width: logoWidth * scale, height: 36 * scale }} />
+                                    : <Text style={[styles.name, textColor, { fontWeight: isDark ? '600' : '700' }]}>{name}</Text>}
                             </View>
                             <View style={[styles.addressRow, stacked && styles.stacked]}>
                                 <Text style={[styles.address, secondaryColor]}>{national ? station.address : station.address?.split(',')[0]}</Text>
@@ -70,7 +76,8 @@ const styles = StyleSheet.create({
     details: { flex: 1, minWidth: 0 },
     nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
     name: { fontSize: 16, letterSpacing: -0.3, flexShrink: 1 },
-    rank: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
+    rank: { fontSize: 23, fontWeight: '900', fontStyle: 'italic', color: '#152638', backgroundColor: '#FFF',
+        paddingHorizontal: 4, borderRadius: 5, overflow: 'hidden' },
     addressRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     address: { fontSize: 14, fontWeight: '500', flexShrink: 1 },
     distance: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 },

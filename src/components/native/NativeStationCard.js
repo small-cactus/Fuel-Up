@@ -1,7 +1,7 @@
-import { t, language, relativeTime, distanceText } from '../../localization';
+import { t, formatRankLabel, relativeTime, distanceText } from '../../localization';
 import React from 'react';
 import { recordResearchInteraction } from '../../lib/researchInteractions';
-import { requireNativeViewManager } from 'expo-modules-core';
+import { StationRankSticker, StationWordmark } from './StationStickers';
 import { useWindowDimensions } from 'react-native';
 import { Host, VStack, HStack, Text, Image, Spacer, Button, ProgressView } from '@expo/ui/swift-ui';
 import {
@@ -22,23 +22,9 @@ import {
 import { getFuelGradeMeta, resolveQuotePriceForFuelGrade } from '../../lib/fuelGrade';
 import { createStationCardPresentation } from '../../lib/stationCardPresentation';
 
-const StationRankSticker = requireNativeViewManager('FuelUpMapKitRouting', 'StationRankSticker');
-const StationWordmark = requireNativeViewManager('FuelUpMapKitRouting', 'StationWordmark');
-
 const PRICE_BLUE_LIGHT = '#007AFF';
 const PRICE_BLUE_DARK = '#0A84FF';
 const GO_BUTTON_GREEN = '#34C759';
-
-function formatRankLabel(rank) {
-    if (language !== 'en') return String(rank);
-    const mod100 = rank % 100;
-    if (mod100 >= 11 && mod100 <= 13) return `${rank}th`;
-    const mod10 = rank % 10;
-    if (mod10 === 1) return `${rank}st`;
-    if (mod10 === 2) return `${rank}nd`;
-    if (mod10 === 3) return `${rank}rd`;
-    return `${rank}th`;
-}
 
 export default function NativeStationCard({ station, rank, fuelGrade, isDark, themeColors, now,
     compact, wordmark, onNavigate, onGoTelemetry, onLayout, isRefreshing = false, errorMsg, emptyTitle, presentation, getStation }) {

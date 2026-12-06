@@ -76,7 +76,7 @@ test('local leaderboard exactly matches Home candidate filtering and ID tie orde
     const base = { latitude: 27.95, longitude: -82.45, providerTier: 'station', fuelType: 'regular', providerId: 'gasbuddy', rating: 4, updatedAt: new Date().toISOString() };
     const quote = (id, price, changes = {}) => ({ ...base, stationId: id, price, allPrices: { regular: price }, ...changes });
     const cachedSnapshot = { fetchedAt: new Date().toISOString(), quote: quote('01', 2.9), topStations: [
-        quote('20', 3), quote('10', 3, { distanceMiles: 4 }), quote('preferred', 4, { stationName: 'Shell', brandNames: ['Shell'] }),
+        quote('20', 3), quote('10', 3, { distanceMiles: 4 }), quote('preferred', 4, { stationName: 'Corner Market', brandNames: ['Shell'] }),
         quote('expired', 1, { updatedAt: new Date(Date.now() - 86400001).toISOString() }),
         quote('far', 1, { distanceMiles: 20 }), quote('bad-rating', 1, { rating: 1 }), quote('estimated', 1, { isEstimated: true }),
     ] };
@@ -86,6 +86,8 @@ test('local leaderboard exactly matches Home candidate filtering and ID tie orde
     const home = buildLabStations(cachedSnapshot, { origin: options, radiusMiles: 5, minimumRating: 3, fuelGrade: 'regular' });
     assert.deepEqual(result.leaderboard.map(s => s.stationId), home.slice(0, 5).map(s => s.id));
     assert.deepEqual(result.leaderboard.map(s => s.stationId), ['01', '10', '20', 'preferred']);
+    assert.equal(result.leaderboard[3].name, 'Corner Market');
+    assert.deepEqual(result.leaderboard[3].brandNames, ['Shell']);
 });
 
 test('Home and Local use identical membership exclusions and bounded preferred ranks', async () => {

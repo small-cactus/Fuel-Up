@@ -26,6 +26,7 @@ function buildTrendLeaderboard({ rankedLatestQuotes, earliestRankedQuotes, stati
         return {
             stationId,
             name: quote?.stationName || history.name || 'Unknown Station',
+            brandNames: quote.brandNames,
             address: quote?.address || history.address || '',
             latitude: Number.isFinite(Number(quote?.latitude)) ? Number(quote.latitude) : Number(history.latitude),
             longitude: Number.isFinite(Number(quote?.longitude)) ? Number(quote.longitude) : Number(history.longitude),

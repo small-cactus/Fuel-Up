@@ -14,8 +14,7 @@ test('GPS renders keep unchanged Trends leaves stable while displayed data, them
     }).default;
     const Leaderboard = load('src/screens/trends/TrendLeaderboard.js', {
         'react-native': { Platform: { OS: 'ios' } },
-        './NativeTrendLeaderboard': props => { leaderboardRenders++; latestLeaderboard = props; return null; },
-        './TrendLeaderboardFallback': () => null,
+        './TrendLeaderboardRows': props => { leaderboardRenders++; latestLeaderboard = props; return null; },
     }).default;
     const snapshot = prices => ({ trendSeriesMode: 'historical',
         averagePricesByDay: prices.map((price, index) => ({ price, date: new Date(1700000000000 + index * 3600000).toISOString() })),
@@ -88,8 +87,7 @@ test('leaderboard memoization preserves its internal dynamic layout updates', as
     let renders = 0;
     const Leaderboard = load('src/screens/trends/TrendLeaderboard.js', {
         'react-native': { Platform: { OS: 'ios' } },
-        './NativeTrendLeaderboard': () => { renders++; return React.createElement('Layout', { scale: React.useContext(FontScale) }); },
-        './TrendLeaderboardFallback': () => null,
+        './TrendLeaderboardRows': () => { renders++; return React.createElement('Layout', { scale: React.useContext(FontScale) }); },
     }).default;
     const props = { stations: [], gradeLabel: 'Regular' };
     const render = scale => React.createElement(FontScale.Provider, { value: scale }, React.createElement(Leaderboard, props));

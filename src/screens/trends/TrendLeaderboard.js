@@ -1,6 +1,4 @@
 import { memo } from 'react';
-import { Platform } from 'react-native';
-import NativeTrendLeaderboard from './NativeTrendLeaderboard';
-import TrendLeaderboardFallback from './TrendLeaderboardFallback';
+import TrendLeaderboardRows from './TrendLeaderboardRows';
 
-export default memo(Platform.OS === 'ios' ? NativeTrendLeaderboard : TrendLeaderboardFallback);
+export default memo(TrendLeaderboardRows);

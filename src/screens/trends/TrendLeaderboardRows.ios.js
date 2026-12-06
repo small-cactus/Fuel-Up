@@ -1,5 +1,7 @@
-import { t, language, relativeTime } from '../../localization';
+import { t, formatRankLabel, relativeTime } from '../../localization';
 import React from 'react';
+import { stationWordmark } from '../../lib/stationWordmark.cjs';
+import { StationRankSticker, StationWordmark } from '../../components/native/StationStickers';
 import { useWindowDimensions } from 'react-native';
 import { Host, VStack, HStack, Text, Image, Spacer, Divider } from '@expo/ui/swift-ui';
 import { font, foregroundStyle, padding, glassEffect, fixedSize, layoutPriority } from '@expo/ui/swift-ui/modifiers';
@@ -36,8 +38,8 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
                     </Text>
                 </HeaderStack>
                 {stations.map((station, index) => {
-                    const rank = language !== 'en' ? String(index + 1) : index === 0 ? '1st' : index === 1 ? '2nd' : index === 2 ? '3rd' : `${index + 1}th`;
-                    const medalColor = index === 0 ? themeColors.text : index === 1 ? '#8f8f8f' : '#CD7F32';
+                    const name = station.name || t("Unknown Station");
+                    const artwork = stationWordmark(station);
                     const shift = Number(station.rankShift) || 0;
                     const shiftColor = shift > 0 ? '#51CF66' : shift < 0 ? '#FF6B6B' : secondary;
                     const PriceStack = stacked ? HStack : VStack;
@@ -46,14 +48,12 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
                             {index > 0 && <Divider />}
                             <RowStack alignment={stacked ? 'leading' : 'center'} spacing={16} modifiers={[padding({ vertical: 14 })]}>
                                 <VStack alignment="leading" spacing={4}>
-                                    <NameStack alignment={stacked ? 'leading' : 'center'} spacing={8}>
-                                        <Text modifiers={text(16, isDark ? 'semibold' : 'bold')}>{station.name || t("Unknown Station")}</Text>
-                                        <HStack spacing={0} modifiers={[fixedSize()]}>
-                                            {index < 3 && <Image systemName="laurel.leading" size={30 * scale} color={medalColor} />}
-                                            <Text modifiers={text(index < 3 ? 18 : 13, 'semibold', index < 3 ? medalColor : secondary, true)}>{rank}</Text>
-                                            {index < 3 && <Image systemName="laurel.trailing" size={30 * scale} color={medalColor} />}
-                                        </HStack>
-                                    </NameStack>
+                                    <HStack alignment="center" spacing={6 * scale}>
+                                        <StationRankSticker label={formatRankLabel(index + 1)} scale={scale} />
+                                        {artwork
+                                            ? <StationWordmark artwork={artwork} stationName={name} scale={scale} slotWidth={92 * scale} />
+                                            : <Text modifiers={text(16, isDark ? 'semibold' : 'bold')}>{name}</Text>}
+                                    </HStack>
                                     <NameStack alignment={stacked ? 'leading' : 'center'} spacing={6}>
                                         <Text modifiers={text(14, 'medium', secondary)}>{national ? station.address : station.address?.split(',')[0]}</Text>
                                         {!national && Number.isFinite(station.distanceMiles) && (
