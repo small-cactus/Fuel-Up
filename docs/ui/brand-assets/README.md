@@ -58,3 +58,29 @@ Check bundle integrity with `node --test tests/onboardingAssets.test.cjs`.
 ### Mobil recovery (2026-10-05)
 
 Mobil (`Q109676002`) was absent because the original Wikimedia request returned HTTP 429 and the fallback favicon was unsupported by the raster converter; the original failure remains in `logo-manifest.json`. The official PNG at https://www.mobil.com/-/media/feature/wep/wep-navigation/mobil-logo.png is now bundled and registered for `mobil` and the catalog's `mobile` alias. `reviewed-sources.json` points future catalog builds to that PNG. This is a bundled asset, with no per-visit network request.
+
+## Map station card wordmarks
+
+The map card has a separate bundle of 244 wordmarks. The resolver matches
+111,534 of the 141,660 stations in the October 1 inventory (78.7%). The 30,126
+remaining stations include independent stations, ambiguous names, and brands
+still missing artwork. The inventory has no independently verified count of
+branded stations. Run `node scripts/brand-assets/wordmarkCoverage.mjs --all`
+to list unmatched names by station count.
+
+To add a wordmark, find a legible version of the name used on the station
+sign, check the operator and record the artwork URL in
+[wordmark-sources.json](wordmark-sources.json). Register verified station
+names under that ID in [the alias catalog](../../../assets/station-wordmarks.json).
+The card prefers an exact station-name match, then checks reported brands.
+Unmatched cards display the original station name. VoiceOver uses that name
+for both presentations.
+
+Crop the source to the wordmark and export a transparent PNG. Use
+`python3 scripts/brand-assets/prepareWordmark.py input.png wordmark-ID.png`
+with Pillow installed. Place the result in
+`modules/fuel-up-map-kit-routing/ios/Resources/StationWordmarks/`.
+Run `pod install` in `ios/` when adding or renaming resources. The card loads
+the artwork locally and preserves its proportions inside a common title area.
+Check `node --test tests/clusterLabCards.test.mjs` and inspect the card in
+both light and dark appearance on iOS.

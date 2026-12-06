@@ -1,6 +1,7 @@
 import { t, language, relativeTime, distanceText } from '../../localization';
 import React from 'react';
 import { recordResearchInteraction } from '../../lib/researchInteractions';
+import { requireNativeViewManager } from 'expo-modules-core';
 import { useWindowDimensions } from 'react-native';
 import { Host, VStack, HStack, Text, Image, Spacer, Button, ProgressView } from '@expo/ui/swift-ui';
 import {
@@ -11,6 +12,7 @@ import {
     fixedSize,
     font,
     foregroundStyle,
+    frame,
     glassEffect,
     layoutPriority,
     lineLimit,
@@ -20,6 +22,8 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import { getFuelGradeMeta, resolveQuotePriceForFuelGrade } from '../../lib/fuelGrade';
 import { createStationCardPresentation } from '../../lib/stationCardPresentation';
+
+const StationWordmark = requireNativeViewManager('FuelUpMapKitRouting', 'StationWordmark');
 
 const PRICE_BLUE_LIGHT = '#007AFF';
 const PRICE_BLUE_DARK = '#0A84FF';
@@ -37,7 +41,7 @@ function formatRankLabel(rank) {
 }
 
 export default function NativeStationCard({ station, rank, fuelGrade, isDark, themeColors, now,
-    compact, onNavigate, onGoTelemetry, onLayout, isRefreshing = false, errorMsg, emptyTitle, presentation, getStation }) {
+    compact, wordmark, onNavigate, onGoTelemetry, onLayout, isRefreshing = false, errorMsg, emptyTitle, presentation, getStation }) {
     const { fontScale, width } = useWindowDimensions();
     const scale = Math.min(fontScale, 2);
     const stacked = fontScale > 1.3;
@@ -101,7 +105,7 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
     const isTopThree = Number.isFinite(rank) && rank >= 1 && rank <= 3;
     const medalColor = rank === 1 ? themeColors.text : rank === 2 ? '#8f8f8f' : '#CD7F32';
     const rankBadge = showRankBadge ? (
-        <HStack alignment="center" spacing={0} modifiers={[fixedSize()]}>
+        <HStack alignment="center" spacing={0} modifiers={[fixedSize(), ...(presentation && !stacked ? [frame({ width: 54 * scale, alignment: 'leading' })] : [])]}>
             {isTopThree && <Image systemName="laurel.leading" size={26 * scale} color={medalColor} />}
             <Text modifiers={[
                 font({ size: (isTopThree ? 15 : 13) * scale, weight: 'semibold', design: 'rounded' }),
@@ -136,13 +140,17 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
                         <VStack alignment="leading" spacing={compact ? 3 : 6} modifiers={[layoutPriority(1)]}>
                             <TitleRow alignment={stacked ? 'leading' : 'center'} spacing={7}>
                                 {rankBadge}
-                                <Text modifiers={[
-                                    font({ size: 17 * scale, weight: 'bold' }),
-                                    foregroundStyle(themeColors.text),
-                                    ...(stacked ? [fixedSize({ horizontal: false, vertical: true })] : [lineLimit(1)]),
-                                ]}>
-                                    {name}
-                                </Text>
+                                {wordmark ? (
+                                    <StationWordmark artwork={wordmark} stationName={name} scale={scale} />
+                                ) : (
+                                    <Text modifiers={[
+                                        font({ size: 17 * scale, weight: 'bold' }),
+                                        foregroundStyle(themeColors.text),
+                                        ...(stacked ? [fixedSize({ horizontal: false, vertical: true })] : [lineLimit(1)]),
+                                    ]}>
+                                        {name}
+                                    </Text>
+                                )}
                                 {rating && (
                                     <HStack alignment="center" spacing={3} modifiers={[fixedSize({ horizontal: true, vertical: true })]}>
                                         <Image systemName="star.fill" size={12 * scale} color="#FFB800" />

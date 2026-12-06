@@ -147,3 +147,43 @@ test('Also show E85 adds stations without removing gasoline or duplicating share
     assert.deepEqual(off.map(s => s.id), ['gas', 'both']);
     assert(off.every(s => !s.highlightE85));
 });
+
+test('station titles choose a verified wordmark for the displayed business or its reported brand', async () => {
+    const { stationWordmark } = await import('../src/lib/stationWordmark.cjs');
+    const murphy = stationWordmark({ name: 'Murphy USA' });
+    const express = stationWordmark({ name: 'Murphy Express' });
+    assert.ok(murphy && express);
+    assert.notEqual(murphy, express);
+    assert.equal(stationWordmark({ name: 'Murphy Express', brandNames: ['Murphy USA'] }), express);
+    assert.equal(stationWordmark({ name: 'Neighborhood Market', brandNames: ['Unknown', 'Murphy USA'] }), murphy);
+    assert.equal(stationWordmark({ name: 'Murphy USA Fuel Center #231' }), murphy);
+    assert.equal(stationWordmark({ name: '  CASEY’S  #123' }), stationWordmark({ name: "Casey's" }));
+    assert.equal(stationWordmark({ name: 'Shell Beach General Store' }), null);
+    assert.equal(stationWordmark({ name: 'Unbranded' }), null);
+    assert.equal(stationWordmark({ name: null, brandNames: 'BP' }), null);
+    assert.equal(stationWordmark(null), null);
+});
+
+test('every wordmark lookup has one owner, a source, and a real bundled PNG', async () => {
+    const { readFileSync, readdirSync } = await import('node:fs');
+    const { brandKey } = await import('../src/lib/stationWordmark.cjs');
+    const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url)));
+    const catalog = read('../assets/station-wordmarks.json');
+    const sources = read('../docs/ui/brand-assets/wordmark-sources.json');
+    const resources = new URL('../modules/fuel-up-map-kit-routing/ios/Resources/StationWordmarks/', import.meta.url);
+    assert.deepEqual(Object.keys(catalog).sort(), Object.keys(sources).sort());
+    assert.deepEqual(readdirSync(resources).filter(name => name.endsWith('.png')).sort(),
+        Object.keys(catalog).map(id => `wordmark-${id}.png`).sort());
+    const keys = new Set();
+    for (const [id, names] of Object.entries(catalog)) {
+        assert.ok(names.length > 0 && /^https?:\/\//.test(sources[id]), id);
+        for (const name of names) {
+            const key = brandKey(name);
+            assert.ok(key && !keys.has(key), name);
+            keys.add(key);
+        }
+        const image = readFileSync(new URL(`wordmark-${id}.png`, resources));
+        assert.equal(image.subarray(1, 4).toString(), 'PNG', id);
+        assert.ok(image.readUInt32BE(16) > 0 && image.readUInt32BE(20) > 0, id);
+    }
+});

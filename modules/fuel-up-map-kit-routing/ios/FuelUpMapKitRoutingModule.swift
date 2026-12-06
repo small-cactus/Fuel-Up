@@ -50,6 +50,8 @@ public final class FuelUpMapKitRoutingModule: Module {
       AsyncFunction("showAll") { (view: ClusterLabMapView) in view.showAll() }
     }
 
+    View(StationWordmark.self)
+
     View(NativeLaunchSplashView.self) {
       ViewName("NativeLaunchSplashView")
       Prop("exiting") { (view, exiting: Bool) in view.setExiting(exiting) }

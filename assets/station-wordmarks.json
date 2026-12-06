@@ -1,0 +1,796 @@
+{
+  "q110716465": [
+    "Shell",
+    "Shell Service Station"
+  ],
+  "q152057": [
+    "BP"
+  ],
+  "q319642": [
+    "Chevron"
+  ],
+  "q109675651": [
+    "Exxon"
+  ],
+  "q458363": [
+    "Marathon"
+  ],
+  "q1423218": [
+    "Sunoco"
+  ],
+  "q109676002": [
+    "Mobil"
+  ],
+  "q1283291": [
+    "Valero"
+  ],
+  "q2974437": [
+    "CITGO"
+  ],
+  "q3268010": [
+    "Circle K"
+  ],
+  "q259340": [
+    "7-Eleven",
+    "7-11",
+    "7Eleven"
+  ],
+  "q7575683": [
+    "Speedway",
+    "Speedway Express"
+  ],
+  "q2940968": [
+    "Casey's"
+  ],
+  "q1656230": [
+    "Phillips 66"
+  ],
+  "q1658320": [
+    "76"
+  ],
+  "q1290900": [
+    "Sinclair"
+  ],
+  "q109341187": [
+    "Conoco"
+  ],
+  "q19604459": [
+    "Murphy USA"
+  ],
+  "q304769": [
+    "ARCO"
+  ],
+  "q62127191": [
+    "Cenex"
+  ],
+  "q775060": [
+    "Texaco"
+  ],
+  "q7271953": [
+    "QuikTrip",
+    "Quik Trip"
+  ],
+  "q5617505": [
+    "Gulf"
+  ],
+  "q5936320": [
+    "Wawa"
+  ],
+  "q153417": [
+    "Kroger",
+    "Kroger Fuel Center",
+    "Kroger Fuel"
+  ],
+  "q465952": [
+    "Amoco"
+  ],
+  "q7492551": [
+    "Sheetz"
+  ],
+  "q64149010": [
+    "Maverik"
+  ],
+  "q6450420": [
+    "Kwik Trip"
+  ],
+  "q1872496": [
+    "Love's Travel Stop",
+    "Love's",
+    "Love's Country Store",
+    "Love's Travel Stops"
+  ],
+  "q62274304": [
+    "Alon"
+  ],
+  "q735942": [
+    "RaceTrac"
+  ],
+  "q715583": [
+    "Costco"
+  ],
+  "q1143685": [
+    "Cumberland Farms"
+  ],
+  "q1972120": [
+    "Sam's Club"
+  ],
+  "q5880490": [
+    "Holiday"
+  ],
+  "q62606411": [
+    "Walmart",
+    "Walmart Neighborhood Market",
+    "Wal Mart",
+    "Walmart Super Center",
+    "Walmart Supercenter",
+    "Walmart Fuel Station",
+    "Walmart Gas Station"
+  ],
+  "q64128179": [
+    "Pilot",
+    "Pilot Travel Center",
+    "Pilot Dealer"
+  ],
+  "q96781174": [
+    "Liberty"
+  ],
+  "q1673286": [
+    "Irving",
+    "Irving Oil"
+  ],
+  "q73039084": [
+    "RaceWay",
+    "Race Way"
+  ],
+  "q7615690": [
+    "Stewart's Shops"
+  ],
+  "q7374169": [
+    "Royal Farms"
+  ],
+  "q1508234": [
+    "Safeway",
+    "Safe-Way"
+  ],
+  "q108477252": [
+    "Kwik Fill"
+  ],
+  "q5127157": [
+    "Clark"
+  ],
+  "q830621": [
+    "H-E-B",
+    "HEB",
+    "H-E-B Fuel"
+  ],
+  "q5553766": [
+    "GetGo"
+  ],
+  "q107589462": [
+    "Mapco"
+  ],
+  "q1917753": [
+    "Meijer"
+  ],
+  "q42376970": [
+    "Turkey Hill"
+  ],
+  "q4835754": [
+    "BJ's",
+    "BJ's Wholesale Club",
+    "BJ's Gas",
+    "BJs Wholesale"
+  ],
+  "q7796584": [
+    "Thorntons"
+  ],
+  "q329347": [
+    "Lukoil"
+  ],
+  "q64130592": [
+    "Flying J",
+    "Flying J Travel Plaza"
+  ],
+  "q123269534": [
+    "Kwik Star"
+  ],
+  "q7887677": [
+    "United Dairy Farmers"
+  ],
+  "q6663398": [
+    "Loaf 'N Jug"
+  ],
+  "q7624135": [
+    "Stripes"
+  ],
+  "q56276328": [
+    "Huck's"
+  ],
+  "q110209230": [
+    "CEFCO"
+  ],
+  "q6450417": [
+    "Kwik Shop",
+    "KwikShop"
+  ],
+  "q113207779": [
+    "Enmarket"
+  ],
+  "q7544856": [
+    "Smith's"
+  ],
+  "q7271689": [
+    "QuickChek",
+    "Quick Chek"
+  ],
+  "q5506547": [
+    "Fry's"
+  ],
+  "q5574575": [
+    "Go Mart"
+  ],
+  "q3658429": [
+    "Stop & Shop"
+  ],
+  "q109291457": [
+    "Carroll Motor Fuels",
+    "Carroll Fuel"
+  ],
+  "q5495932": [
+    "Fred Meyer"
+  ],
+  "q6032595": [
+    "Ingles",
+    "Ingles Gas Express"
+  ],
+  "q105141709": [
+    "Quik Stop",
+    "QuikStop"
+  ],
+  "q121851498": [
+    "Spinx"
+  ],
+  "q7383544": [
+    "Rutter's"
+  ],
+  "q6412065": [
+    "King Soopers"
+  ],
+  "q7979844": [
+    "Weigel's"
+  ],
+  "q85760458": [
+    "Family Express"
+  ],
+  "q16973722": [
+    "Diamond Shamrock"
+  ],
+  "q5665067": [
+    "Harris Teeter"
+  ],
+  "q7122637": [
+    "Pacific Pride"
+  ],
+  "q126673947": [
+    "Byrne Dairy",
+    "Byrne Dairy & Deli"
+  ],
+  "q111698204": [
+    "BellStores"
+  ],
+  "q1639719": [
+    "Hy-Vee",
+    "Hy-Vee Gas"
+  ],
+  "q5189323": [
+    "Crown"
+  ],
+  "q4975085": [
+    "Brookshire's"
+  ],
+  "q64051305": [
+    "Petro",
+    "Petro Stopping Center"
+  ],
+  "q77885501": [
+    "Krist"
+  ],
+  "q104664954": [
+    "DK",
+    "DK Gas Station"
+  ],
+  "q5526991": [
+    "Gate"
+  ],
+  "q4982335": [
+    "Buc-ee's"
+  ],
+  "q117324848": [
+    "Fastrac"
+  ],
+  "q116734101": [
+    "Fast Stop",
+    "Faststop"
+  ],
+  "q7339377": [
+    "Road Ranger"
+  ],
+  "q75851666": [
+    "Yesway"
+  ],
+  "q18154470": [
+    "Minit Mart"
+  ],
+  "q5276954": [
+    "Dillons"
+  ],
+  "q131870508": [
+    "Rebel"
+  ],
+  "q145168": [
+    "Dollar General",
+    "Dollar General Market"
+  ],
+  "q99196505": [
+    "Hele"
+  ],
+  "q87378070": [
+    "Rotten Robbie"
+  ],
+  "q100148356": [
+    "Certified"
+  ],
+  "q4733292": [
+    "Allsup's",
+    "Allsup's Convenience Store"
+  ],
+  "q5465282": [
+    "Food 4 Less",
+    "Food4Less"
+  ],
+  "q6443340": [
+    "Kum & Go"
+  ],
+  "q126914775": [
+    "Delta Sonic",
+    "Delta Sonic Car Wash"
+  ],
+  "q114570150": [
+    "Rhodes 101",
+    "Rhodes"
+  ],
+  "q124987140": [
+    "Refuel"
+  ],
+  "q7980370": [
+    "Weis",
+    "Weis Gas N Go",
+    "Weis Markets"
+  ],
+  "q109338068": [
+    "Astro"
+  ],
+  "q110300768": [
+    "Friendly Express"
+  ],
+  "q5123299": [
+    "City Market"
+  ],
+  "q124150984": [
+    "Haffner's"
+  ],
+  "q120637476": [
+    "Nouria"
+  ],
+  "q7941609": [
+    "Vons"
+  ],
+  "q306960": [
+    "Am Pm",
+    "AMPM"
+  ],
+  "q19868045": [
+    "Family Fare"
+  ],
+  "q3146662": [
+    "IGA"
+  ],
+  "q119586667": [
+    "Alltown"
+  ],
+  "q3929820": [
+    "Ralphs"
+  ],
+  "q108809024": [
+    "Dash In"
+  ],
+  "q103882231": [
+    "Flyers"
+  ],
+  "q139631383": [
+    "Duck Thru"
+  ],
+  "q110311797": [
+    "Alta Convenience"
+  ],
+  "q7501097": [
+    "Shop Rite",
+    "ShopRite"
+  ],
+  "q135268157": [
+    "AL Prime Energy",
+    "AL Prime",
+    "A.L. Prime Energy"
+  ],
+  "q7825137": [
+    "Tops",
+    "Tops Express"
+  ],
+  "q7830004": [
+    "Town Pump"
+  ],
+  "q113629559": [
+    "Qik-n-EZ",
+    "QiknEZ"
+  ],
+  "q7265425": [
+    "QFC"
+  ],
+  "q4975084": [
+    "Brookshire Brothers"
+  ],
+  "q116731804": [
+    "Fast Break",
+    "FastBreak"
+  ],
+  "q66048258": [
+    "AmeriStop"
+  ],
+  "q109826132": [
+    "Good2Go",
+    "Good 2 Go"
+  ],
+  "q110622262": [
+    "Kent Kwik"
+  ],
+  "q64224605": [
+    "ExtraMile",
+    "Extra Mile"
+  ],
+  "q119592174": [
+    "Jiffy Mart"
+  ],
+  "q61747408": [
+    "Kangaroo Express"
+  ],
+  "q2831861": [
+    "Albertsons"
+  ],
+  "q1615684": [
+    "Hess"
+  ],
+  "q3388303": [
+    "Piggly Wiggly"
+  ],
+  "q66134834": [
+    "Quality Mart"
+  ],
+  "q7627481": [
+    "Stuckey's"
+  ],
+  "q7835892": [
+    "TA",
+    "TA Travel Center",
+    "TravelCenters of America"
+  ],
+  "q6698032": [
+    "Lucky's"
+  ],
+  "q121513516": [
+    "Rocket"
+  ],
+  "q65118218": [
+    "Clarks Pump N Shop"
+  ],
+  "q7371288": [
+    "Pick 'n Save"
+  ],
+  "q130527696": [
+    "US Market"
+  ],
+  "q341975": [
+    "Acme"
+  ],
+  "q7703648": [
+    "Terrible's"
+  ],
+  "q7367458": [
+    "Rosauers"
+  ],
+  "q125941013": [
+    "Holiday Oil"
+  ],
+  "q7427972": [
+    "Save-a-Lot"
+  ],
+  "q4835620": [
+    "BiLo"
+  ],
+  "q115350331": [
+    "Amigo's"
+  ],
+  "q16931259": [
+    "On The RUN"
+  ],
+  "q4646934": [
+    "A Plus",
+    "APlus"
+  ],
+  "q111698565": [
+    "Duchess"
+  ],
+  "q123617635": [
+    "Big Apple"
+  ],
+  "q123118540": [
+    "Big D Oil"
+  ],
+  "q4906701": [
+    "Big Y"
+  ],
+  "q7242560": [
+    "Price Rite"
+  ],
+  "q6693107": [
+    "Lowe's Market"
+  ],
+  "q119405196": [
+    "Market Street"
+  ],
+  "q1046951": [
+    "Target"
+  ],
+  "q867662": [
+    "Esso"
+  ],
+  "brand-aafes": [
+    "AAFES"
+  ],
+  "brand-aloha": [
+    "Aloha"
+  ],
+  "brand-break-time": [
+    "Break Time"
+  ],
+  "brand-countrymark": [
+    "CountryMark"
+  ],
+  "brand-dandy-mini-mart": [
+    "Dandy Mini Mart"
+  ],
+  "brand-e-z-mart": [
+    "E-Z Mart"
+  ],
+  "brand-fast-fresh": [
+    "Fast & Fresh",
+    "Hy-Vee Fast & Fresh"
+  ],
+  "brand-fastrip": [
+    "Fastrip"
+  ],
+  "brand-fleet-farm": [
+    "Fleet Farm"
+  ],
+  "brand-fuel-city": [
+    "Fuel City"
+  ],
+  "brand-gas-n-wash": [
+    "Gas N Wash"
+  ],
+  "brand-jiffy-trip": [
+    "Jiffy Trip"
+  ],
+  "brand-lowes-foods-fuel": [
+    "Lowes Foods Fuel"
+  ],
+  "brand-mfa": [
+    "MFA"
+  ],
+  "brand-minnoco": [
+    "Minnoco"
+  ],
+  "brand-mirabito": [
+    "Mirabito"
+  ],
+  "brand-moto-mart": [
+    "Moto Mart",
+    "MotoMart"
+  ],
+  "brand-ohana-fuels": [
+    "Ohana Fuels"
+  ],
+  "brand-parker-s-kitchen": [
+    "Parker's Kitchen",
+    "Parker's"
+  ],
+  "brand-pump-pantry": [
+    "Pump & Pantry"
+  ],
+  "brand-pure": [
+    "Pure"
+  ],
+  "brand-riggins": [
+    "Riggins"
+  ],
+  "brand-rusty-lantern-market": [
+    "Rusty Lantern Market"
+  ],
+  "brand-southern-states": [
+    "Southern States"
+  ],
+  "brand-space-age": [
+    "Space Age"
+  ],
+  "brand-speedy-stop": [
+    "Speedy Stop"
+  ],
+  "brand-toot-n-totum": [
+    "Toot'n Totum"
+  ],
+  "brand-vp-racing-fuels": [
+    "VP Racing Fuels"
+  ],
+  "brand-dodge-s-store": [
+    "Dodge's Store",
+    "Dodge's Southern Style"
+  ],
+  "brand-lassus-handy-dandy": [
+    "Lassus Handy Dandy",
+    "Lassus"
+  ],
+  "brand-handy-mart": [
+    "Handy Mart"
+  ],
+  "brand-sprint": [
+    "Sprint"
+  ],
+  "brand-jump-start": [
+    "Jump Start"
+  ],
+  "brand-stop-a-minit": [
+    "Stop-A-Minit"
+  ],
+  "brand-oasis-stop-n-go": [
+    "Oasis Stop 'N Go"
+  ],
+  "brand-fabian": [
+    "Fabian"
+  ],
+  "brand-golden-gate": [
+    "Golden Gate"
+  ],
+  "brand-nittany-minit-mart": [
+    "Nittany Minit Mart"
+  ],
+  "brand-mugg-bopps": [
+    "MUGG&BOPPS"
+  ],
+  "brand-speedy-q": [
+    "Speedy Q",
+    "SpeedyQ Markets"
+  ],
+  "brand-crosby-s": [
+    "Crosby's"
+  ],
+  "brand-pride": [
+    "Pride"
+  ],
+  "brand-hot-spot": [
+    "Hot Spot"
+  ],
+  "brand-double-quick": [
+    "Double Quick"
+  ],
+  "brand-git-n-go": [
+    "Git n Go"
+  ],
+  "brand-bucky-s": [
+    "Bucky's"
+  ],
+  "brand-beacon-bridge-market": [
+    "Beacon & Bridge Market"
+  ],
+  "brand-tom-thumb": [
+    "Tom Thumb"
+  ],
+  "brand-amstar": [
+    "Amstar"
+  ],
+  "brand-food-city": [
+    "Food City"
+  ],
+  "brand-young-s": [
+    "Young's"
+  ],
+  "brand-town-star": [
+    "Town Star"
+  ],
+  "brand-scotchman": [
+    "Scotchman"
+  ],
+  "brand-roadrunner-markets": [
+    "Roadrunner Markets"
+  ],
+  "brand-r-store": [
+    "R-Store"
+  ],
+  "brand-village-pantry": [
+    "Village Pantry"
+  ],
+  "brand-next-door-store": [
+    "Next Door Store"
+  ],
+  "brand-quarles": [
+    "Quarles"
+  ],
+  "brand-li-l-cricket": [
+    "Li'l Cricket"
+  ],
+  "brand-jiffy-stop": [
+    "Jiffy Stop"
+  ],
+  "brand-jiffi-stop": [
+    "Jiffi Stop"
+  ],
+  "brand-jetz": [
+    "Jetz"
+  ],
+  "brand-expressstop": [
+    "ExpressStop"
+  ],
+  "brand-breadbox": [
+    "BreadBox"
+  ],
+  "brand-apple-market": [
+    "Apple Market"
+  ],
+  "brand-admiral": [
+    "Admiral"
+  ],
+  "brand-1-stop": [
+    "1 Stop"
+  ],
+  "brand-fas-mart": [
+    "Fas Mart"
+  ],
+  "brand-murphy-express": [
+    "Murphy Express"
+  ],
+  "brand-baker-s": [
+    "Baker's"
+  ],
+  "brand-foods-co": [
+    "Foods Co"
+  ],
+  "brand-mariano-s": [
+    "Mariano's"
+  ],
+  "brand-gerbes": [
+    "Gerbes"
+  ],
+  "brand-jay-c": [
+    "Jay C"
+  ],
+  "brand-metro-market": [
+    "Metro Market"
+  ],
+  "brand-owen-s": [
+    "Owen's"
+  ],
+  "brand-pay-less-super-markets": [
+    "Pay Less Super Markets"
+  ],
+  "brand-ruler-foods": [
+    "Ruler Foods"
+  ]
+}

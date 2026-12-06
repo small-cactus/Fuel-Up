@@ -3,6 +3,8 @@ import { distanceText, relativeTime } from '../../localization';
 import NativeStationCard from '../../components/native/NativeStationCard';
 import { createStationCardPresentation, reuseStationCardPresentation } from '../../lib/stationCardPresentation';
 
+const { stationWordmark } = require('../../lib/stationWordmark.cjs');
+
 const Card = memo(NativeStationCard);
 
 export default function StationPriceCard({ station, now, onMeasure, ...props }) {
@@ -13,5 +15,5 @@ export default function StationPriceCard({ station, now, onMeasure, ...props }) 
     const presentation = useRef(null);
     presentation.current = reuseStationCardPresentation(presentation.current,
         createStationCardPresentation(station, props.fuelGrade, now, { distanceText, relativeTime }));
-    return <Card {...props} presentation={presentation.current} getStation={getStation} onLayout={onLayout} />;
+    return <Card {...props} wordmark={stationWordmark(station)} presentation={presentation.current} getStation={getStation} onLayout={onLayout} />;
 }
