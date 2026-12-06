@@ -5,9 +5,13 @@ import { formatCorridorDetails } from './highwayCorridor.js';
 // Keep action data separate: a Go press always resolves the latest raw station.
 export function createStationCardPresentation(station, fuelGrade, now, { distanceText, relativeTime }) {
     const ageText = station?.updatedAt ? relativeTime(station.updatedAt, now) : null;
-    const corridorDetails = Number.isFinite(station?.corridorAheadMiles)
+    const isCorridor = Number.isFinite(station?.corridorAheadMiles);
+    const corridorDetails = isCorridor
         ? formatCorridorDetails(station, ageText)
         : null;
+    const detailsPrefix = isCorridor
+        ? formatCorridorDetails(station, null)
+        : (distanceText(station?.distanceMiles) || null);
     return {
         id: station?.id ?? null,
         hasStation: Boolean(station),
@@ -16,6 +20,8 @@ export function createStationCardPresentation(station, fuelGrade, now, { distanc
         price: resolveQuotePriceForFuelGrade(station, fuelGrade),
         rating: Number.isFinite(station?.rating) ? station.rating.toFixed(1) : null,
         details: corridorDetails || [distanceText(station?.distanceMiles), ageText].filter(Boolean).join(' · '),
+        detailsPrefix,
+        ageText,
         canNavigate: Number.isFinite(station?.latitude) && Math.abs(station.latitude) <= 90 &&
             Number.isFinite(station?.longitude) && Math.abs(station.longitude) <= 180,
         hasDualPrices: Boolean(station?.dualPrices),
