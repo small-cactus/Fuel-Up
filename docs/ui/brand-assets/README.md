@@ -76,7 +76,9 @@ The card prefers an exact station-name match, then checks reported brands.
 Unmatched cards display the original station name. VoiceOver uses that name
 for both presentations.
 
-Isolate the lettering from any sign or plate and export a transparent PNG.
+Start from the original vector, print artwork, or largest available raster.
+Inspect the lettering itself at full resolution, especially when an SVG embeds
+a bitmap. Isolate the lettering from any sign or plate and export a transparent PNG.
 Use a legible positive-color version for reversed white lettering. Use
 `python3 scripts/brand-assets/prepareWordmark.py input.png wordmark-ID.png`
 with Pillow installed. Place the result in
@@ -93,9 +95,10 @@ optical target, with limits on enlargement and reduction. The entire sticker
 must still fit, including small details outside the main lettering. All sizing
 runs once during artwork preparation. The final export trims the transparent
 columns on each side of the sticker to one source pixel and keeps the full
-canvas height. The card uses each sticker’s resulting width, with a six-point
+216-pixel canvas height. Six pixels per default point cover the largest supported
+card scale (2×) on a 3× display. The card uses each sticker’s resulting width, with a six-point
 gap between the rank, logo, and rating at the default text size.
-The native card adds a slight shadow in both appearances. Verify the alpha
-margins and white edges with `python3 -m unittest discover -s tests -p test_station_wordmark_artwork.py`.
+The native card adds a slight shadow in both appearances. Verify the lettering sharpness, alpha
+margins, and white edges with `python3 -m unittest discover -s tests -p test_station_wordmark_artwork.py`.
 Check `node --test tests/clusterLabCards.test.mjs` and inspect the card in
 both light and dark appearance on iOS.

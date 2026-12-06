@@ -40,15 +40,44 @@ class StationWordmarkArtworkTest(unittest.TestCase):
 
         for path in BUNDLE.glob("wordmark-*.png"):
             with self.subTest(asset=path.name), Image.open(path) as sticker:
-                self.assertEqual(sticker.height, 144)
+                self.assertEqual(sticker.height, 36 * 2 * 3)  # 2x card scale on a 3x display
                 red, green, blue, alpha = sticker.split()
                 left, _, right, _ = alpha.getbbox()
                 self.assertEqual((left, sticker.width - right), (1, 1))
                 contrast = ImageOps.invert(ImageChops.darker(red, ImageChops.darker(green, blue)))
                 ink = ImageChops.multiply(alpha, contrast.point(lambda value: min(255, 5 * value)))
                 self.assertIsNotNone(ink.getbbox())
-                # One source pixel equals a quarter point at the default card size.
+                # One source pixel equals a sixth of a point at the default card size.
                 self.assertAlmostEqual(vertical_center(ink), sticker.height / 2, delta=1)
+
+    def test_lettering_has_sharp_edges_at_maximum_card_size(self):
+        for path in BUNDLE.glob("wordmark-*.png"):
+            with self.subTest(asset=path.name), Image.open(path) as sticker:
+                # Composite on white to exclude the die-cut outline. Use the
+                # darkest color channel so saturated yellow letters also count.
+                paper = Image.new("RGB", sticker.size, "white")
+                paper.paste(sticker, mask=sticker.getchannel("A"))
+                red, green, blue = paper.split()
+                ink = ImageChops.darker(red, ImageChops.darker(green, blue))
+                edges = sharp = 0
+                for direction in (ink, ink.transpose(Image.Transpose.TRANSPOSE)):
+                    pixels = direction.tobytes()
+                    for y in range(0, direction.height, 3):
+                        start = y * direction.width
+                        row = pixels[start:start + direction.width]
+                        for x in range(4, len(row) - 5):
+                            span = abs(row[x - 4] - row[x + 5])
+                            if span < 145:
+                                continue
+                            step = abs(row[x] - row[x + 1])
+                            if step <= abs(row[x - 1] - row[x]) or step < abs(row[x + 1] - row[x + 2]):
+                                continue
+                            if max(abs(row[x - 4] - row[x]), abs(row[x + 1] - row[x + 5])) > 0.65 * span:
+                                continue
+                            edges += 1
+                            sharp += step * 3 >= span
+                self.assertGreater(edges, 0, "No high-contrast lettering edges found")
+                self.assertGreater(sharp, edges / 2, "Most lettering edges span more than three pixels")
 
     def test_size_matching_enlarges_light_marks_and_reduces_heavy_ones(self):
         sys.path.insert(0, str(REPO / "scripts/brand-assets"))
@@ -60,8 +89,8 @@ class StationWordmarkArtworkTest(unittest.TestCase):
         def visible_area(sticker):
             return sum(sticker.getchannel("A").tobytes()) / 255
 
-        small = Image.new("RGBA", (64, 64), "navy")
-        large = Image.new("RGBA", (200, 96), "navy")
+        small = Image.new("RGBA", (96, 96), "navy")
+        large = Image.new("RGBA", (300, 144), "navy")
         balanced_small = visible_area(align_sticker(small))
         balanced_large = visible_area(align_sticker(large))
         self.assertGreater(balanced_small, visible_area(small))

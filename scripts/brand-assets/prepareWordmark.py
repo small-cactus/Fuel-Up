@@ -3,12 +3,13 @@ import argparse
 import math
 from PIL import Image, ImageChops, ImageDraw, ImageOps
 
-# Match the native title bounds. Render at 6x and downsample for a smooth die-cut edge.
-SCALE = 6
+# Supersample the die-cut edge. A 3x display at the maximum 2x card scale
+# requires six source pixels per point of the default-size card.
+SCALE = 12
 INK_WIDTH = 118
 INK_HEIGHT = 24
 OUTLINE = 1.5
-OUTPUT_SCALE = 4
+OUTPUT_SCALE = 6
 SLOT_WIDTH = 92
 SLOT_HEIGHT = 36
 TARGET_OPTICAL_SIZE = 23  # points, near the median of the US station artwork
@@ -41,7 +42,7 @@ def expand_silhouette(alpha, radius):
     return result
 
 
-def ink_measurements(image):
+def ink_measurements(image, pixels_per_point=OUTPUT_SCALE):
     red, green, blue, alpha = image.split()
     contrast = ImageOps.invert(ImageChops.darker(red, ImageChops.darker(green, blue)))
     ink = ImageChops.multiply(alpha, contrast.point(lambda v: min(255, v * 5)))
@@ -64,11 +65,11 @@ def ink_measurements(image):
                 high = i
                 break
             cumulative += mass
-        return center, (high - low + 1) / OUTPUT_SCALE
+        return center, (high - low + 1) / pixels_per_point
 
     x, width = axis(ink.transpose(Image.Transpose.TRANSPOSE))
     y, height = axis(ink)
-    ink_area = sum(ink.tobytes()) / (255 * OUTPUT_SCALE ** 2)
+    ink_area = sum(ink.tobytes()) / (255 * pixels_per_point ** 2)
     # A weighted geometric mean of three lengths: ink-area diameter (40%),
     # occupied-box diameter (30%), and lettering height (30%).
     optical_size = math.sqrt(ink_area) ** 0.4 * math.sqrt(width * height) ** 0.3 * height ** 0.3
@@ -81,23 +82,34 @@ def trim_horizontal_padding(sticker):
     return sticker.crop((left - 1, 0, right + 1, sticker.height))
 
 
-def align_sticker(sticker):
+def align_sticker(sticker, pixels_per_point=OUTPUT_SCALE):
     """Balance visible size and center of the lettering while retaining the whole sticker."""
     bounds = sticker.getchannel("A").getbbox()
     if bounds is None:
         raise ValueError("Empty wordmark sticker")
     sticker = sticker.crop(bounds)
-    x, y, optical_size = ink_measurements(sticker)
+    x, y, optical_size = ink_measurements(sticker, pixels_per_point)
     width, height = SLOT_WIDTH * OUTPUT_SCALE, SLOT_HEIGHT * OUTPUT_SCALE
     # Limit optical corrections to protect fine type and compact emblems. The
     # full asymmetric silhouette must still fit on both sides of its center.
     desired = max(0.78, min(1.38, TARGET_OPTICAL_SIZE / optical_size))
-    scale = min(desired, (width / 2 - 2) / max(x, sticker.width - x),
-                (height / 2 - 2) / max(y, sticker.height - y))
+
+    def fit_scale(image, cx, cy):
+        return min((width / 2 - 2) / max(cx, image.width - cx),
+                   (height / 2 - 2) / max(cy, image.height - cy))
+
+    scale = min(desired * OUTPUT_SCALE / pixels_per_point, fit_scale(sticker, x, y))
     size = tuple(max(1, round(d * scale)) for d in sticker.size)
     if size != sticker.size:
         sticker = sticker.resize(size, Image.Resampling.LANCZOS)
-        # Downsampling changes small letters and the relative weight of fine print.
+    # Use output pixels when placing the optically fitted lettering.
+    x, y, _ = ink_measurements(sticker)
+    # Thin type can shift the ink center during reduction. Refit when that
+    # shift would move the outline outside the slot.
+    if max(x, sticker.width - x) > width / 2 - 1 or max(y, sticker.height - y) > height / 2 - 1:
+        correction = fit_scale(sticker, x, y)
+        sticker = sticker.resize(tuple(max(1, math.floor(d * correction)) for d in sticker.size),
+                                 Image.Resampling.LANCZOS)
         x, y, _ = ink_measurements(sticker)
     canvas = Image.new("RGBA", (width, height))
     canvas.paste(sticker, (round(width / 2 - x), round(height / 2 - y)))
@@ -124,8 +136,7 @@ def prepare(image, *, white_matte=False):
     sticker.putalpha(expand_silhouette(silhouette, radius))
     sticker.alpha_composite(ink)
     sticker.info.clear()
-    size = tuple(round(d * OUTPUT_SCALE / SCALE) for d in sticker.size)
-    return align_sticker(sticker.resize(size, Image.Resampling.LANCZOS))
+    return align_sticker(sticker, pixels_per_point=SCALE)
 
 
 if __name__ == "__main__":
