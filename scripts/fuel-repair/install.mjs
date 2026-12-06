@@ -4,6 +4,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import jobTag from '../background/job-tag.cjs';
 const source = dirname(fileURLToPath(import.meta.url));
 const app = JSON.parse(await readFile(join(source, '../../app.json'), 'utf8')).expo.extra.supabase;
 const root = join(homedir(), 'Library/Application Support/FuelUpRepair');
@@ -43,7 +44,7 @@ const plist = `<?xml version="1.0" encoding="UTF-8"?>
 <key>WorkingDirectory</key><string>${escape(root)}</string>
 <key>StartInterval</key><integer>300</integer><key>RunAtLoad</key><true/>
 <key>ProcessType</key><string>Background</string><key>Umask</key><integer>63</integer>
-<key>EnvironmentVariables</key><dict><key>PATH</key><string>${escape(path)}</string><key>HOME</key><string>${escape(homedir())}</string></dict>
+<key>EnvironmentVariables</key><dict><key>AGENT_JOB_TAG</key><string>${escape(jobTag('gas-price-repair'))}</string><key>PATH</key><string>${escape(path)}</string><key>HOME</key><string>${escape(homedir())}</string></dict>
 <key>StandardOutPath</key><string>${escape(join(root, 'worker.log'))}</string>
 <key>StandardErrorPath</key><string>${escape(join(root, 'worker.log'))}</string>
 </dict></plist>`;

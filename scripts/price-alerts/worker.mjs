@@ -19,6 +19,7 @@ function query(sql) {
 }
 
 async function run() {
+    process.title = 'fuelup-price-alert-delivery';
     const credentials=loadCredentials();
     const jwt=providerToken(credentials);
     let attempts=0;

@@ -9,3 +9,4 @@ if ! git apply --reverse --check "$patch_file" >/dev/null 2>&1; then
   git apply "$patch_file"
 fi
 cp scripts/argent/simulator-poll.cjs node_modules/@swmansion/argent/dist/fuelup-simulator-poll.cjs
+node scripts/argent/name-processes.mjs

@@ -6,6 +6,7 @@ from pathlib import Path
 import plistlib
 import shutil
 import subprocess
+import re
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--cli', default=shutil.which('supabase'), required=not shutil.which('supabase'))
@@ -38,11 +39,16 @@ config_path.touch(mode=0o600, exist_ok=True)
 config_path.chmod(0o600)
 config_path.write_text(json.dumps(credentials))
 label = 'com.fuelup.price-alerts'
+tag_config = Path.home() / '.config/fuelup/background-jobs.json'
+tags = json.loads(tag_config.read_text()) if tag_config.exists() else {}
+job_tag = tags.get('price-alert-delivery', 'v1:unknown:unknown:fuelup:price-alert-delivery')
+if not re.fullmatch(r'v1:[a-z0-9-]+:[a-z0-9-]+:fuelup:price-alert-delivery', job_tag):
+    raise ValueError('Invalid local job tag')
 plist = Path.home() / 'Library/LaunchAgents' / (label + '.plist')
 plist.parent.mkdir(parents=True, exist_ok=True)
 config = dict(Label=label, ProgramArguments=[node, str(root / 'scripts/price-alerts/worker.mjs')],
               WorkingDirectory=str(root), RunAtLoad=True, StartInterval=600, Umask=0o077,
-              EnvironmentVariables=dict(FUELUP_APNS_CONFIG=str(config_path), HOME=str(Path.home()), PATH=os.pathsep.join([str(root/'bin'),str(Path(node).parent),'/usr/bin','/bin'])),
+              EnvironmentVariables=dict(AGENT_JOB_TAG=job_tag, FUELUP_APNS_CONFIG=str(config_path), HOME=str(Path.home()), PATH=os.pathsep.join([str(root/'bin'),str(Path(node).parent),'/usr/bin','/bin'])),
               StandardOutPath=str(root/'worker.log'), StandardErrorPath=str(root/'worker.log'))
 with plist.open('wb') as f:
     plistlib.dump(config, f)

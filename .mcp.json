@@ -2,9 +2,9 @@
   "mcpServers": {
     "argent": {
       "type": "stdio",
-      "command": "node",
+      "command": "/usr/bin/python3",
       "args": [
-        "node_modules/@swmansion/argent/dist/cli.js",
+        "scripts/argent/fuelup-argent.py",
         "mcp"
       ]
     }

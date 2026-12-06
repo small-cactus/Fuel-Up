@@ -3,6 +3,7 @@ import { readFile, writeFile, mkdir, open, readdir, lstat, cp } from 'node:fs/pr
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { repairFiles, validateRepairPaths, incidentCode, deployWithRollback, candidateSource } from './policy.mjs';
+process.title = 'fuelup-gas-price-repair';
 const root = dirname(fileURLToPath(import.meta.url));
 const config = JSON.parse(await readFile(join(root, 'config.json'), 'utf8'));
 const log = message => console.log(`${new Date().toISOString()} ${message}`);
