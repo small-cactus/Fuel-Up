@@ -25,7 +25,12 @@ function runCodex(prompt, report, checkOnly = false) {
   const args = ['exec', '--sandbox', checkOnly ? 'read-only' : 'workspace-write', '-c', 'approval_policy="never"',
     '-c', 'sandbox_workspace_write.network_access=true', '--cd', config.repo, '--color', 'never',
     '--output-last-message', report, '-'];
-  const child = spawn(config.codex, args, { stdio: ['pipe', fd, fd], timeout: 45 * 60_000 });
+  const purpose = checkOnly ? 'test-price-api-delivery' : 'repair-price-api';
+  const child = spawn(config.codex, args, {
+    argv0: 'fuel-up-' + purpose,
+    env: { ...process.env, AGENT_JOB_TAG: `v1:codex:${config.originChat ?? 'unknown'}:fuel-up:${purpose}` },
+    stdio: ['pipe', fd, fd], timeout: 45 * 60_000,
+  });
   closeSync(fd);
   child.stdin.on('error', () => {}); // A failed launch may close stdin immediately.
   child.stdin.end(prompt);
