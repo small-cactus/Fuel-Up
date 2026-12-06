@@ -1,4 +1,4 @@
-import {createClient} from 'npm:@supabase/supabase-js@2.98.0';
+import {createClient} from 'npm:@supabase/supabase-js@2.120.0';
 import {applePriceAlert,deliverWithRetry} from '../_shared/priceAlertPayload.mjs';
 import {signAppleToken} from '../_shared/appleProviderToken.mjs';
 

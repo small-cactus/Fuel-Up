@@ -1,4 +1,4 @@
-import { createClient } from 'npm:@supabase/supabase-js@2.98.0';
+import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
 import { createNationalRegionHandler } from './nationalRegionHandler.mjs';
 
 export function serveNationalRegion(expectedRegion: string) {

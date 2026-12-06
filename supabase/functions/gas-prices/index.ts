@@ -1,4 +1,4 @@
-import { createClient } from 'npm:@supabase/supabase-js@2.98.0';
+import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
 import { ServiceError } from '../_shared/gasPrices.mjs';
 import { getNationalLeaderboard } from '../_shared/nationalLeaderboard.mjs';
 import { getLocalTrends } from '../_shared/localTrends.mjs';
