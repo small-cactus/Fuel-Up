@@ -104,8 +104,15 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
 
     const isTopThree = Number.isFinite(rank) && rank >= 1 && rank <= 3;
     const medalColor = rank === 1 ? themeColors.text : rank === 2 ? '#8f8f8f' : '#CD7F32';
+    const wordmarkView = wordmark && <StationWordmark artwork={wordmark} stationName={name} scale={scale} />;
+    const trailingLaurel = isTopThree && <Image systemName="laurel.trailing" size={26 * scale} color={medalColor} />;
+    const rankModifiers = [fixedSize()];
+    if (presentation && !stacked) {
+        const rankSize = wordmark ? { minWidth: 42 * scale } : { width: 54 * scale };
+        rankModifiers.push(frame({ ...rankSize, alignment: 'leading' }));
+    }
     const rankBadge = showRankBadge ? (
-        <HStack alignment="center" spacing={0} modifiers={[fixedSize(), ...(presentation && !stacked ? [frame({ width: 54 * scale, alignment: 'leading' })] : [])]}>
+        <HStack alignment="center" spacing={0} modifiers={rankModifiers}>
             {isTopThree && <Image systemName="laurel.leading" size={26 * scale} color={medalColor} />}
             <Text modifiers={[
                 font({ size: (isTopThree ? 15 : 13) * scale, weight: 'semibold', design: 'rounded' }),
@@ -114,9 +121,24 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
             ]}>
                 {formatRankLabel(rank)}
             </Text>
-            {isTopThree && <Image systemName="laurel.trailing" size={26 * scale} color={medalColor} />}
+            {!wordmark && trailingLaurel}
         </HStack>
     ) : null;
+    const stationTitle = wordmarkView ? (
+        <HStack alignment="center" spacing={2 * scale}>
+            {rankBadge}
+            {wordmarkView}
+            {showRankBadge && trailingLaurel}
+        </HStack>
+    ) : (
+        <Text modifiers={[
+            font({ size: 17 * scale, weight: 'bold' }),
+            foregroundStyle(themeColors.text),
+            ...(stacked ? [fixedSize({ horizontal: false, vertical: true })] : [lineLimit(1)]),
+        ]}>
+            {name}
+        </Text>
+    );
 
     return (
         <Host
@@ -139,18 +161,8 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
                     <Header alignment={stacked ? 'leading' : 'top'} spacing={12}>
                         <VStack alignment="leading" spacing={compact ? 3 : 6} modifiers={[layoutPriority(1)]}>
                             <TitleRow alignment={stacked ? 'leading' : 'center'} spacing={7}>
-                                {rankBadge}
-                                {wordmark ? (
-                                    <StationWordmark artwork={wordmark} stationName={name} scale={scale} />
-                                ) : (
-                                    <Text modifiers={[
-                                        font({ size: 17 * scale, weight: 'bold' }),
-                                        foregroundStyle(themeColors.text),
-                                        ...(stacked ? [fixedSize({ horizontal: false, vertical: true })] : [lineLimit(1)]),
-                                    ]}>
-                                        {name}
-                                    </Text>
-                                )}
+                                {!wordmark && rankBadge}
+                                {stationTitle}
                                 {rating && (
                                     <HStack alignment="center" spacing={3} modifiers={[fixedSize({ horizontal: true, vertical: true })]}>
                                         <Image systemName="star.fill" size={12 * scale} color="#FFB800" />
