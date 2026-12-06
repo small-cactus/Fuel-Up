@@ -21,105 +21,44 @@
   <img alt="Liquid Glass" src="https://img.shields.io/badge/UI-Liquid%20Glass-4B5563" />
 </p>
 
-## Overview
+## Development
 
-Fuel Up is a mobile app built with Expo + React Native to help users find nearby gas stations with the best price quickly, with a native-feeling iOS experience.
+Fuel Up uses Expo 55, React Native 0.83 and Expo Router. The production iOS Home tab uses native MapKit, with Swift map code in `modules/fuel-up-map-kit-routing/`. Nearby prices and Trends come from the Supabase national price cache. [Gas price service](FuelApiAggregation.md)
 
-## Product Priorities
+Use Node.js 22 and npm to run the app and its test suites. Native iOS development requires Xcode and an iOS 26 or later simulator. From a fresh checkout, install dependencies and build the local native app:
 
-1. Native, beautiful, simple design.
-2. Fastest path to the closest, cheapest gas.
-
-## Key Features
-
-- Apple-native map-first fuel discovery experience.
-- Clustered gas-price overlays with split/merge transition handling.
-- Location-aware nearest/cheapest station targeting.
-- Dark and light theme support.
-- Live quality gate for cluster animation smoothness in iOS Simulator.
-
-## Tech Stack
-
-- Expo 55
-- React Native 0.83
-- Expo Router
-- React Native Maps
-- Liquid Glass (`@callstack/liquid-glass`)
-- Supabase
-
-## Project Structure
-
-```text
-app/        Expo Router routes
-src/        App features, components, hooks, services
-assets/     Icons, logos, media
-tests/      Unit tests + live cluster probe integration test
-scripts/    Project helper scripts
+```sh
+npm ci
+npx expo run:ios
 ```
 
-## Getting Started
+With the native app already installed, `npm run ios:sim` starts the Expo development server and opens the simulator. Physical-device Release build and installation instructions are in the [project guide](Agents.md#physical-iphone-build-and-installation).
 
-### Prerequisites
+## Where to work
 
-- Node.js 20+
-- npm
-- Xcode + iOS Simulator (for iOS workflows)
-
-### Install
-
-```bash
-npm install
-```
-
-### Run
-
-```bash
-npm run ios:sim
-```
-
-You can also start Expo directly:
-
-```bash
-npm start
-```
-
-## Testing
-
-### Unit Test Suite
-
-```bash
-npm test
-```
-
-### Cluster Probe Integration Test (iOS Simulator)
-
-```bash
-node --test ./tests/clusterProbe.integration.test.cjs
-```
-
-For full validation (unit + cluster checks):
-
-```bash
-npm run test:cluster
-```
-
-## Scripts
-
-| Script | Description |
+| Area | Location |
 | --- | --- |
-| `npm start` | Start Expo dev server |
-| `npm run ios` | Build/run on configured physical iOS device |
-| `npm run ios:sim` | Launch app in iOS simulator via Expo |
-| `npm run android` | Build/run Android app |
-| `npm run web` | Start web target |
-| `npm test` | Run default unit tests |
-| `npm run test:cluster` | Run cluster animation math + simulator probe tests |
+| Routes and native tabs | `app/` |
+| Screens, components, state and app services | `src/` |
+| Native modules and iOS build configuration | `modules/`, `plugins/`, `app.json` |
+| Edge Functions, shared server code and database migrations | `supabase/` |
+| Collection, diagnostics, research and build tools | `scripts/` |
+| Automated tests and native QA harness | `tests/`, `qa/ios/` |
+| Historical investigations, QA evidence and release records | `docs/operations/`, `docs/research/`, `docs/qa/`, `docs/releases/` |
 
-## Bundle IDs
+Other entry points include [predictive fueling](PredictiveFuelingBackend.md), [localization](src/localization/README.md) and [database pressure checks](scripts/operations/README.md).
 
-- iOS: `com.anthonyh.fuelup`
-- Android: `com.anthonyh.fuelup`
+## Tests
 
-## License
+| Command | Coverage |
+| --- | --- |
+| `npm test` | Default host suite for app state, Home, prices and related behavior |
+| `npm run test:fuel-cloud` | Generated module parity, price contracts, cache and repair behavior |
+| `npm run test:trends` | Local and national Trends |
+| `npm run test:predictive` | Predictive fueling, route selection and simulation |
+| `npm run test:cluster` | Cluster animation math and the live iOS simulator probe |
+| `npm run test:cluster:native` | Native map routing, camera persistence, map launch and cluster lab probes |
+
+For cluster split/merge changes, run the default suite and the live cluster gate. The simulator setup, measurements and pass criteria are in the [cluster probe specification](Agents.md#cluster-probe-test-spec). Additional focused commands are in [package.json](package.json).
 
 Private project.

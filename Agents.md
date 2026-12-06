@@ -41,7 +41,7 @@ The cluster animation has a live iOS simulator integration test. This is the req
 2. Boot an iOS simulator and make sure the app `com.anthonyh.fuelup` is installed.
 3. Open the app at least once and allow location access.
 4. Run the probe-only test with `node --test ./tests/clusterProbe.integration.test.cjs`.
-5. Run the full suite with `npm test` when you need the normal unit tests plus the live probe gate.
+5. Run `npm test` for the default unit suite and `npm run test:cluster` for cluster math and the live probe gate.
 
 The integration runner reloads the app, launches the in-app probe using deep link automation, waits for report export, then validates strict animation gates.
 

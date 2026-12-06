@@ -4,6 +4,28 @@ const { execFileSync } = require('node:child_process');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
 
+// Each scenario is selected by its token prefix on the Home probe route.
+async function readClusterProbe(scenario, { timeoutMs, pollMs }) {
+    const device = process.env.FUELUP_SIMULATOR_UDID || 'booted';
+    const token = `${scenario}-${Date.now()}`;
+    const container = execFileSync('xcrun', ['simctl', 'get_app_container', device, 'com.anthonyh.fuelup', 'data'], { encoding: 'utf8' }).trim();
+    const file = path.join(container, 'Documents/cluster-lab-probe.json');
+    execFileSync('xcrun', ['simctl', 'openurl', device, `fuelup:///?clusterProbe=1&clusterProbeToken=${token}`]);
+
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        try {
+            const report = JSON.parse(readFileSync(file, 'utf8'));
+            if (report.token === token) return { report, file };
+        } catch (error) {
+            // The device may still be creating or writing the export.
+            if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
+        }
+        await new Promise(resolve => setTimeout(resolve, pollMs));
+    }
+    assert.fail(`Native probe ${token} did not export ${file}`);
+}
+
 // Native previews follow primary map anchors, not displaced price/count edges.
 // Check the preview graph independently before inspecting actual glass/tints.
 function capsuleGap(a, b) {
@@ -83,23 +105,7 @@ function assertParentTints(report, frame) {
 }
 
 test('Swift Glass Lab renders timely transitions and preserves native container geometry', { timeout: 90000 }, async t => {
-    const device = process.env.FUELUP_SIMULATOR_UDID || 'booted';
-    const token = `native-${Date.now()}`;
-    const container = execFileSync('xcrun', ['simctl', 'get_app_container', device, 'com.anthonyh.fuelup', 'data'], { encoding: 'utf8' }).trim();
-    const file = path.join(container, 'Documents/cluster-lab-probe.json');
-    // Exercise the standard Home probe route, which must use native MapKit on
-    // iOS rather than mounting the retained React Native regression screen.
-    execFileSync('xcrun', ['simctl', 'openurl', device, `fuelup:///?clusterProbe=1&clusterProbeToken=${token}`]);
-    let report;
-    const deadline = Date.now() + 75000;
-    while (Date.now() < deadline) {
-        try {
-            const value = JSON.parse(readFileSync(file, 'utf8'));
-            if (value.token === token) { report = value; break; }
-        } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
-        await new Promise(resolve => setTimeout(resolve, 500));
-    }
-    assert.ok(report, `Native probe did not export ${file}`);
+    const { report, file } = await readClusterProbe('native', { timeoutMs: 75_000, pollMs: 500 });
     assert.equal(report.status, 'completed');
     assert.equal(report.usesNativeGlass, true);
     assert.equal(report.stagesCompleted, 11);
@@ -235,21 +241,7 @@ test('Swift Glass Lab renders timely transitions and preserves native container 
 });
 
 test('connected +1 moves outward before its split is triggered', { timeout: 90000 }, async t => {
-    const device = process.env.FUELUP_SIMULATOR_UDID || 'booted';
-    const token = `pair-${Date.now()}`;
-    const container = execFileSync('xcrun', ['simctl', 'get_app_container', device, 'com.anthonyh.fuelup', 'data'], { encoding: 'utf8' }).trim();
-    const file = path.join(container, 'Documents/cluster-lab-probe.json');
-    execFileSync('xcrun', ['simctl', 'openurl', device, `fuelup:///?clusterProbe=1&clusterProbeToken=${token}`]);
-    let report;
-    const deadline = Date.now() + 75000;
-    while (Date.now() < deadline) {
-        try {
-            const value = JSON.parse(readFileSync(file, 'utf8'));
-            if (value.token === token) { report = value; break; }
-        } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
-        await new Promise(resolve => setTimeout(resolve, 500));
-    }
-    assert.ok(report, 'pair probe did not export');
+    const { report } = await readClusterProbe('pair', { timeoutMs: 75_000, pollMs: 500 });
     assert.equal(report.status, 'completed');
     assert.equal(report.baseline.length, 2);
     assert.equal(report.final.length, 2);
@@ -280,21 +272,7 @@ test('connected +1 moves outward before its split is triggered', { timeout: 9000
 });
 
 test('native map carrier stays attached across long pans and camera jumps', { timeout: 90000 }, async t => {
-    const device = process.env.FUELUP_SIMULATOR_UDID || 'booted';
-    const token = `anchor-${Date.now()}`;
-    const container = execFileSync('xcrun', ['simctl', 'get_app_container', device, 'com.anthonyh.fuelup', 'data'], { encoding: 'utf8' }).trim();
-    const file = path.join(container, 'Documents/cluster-lab-probe.json');
-    execFileSync('xcrun', ['simctl', 'openurl', device, `fuelup:///?clusterProbe=1&clusterProbeToken=${token}`]);
-    let report;
-    const deadline = Date.now() + 75000;
-    while (Date.now() < deadline) {
-        try {
-            const value = JSON.parse(readFileSync(file, 'utf8'));
-            if (value.token === token) { report = value; break; }
-        } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
-        await new Promise(resolve => setTimeout(resolve, 500));
-    }
-    assert.ok(report, 'map carrier probe did not export');
+    const { report } = await readClusterProbe('anchor', { timeoutMs: 75_000, pollMs: 500 });
     assert.equal(report.status, 'completed');
     assert.equal(report.stagesCompleted, 11);
     assert.ok(report.anchorSamples.length >= 250, 'insufficient live carrier coverage');
@@ -316,21 +294,7 @@ test('native map carrier stays attached across long pans and camera jumps', { ti
 });
 
 test('stacked stations split without an intermediate connected count stretch', { timeout: 90000 }, async t => {
-    const device = process.env.FUELUP_SIMULATOR_UDID || 'booted';
-    const token = `vertical-${Date.now()}`;
-    const container = execFileSync('xcrun', ['simctl', 'get_app_container', device, 'com.anthonyh.fuelup', 'data'], { encoding: 'utf8' }).trim();
-    const file = path.join(container, 'Documents/cluster-lab-probe.json');
-    execFileSync('xcrun', ['simctl', 'openurl', device, `fuelup:///?clusterProbe=1&clusterProbeToken=${token}`]);
-    let report;
-    const deadline = Date.now() + 75000;
-    while (Date.now() < deadline) {
-        try {
-            const value = JSON.parse(readFileSync(file, 'utf8'));
-            if (value.token === token) { report = value; break; }
-        } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
-        await new Promise(resolve => setTimeout(resolve, 500));
-    }
-    assert.ok(report, 'vertical probe did not export');
+    const { report } = await readClusterProbe('vertical', { timeoutMs: 75_000, pollMs: 500 });
     assert.equal(report.status, 'completed');
     assert.equal(report.baseline.length, 2);
     assert.equal(report.final.length, 2);
@@ -364,21 +328,7 @@ test('stacked stations split without an intermediate connected count stretch', {
 });
 
 test('initial camera fit shows every station and count within safe margins on its first rendered frame', { timeout: 30000 }, async t => {
-    const device = process.env.FUELUP_SIMULATOR_UDID || 'booted';
-    const token = `fit-${Date.now()}`;
-    const container = execFileSync('xcrun', ['simctl', 'get_app_container', device, 'com.anthonyh.fuelup', 'data'], { encoding: 'utf8' }).trim();
-    const file = path.join(container, 'Documents/cluster-lab-probe.json');
-    execFileSync('xcrun', ['simctl', 'openurl', device, `fuelup:///?clusterProbe=1&clusterProbeToken=${token}`]);
-    let report;
-    const deadline = Date.now() + 20000;
-    while (Date.now() < deadline) {
-        try {
-            const value = JSON.parse(readFileSync(file, 'utf8'));
-            if (value.token === token) { report = value; break; }
-        } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
-        await new Promise(resolve => setTimeout(resolve, 250));
-    }
-    assert.ok(report, 'camera fit probe did not export');
+    const { report } = await readClusterProbe('fit', { timeoutMs: 20_000, pollMs: 250 });
     assert.equal(report.status, 'completed');
     assert.ok(report.samples.length >= 30);
     const bounds = report.fitBounds;
@@ -406,21 +356,7 @@ test('initial camera fit shows every station and count within safe margins on it
 });
 
 test('native user location stays visible with a nearby price and count gently displaced', { timeout: 30000 }, async t => {
-    const device = process.env.FUELUP_SIMULATOR_UDID || 'booted';
-    const token = `location-${Date.now()}`;
-    const container = execFileSync('xcrun', ['simctl', 'get_app_container', device, 'com.anthonyh.fuelup', 'data'], { encoding: 'utf8' }).trim();
-    const file = path.join(container, 'Documents/cluster-lab-probe.json');
-    execFileSync('xcrun', ['simctl', 'openurl', device, `fuelup:///?clusterProbe=1&clusterProbeToken=${token}`]);
-    let report;
-    const deadline = Date.now() + 20000;
-    while (Date.now() < deadline) {
-        try {
-            const value = JSON.parse(readFileSync(file, 'utf8'));
-            if (value.token === token) { report = value; break; }
-        } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
-        await new Promise(resolve => setTimeout(resolve, 250));
-    }
-    assert.ok(report, 'location clearance probe did not export');
+    const { report } = await readClusterProbe('location', { timeoutMs: 20_000, pollMs: 250 });
     assert.equal(report.status, 'completed');
     assert.equal(report.nativeUserLocationVisible, true, 'MapKit did not present the real user-location annotation');
     assert.equal(report.userLocationZPriority, 1000, 'location dot must stay above the glass carrier');
@@ -445,21 +381,7 @@ test('native user location stays visible with a nearby price and count gently di
 });
 
 test('stacked price/count rows do not reconnect diagonally through their badges', { timeout: 90000 }, async t => {
-    const device = process.env.FUELUP_SIMULATOR_UDID || 'booted';
-    const token = `rows-${Date.now()}`;
-    const container = execFileSync('xcrun', ['simctl', 'get_app_container', device, 'com.anthonyh.fuelup', 'data'], { encoding: 'utf8' }).trim();
-    const file = path.join(container, 'Documents/cluster-lab-probe.json');
-    execFileSync('xcrun', ['simctl', 'openurl', device, `fuelup:///?clusterProbe=1&clusterProbeToken=${token}`]);
-    let report;
-    const deadline = Date.now() + 75000;
-    while (Date.now() < deadline) {
-        try {
-            const value = JSON.parse(readFileSync(file, 'utf8'));
-            if (value.token === token) { report = value; break; }
-        } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
-        await new Promise(resolve => setTimeout(resolve, 500));
-    }
-    assert.ok(report, 'stacked rows probe did not export');
+    const { report } = await readClusterProbe('rows', { timeoutMs: 75_000, pollMs: 500 });
     assert.equal(report.status, 'completed');
     let isolatedFrames = 0;
     for (const frame of report.samples) {
@@ -482,21 +404,7 @@ test('stacked price/count rows do not reconnect diagonally through their badges'
 });
 
 test('staggered neighboring clusters stay independent while their own price and count blend', { timeout: 90000 }, async t => {
-    const device = process.env.FUELUP_SIMULATOR_UDID || 'booted';
-    const token = `islands-${Date.now()}`;
-    const container = execFileSync('xcrun', ['simctl', 'get_app_container', device, 'com.anthonyh.fuelup', 'data'], { encoding: 'utf8' }).trim();
-    const file = path.join(container, 'Documents/cluster-lab-probe.json');
-    execFileSync('xcrun', ['simctl', 'openurl', device, `fuelup:///?clusterProbe=1&clusterProbeToken=${token}`]);
-    let report;
-    const deadline = Date.now() + 75000;
-    while (Date.now() < deadline) {
-        try {
-            const value = JSON.parse(readFileSync(file, 'utf8'));
-            if (value.token === token) { report = value; break; }
-        } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
-        await new Promise(resolve => setTimeout(resolve, 500));
-    }
-    assert.ok(report, 'neighboring cluster probe did not export');
+    const { report } = await readClusterProbe('islands', { timeoutMs: 75_000, pollMs: 500 });
     assert.equal(report.status, 'completed');
     let closeDiagonalFrames = 0;
     for (const frame of report.samples) {
@@ -519,21 +427,7 @@ test('staggered neighboring clusters stay independent while their own price and 
 
 for (const orientation of ['north', 'rotated']) {
     test(`native focus isolates a chip with ${orientation} camera heading`, { timeout: 30000 }, async t => {
-        const device = process.env.FUELUP_SIMULATOR_UDID || 'booted';
-        const token = `focus-${orientation}-${Date.now()}`;
-        const container = execFileSync('xcrun', ['simctl', 'get_app_container', device, 'com.anthonyh.fuelup', 'data'], { encoding: 'utf8' }).trim();
-        const file = path.join(container, 'Documents/cluster-lab-probe.json');
-        execFileSync('xcrun', ['simctl', 'openurl', device, `fuelup:///?clusterProbe=1&clusterProbeToken=${token}`]);
-        let report;
-        const deadline = Date.now() + 20000;
-        while (Date.now() < deadline) {
-            try {
-                const value = JSON.parse(readFileSync(file, 'utf8'));
-                if (value.token === token) { report = value; break; }
-            } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
-            await new Promise(resolve => setTimeout(resolve, 250));
-        }
-        assert.ok(report, 'focus probe did not export');
+        const { report } = await readClusterProbe(`focus-${orientation}`, { timeoutMs: 20_000, pollMs: 250 });
         assert.equal(report.status, 'completed');
         assert.equal(report.focus.requested, true);
         for (const frame of report.samples) {
@@ -577,21 +471,7 @@ for (const orientation of ['north', 'rotated']) {
 
 
 test('focused pill size retargets continuously without moving its map anchor or adding views', { timeout: 30000 }, async t => {
-    const device = process.env.FUELUP_SIMULATOR_UDID || 'booted';
-    const token = `emphasis-${Date.now()}`;
-    const container = execFileSync('xcrun', ['simctl', 'get_app_container', device, 'com.anthonyh.fuelup', 'data'], { encoding: 'utf8' }).trim();
-    const file = path.join(container, 'Documents/cluster-lab-probe.json');
-    execFileSync('xcrun', ['simctl', 'openurl', device, `fuelup:///?clusterProbe=1&clusterProbeToken=${token}`]);
-    let report;
-    const deadline = Date.now() + 20000;
-    while (Date.now() < deadline) {
-        try {
-            const value = JSON.parse(readFileSync(file, 'utf8'));
-            if (value.token === token) { report = value; break; }
-        } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
-        await new Promise(resolve => setTimeout(resolve, 250));
-    }
-    assert.ok(report, 'emphasis probe did not export');
+    const { report } = await readClusterProbe('emphasis', { timeoutMs: 20_000, pollMs: 250 });
     assert.equal(report.status, 'completed');
     assert.ok(report.samples.length > 100);
     const start = report.samples[0].time;
@@ -623,21 +503,7 @@ test('focused pill size retargets continuously without moving its map anchor or 
 
 for (const heading of ['north', 'rotated', 'layout']) {
     test(`Show all restores the fitted overview after ${heading} focus and interruption`, { timeout: 30000 }, async t => {
-        const device = process.env.FUELUP_SIMULATOR_UDID || 'booted';
-        const token = `overview-${heading}-${Date.now()}`;
-        const container = execFileSync('xcrun', ['simctl', 'get_app_container', device, 'com.anthonyh.fuelup', 'data'], { encoding: 'utf8' }).trim();
-        const file = path.join(container, 'Documents/cluster-lab-probe.json');
-        execFileSync('xcrun', ['simctl', 'openurl', device, `fuelup:///?clusterProbe=1&clusterProbeToken=${token}`]);
-        let report;
-        const deadline = Date.now() + 20000;
-        while (Date.now() < deadline) {
-            try {
-                const value = JSON.parse(readFileSync(file, 'utf8'));
-                if (value.token === token) { report = value; break; }
-            } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
-            await new Promise(resolve => setTimeout(resolve, 250));
-        }
-        assert.ok(report, 'overview probe did not export');
+        const { report } = await readClusterProbe(`overview-${heading}`, { timeoutMs: 20_000, pollMs: 250 });
         assert.equal(report.status, 'completed');
         const detail = report.focus;
         assert.equal(detail.focusRequested, true);
@@ -691,21 +557,7 @@ for (const heading of ['north', 'rotated', 'layout']) {
 
 
 test('Show all restores identical cluster membership and glass after repeated focus, zoom-out and rotation', { timeout: 45000 }, async t => {
-    const device = process.env.FUELUP_SIMULATOR_UDID || 'booted';
-    const token = `roundtrip-${Date.now()}`;
-    const container = execFileSync('xcrun', ['simctl', 'get_app_container', device, 'com.anthonyh.fuelup', 'data'], { encoding: 'utf8' }).trim();
-    const file = path.join(container, 'Documents/cluster-lab-probe.json');
-    execFileSync('xcrun', ['simctl', 'openurl', device, `fuelup:///?clusterProbe=1&clusterProbeToken=${token}`]);
-    let report;
-    const deadline = Date.now() + 35000;
-    while (Date.now() < deadline) {
-        try {
-            const value = JSON.parse(readFileSync(file, 'utf8'));
-            if (value.token === token) { report = value; break; }
-        } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
-        await new Promise(resolve => setTimeout(resolve, 500));
-    }
-    assert.ok(report, 'roundtrip probe did not export');
+    const { report } = await readClusterProbe('roundtrip', { timeoutMs: 35_000, pollMs: 500 });
     assert.equal(report.status, 'completed');
     assert.equal(report.overviewReturns.length, 7, 'missing repeated overview returns');
     const baseline = report.overviewReturns[0];
@@ -727,21 +579,7 @@ test('Show all restores identical cluster membership and glass after repeated fo
 
 
 test('one station ID owns green through 50 rapid zoom cycles and a changed cheapest quote', { timeout: 60000 }, async t => {
-    const device = process.env.FUELUP_SIMULATOR_UDID || 'booted';
-    const token = `rapid-${Date.now()}`;
-    const container = execFileSync('xcrun', ['simctl', 'get_app_container', device, 'com.anthonyh.fuelup', 'data'], { encoding: 'utf8' }).trim();
-    const file = path.join(container, 'Documents/cluster-lab-probe.json');
-    execFileSync('xcrun', ['simctl', 'openurl', device, `fuelup:///?clusterProbe=1&clusterProbeToken=${token}`]);
-    let report;
-    const deadline = Date.now() + 50000;
-    while (Date.now() < deadline) {
-        try {
-            const value = JSON.parse(readFileSync(file, 'utf8'));
-            if (value.token === token) { report = value; break; }
-        } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
-        await new Promise(resolve => setTimeout(resolve, 500));
-    }
-    assert.ok(report, 'rapid zoom probe did not export');
+    const { report } = await readClusterProbe('rapid', { timeoutMs: 50_000, pollMs: 500 });
     assert.equal(report.status, 'completed');
     assert.equal(report.focus.rapidZoomChanges, 100);
     assert.ok(report.samples.length >= 500, 'insufficient rapid zoom frame coverage');
@@ -776,21 +614,7 @@ test('one station ID owns green through 50 rapid zoom cycles and a changed cheap
 
 
 test('touching price capsules combine while nearby independent counts cannot form false necks', { timeout: 25000 }, async t => {
-    const device = process.env.FUELUP_SIMULATOR_UDID || 'booted';
-    const token = `contact-${Date.now()}`;
-    const container = execFileSync('xcrun', ['simctl', 'get_app_container', device, 'com.anthonyh.fuelup', 'data'], { encoding: 'utf8' }).trim();
-    const file = path.join(container, 'Documents/cluster-lab-probe.json');
-    execFileSync('xcrun', ['simctl', 'openurl', device, `fuelup:///?clusterProbe=1&clusterProbeToken=${token}`]);
-    let report;
-    const deadline = Date.now() + 20000;
-    while (Date.now() < deadline) {
-        try {
-            const value = JSON.parse(readFileSync(file, 'utf8'));
-            if (value.token === token) { report = value; break; }
-        } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
-        await new Promise(resolve => setTimeout(resolve, 250));
-    }
-    assert.ok(report, 'contact probe did not export');
+    const { report } = await readClusterProbe('contact', { timeoutMs: 20_000, pollMs: 250 });
     assert.equal(report.status, 'completed');
     assert.equal(report.overviewReturns.length, 5);
     assert.equal(report.nativeUserLocationVisible, true, 'contact fixture must exercise the real location dot');
@@ -817,21 +641,7 @@ test('touching price capsules combine while nearby independent counts cannot for
 
 
 test('overview fits the live user dot outside the station envelope', { timeout: 30000 }, async t => {
-    const device = process.env.FUELUP_SIMULATOR_UDID || 'booted';
-    const token = `fit-user-${Date.now()}`;
-    const container = execFileSync('xcrun', ['simctl', 'get_app_container', device, 'com.anthonyh.fuelup', 'data'], { encoding: 'utf8' }).trim();
-    const file = path.join(container, 'Documents/cluster-lab-probe.json');
-    execFileSync('xcrun', ['simctl', 'openurl', device, `fuelup:///?clusterProbe=1&clusterProbeToken=${token}`]);
-    let report;
-    const deadline = Date.now() + 20000;
-    while (Date.now() < deadline) {
-        try {
-            const value = JSON.parse(readFileSync(file, 'utf8'));
-            if (value.token === token) { report = value; break; }
-        } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
-        await new Promise(resolve => setTimeout(resolve, 250));
-    }
-    assert.ok(report, 'user framing probe did not export');
+    const { report } = await readClusterProbe('fit-user', { timeoutMs: 20_000, pollMs: 250 });
     assert.equal(report.status, 'completed');
     assert.equal(report.nativeUserLocationVisible, true);
     assert.ok(report.samples.length >= 30);
@@ -856,21 +666,7 @@ test('overview fits the live user dot outside the station envelope', { timeout: 
 
 
 test('personalized recommendation exclusively owns green across 50 zoom cycles and a ranking change', { timeout: 60000 }, async t => {
-    const device = process.env.FUELUP_SIMULATOR_UDID || 'booted';
-    const token = `rapid-recommended-${Date.now()}`;
-    const container = execFileSync('xcrun', ['simctl', 'get_app_container', device, 'com.anthonyh.fuelup', 'data'], { encoding: 'utf8' }).trim();
-    const file = path.join(container, 'Documents/cluster-lab-probe.json');
-    execFileSync('xcrun', ['simctl', 'openurl', device, `fuelup:///?clusterProbe=1&clusterProbeToken=${token}`]);
-    let report;
-    const deadline = Date.now() + 50000;
-    while (Date.now() < deadline) {
-        try {
-            const value = JSON.parse(readFileSync(file, 'utf8'));
-            if (value.token === token) { report = value; break; }
-        } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
-        await new Promise(resolve => setTimeout(resolve, 500));
-    }
-    assert.ok(report, 'recommendation probe did not export');
+    const { report } = await readClusterProbe('rapid-recommended', { timeoutMs: 50_000, pollMs: 500 });
     assert.equal(report.status, 'completed');
     assert.equal(report.focus.rapidZoomChanges, 100);
     assert.ok(report.samples.length >= 500);
@@ -893,21 +689,7 @@ test('personalized recommendation exclusively owns green across 50 zoom cycles a
 
 
 test('E85 glass stays yellow through live split and merge without tinting other stations', { timeout: 90000 }, async () => {
-    const device = process.env.FUELUP_SIMULATOR_UDID || 'booted';
-    const token = `yellow-${Date.now()}`;
-    const container = execFileSync('xcrun', ['simctl', 'get_app_container', device, 'com.anthonyh.fuelup', 'data'], { encoding: 'utf8' }).trim();
-    const file = path.join(container, 'Documents/cluster-lab-probe.json');
-    execFileSync('xcrun', ['simctl', 'openurl', device, `fuelup:///?clusterProbe=1&clusterProbeToken=${token}`]);
-    let report;
-    const deadline = Date.now() + 75000;
-    while (Date.now() < deadline) {
-        try {
-            const value = JSON.parse(readFileSync(file, 'utf8'));
-            if (value.token === token) { report = value; break; }
-        } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
-        await new Promise(resolve => setTimeout(resolve, 500));
-    }
-    assert.ok(report, 'yellow glass probe did not export');
+    const { report } = await readClusterProbe('yellow', { timeoutMs: 75_000, pollMs: 500 });
     assert.equal(report.status, 'completed');
     assert.equal(report.stagesCompleted, 11);
     assert.ok(report.samples.length >= 250);

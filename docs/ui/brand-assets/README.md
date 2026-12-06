@@ -4,12 +4,14 @@ The October 1 nationwide cache contains 141,660 station IDs in 18,518 name/brand
 combinations. `inventory-brands.json` is the grouped, non-secret inventory used
 for matching, not a new provider collection. Matching against US entries from
 [name-suggestion-index](https://github.com/osmlab/name-suggestion-index) version
-8.0.20260918, plus reviewed same-operator aliases, produced this bundle:
+8.0.20260918, plus reviewed same-operator aliases, produced the original October 1 bundle:
 
 - 167 unique 64 × 64 PNG logos, 736,825 bytes total.
 - 256 lookup names, including all four membership identifiers.
 - 97,893 station IDs have at least one mapped name (69.1% of the inventory).
 - Unmatched station groups are preserved in `unmatched-brands.json`.
+
+The current bundle includes the October 5 Mobil recovery. It contains **168 PNGs totaling 743,857 bytes**, with 258 lookup names. The 167 generated logos are 64 × 64 pixels. The official Mobil wordmark is 309 × 93 pixels.
 
 We do not claim complete logo coverage. Many independents have no catalog identity;
 some source websites blocked downloads. Wikimedia 429 responses and other failures
@@ -18,7 +20,7 @@ and blank artwork were rejected. Unknown identities use Apple's neutral pump
 symbol. The app performs **zero runtime logo requests**. One image is shared by all
 stations of the same brand, well below the user's 1 GB threshold.
 
-`logo-manifest.json` records source URLs and SHA-256 for shipped images.
+`logo-manifest.json` records source URLs and SHA-256 for the October 1 images. The [bundle test](../../../tests/onboardingAssets.test.cjs) also verifies the recovered Mobil image.
 `reviewed-sources.json` fixes the reviewed selection; null means do not ship a
 candidate for that identity. Logos remain the property of their respective brands
 and are displayed solely to identify station choices. NSI catalog data is BSD-3-Clause;

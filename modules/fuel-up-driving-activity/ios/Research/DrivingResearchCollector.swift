@@ -300,21 +300,51 @@ final class DrivingResearchCollector: NSObject, ObservableObject, @preconcurrenc
     running=false;fenceCount=0;lastMode=""
   }
   func deleteData() async {
-    guard !busy else{return};busy=true;defer{busy=false};pause()
+    guard !busy else { return }
+    busy = true
+    defer { busy = false }
+    pause()
     do {
       if consented {
         // A temporarily locked Keychain must not look like confirmed deletion.
-        let id=try identity ?? ResearchIdentity.load()
-        _=try await transport.send("delete",identity:id)
+        let id = try identity ?? ResearchIdentity.load()
+        _ = try await transport.send("delete", identity: id)
       }
-      try mileage?.erase();try store?.erase();try DrivingResearchTestNotifications.shared.erase();try ResearchIdentity.erase();DrivingResearchSync.shared.erase()
+      try mileage?.erase()
+      try store?.erase()
+      try DrivingResearchTestNotifications.shared.erase()
+      try ResearchIdentity.erase()
+      DrivingResearchSync.shared.erase()
       crossChecks.erase()
-      for key in [Self.consentKey,"research.visits","research.stations","research.catalogCenter","research.lastCatalog","research.detector","research.lastUpload","research.lastUploadAttempt"] {UserDefaults.standard.removeObject(forKey:key)}
+      for key in [
+        Self.consentKey, "research.visits", "research.stations", "research.catalogCenter",
+        "research.lastCatalog", "research.detector", "research.lastUpload", "research.lastUploadAttempt",
+      ] { UserDefaults.standard.removeObject(forKey: key) }
       DrivingResearchPushRegistration.shared.erase()
-      identity=nil;participant="Not enrolled";visits=[];visitLabels=[:];notifiedVisitIDs=[];departureTimes=[:];promptedVisitIDs=[];confirmationVisit=nil;stations=[];stationCount=0;lastUpload=nil;lastUploadAttempt=nil;issue=nil;refreshCounts()
-      catalogCenter=nil;lastCatalog=nil;lastFix=nil;motion="Unknown";lastDrive = .distantPast
-      status="Research data deleted"
-    } catch {issue="Deletion did not finish. Collection is paused; reconnect and try again. Local data is retained until deletion succeeds."}
+      identity = nil
+      participant = "Not enrolled"
+      visits = []
+      visitLabels = [:]
+      notifiedVisitIDs = []
+      departureTimes = [:]
+      promptedVisitIDs = []
+      confirmationVisit = nil
+      stations = []
+      stationCount = 0
+      lastUpload = nil
+      lastUploadAttempt = nil
+      issue = nil
+      refreshCounts()
+      catalogCenter = nil
+      lastCatalog = nil
+      lastFix = nil
+      motion = "Unknown"
+      lastDrive = .distantPast
+      status = "Research data deleted"
+    } catch {
+      issue =
+        "Deletion did not finish. Collection is paused; reconnect and try again. Local data is retained until deletion succeeds."
+    }
   }
   private func applyMode() {
     let near=lastFix.map {fix in stations.contains {fix.distance(to:$0)<350}} ?? false
@@ -337,68 +367,108 @@ final class DrivingResearchCollector: NSObject, ObservableObject, @preconcurrenc
     }
     if configured {resume(reason:"authorization_changed")}
   }
-  func locationManager(_ manager:CLLocationManager,didUpdateLocations locations:[CLLocation]) {
-    guard enabled else{return}
-    guard ready else{stopSensors();status="Paused — finish permissions";checkTrackingHealth();return}
-    if locations.contains(where:{$0.horizontalAccuracy >= 0 && abs($0.timestamp.timeIntervalSinceNow)<60}) {
-      clearTrackingFault("location");clearTrackingFault("location_paused")
+  func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+    guard enabled else { return }
+    guard ready else {
+      stopSensors()
+      status = "Paused — finish permissions"
+      checkTrackingHealth()
+      return
     }
-    let now=Date().timeIntervalSince1970
-    let samples=locations.sorted(by:{$0.timestamp<$1.timestamp}).map {location in
-      (location,ResearchFix(timestamp:location.timestamp.timeIntervalSince1970,receivedAt:now,latitude:location.coordinate.latitude,longitude:location.coordinate.longitude,accuracy:location.horizontalAccuracy,speed:location.speed,course:location.course,speedAccuracy:location.speedAccuracy,simulated:location.sourceInformation?.isSimulatedBySoftware ?? false,accessory:location.sourceInformation?.isProducedByAccessory ?? false))
+    if locations.contains(where: { $0.horizontalAccuracy >= 0 && abs($0.timestamp.timeIntervalSinceNow) < 60 }
+    ) {
+      clearTrackingFault("location")
+      clearTrackingFault("location_paused")
+    }
+    let now = Date().timeIntervalSince1970
+    let samples = locations.sorted(by: { $0.timestamp < $1.timestamp }).map { location in
+      (
+        location,
+        ResearchFix(
+          timestamp: location.timestamp.timeIntervalSince1970, receivedAt: now,
+          latitude: location.coordinate.latitude, longitude: location.coordinate.longitude,
+          accuracy: location.horizontalAccuracy, speed: location.speed, course: location.course,
+          speedAccuracy: location.speedAccuracy,
+          simulated: location.sourceInformation?.isSimulatedBySoftware ?? false,
+          accessory: location.sourceInformation?.isProducedByAccessory ?? false)
+      )
     }
     // Process the entire batch BEFORE five/30-second event sampling. The durable
     // counter accepts delayed samples without relaxing the live detector rules.
-    do {try mileage?.process(samples.map {$0.1})}
-    catch {issue=error.localizedDescription;stopSensors();status="Paused — mileage storage needs attention";return}
-    if Date().timeIntervalSince(lastMileageReport)>=30 {
-      guard record("diagnostic",["mileageCheckpoint":true]) else {return}
-      lastMileageReport=Date()
+    do { try mileage?.process(samples.map { $0.1 }) } catch {
+      issue = error.localizedDescription
+      stopSensors()
+      status = "Paused — mileage storage needs attention"
+      return
     }
-    for (location,fix) in samples {
-      if fix.timestamp <= (lastFix?.timestamp ?? 0) {continue}
-      lastFix=fix
-      if fix.rejection == nil,fix.speed>=2.5 {
-        lastDrive=Date(timeIntervalSince1970:fix.timestamp);stationarySince=nil
+    if Date().timeIntervalSince(lastMileageReport) >= 30 {
+      guard record("diagnostic", ["mileageCheckpoint": true]) else { return }
+      lastMileageReport = Date()
+    }
+    for (location, fix) in samples {
+      if fix.timestamp <= (lastFix?.timestamp ?? 0) { continue }
+      lastFix = fix
+      if fix.rejection == nil, fix.speed >= 2.5 {
+        lastDrive = Date(timeIntervalSince1970: fix.timestamp)
+        stationarySince = nil
       }
-      let minimumInterval=lastMode == "monitoring" ? 30.0 : 5.0
-      if fix.timestamp-lastPersistedFix>=minimumInterval {
-        lastPersistedFix=fix.timestamp
-        var payload=(try? JSONSerialization.jsonObject(with:JSONEncoder().encode(fix))) as? [String:Any] ?? [:]
-        payload["quality"]=fix.rejection ?? "accepted";payload["mode"]=lastMode
-        if location.verticalAccuracy.isFinite,location.verticalAccuracy>=0 {payload["altitudeMeters"]=location.altitude;payload["verticalAccuracyMeters"]=location.verticalAccuracy}
-        if location.courseAccuracy.isFinite,location.courseAccuracy>=0 {payload["courseAccuracy"]=location.courseAccuracy}
-        record("location",payload)
+      let minimumInterval = lastMode == "monitoring" ? 30.0 : 5.0
+      if fix.timestamp - lastPersistedFix >= minimumInterval {
+        lastPersistedFix = fix.timestamp
+        var payload =
+          (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(fix))) as? [String: Any] ?? [:]
+        payload["quality"] = fix.rejection ?? "accepted"
+        payload["mode"] = lastMode
+        if location.verticalAccuracy.isFinite, location.verticalAccuracy >= 0 {
+          payload["altitudeMeters"] = location.altitude
+          payload["verticalAccuracyMeters"] = location.verticalAccuracy
+        }
+        if location.courseAccuracy.isFinite, location.courseAccuracy >= 0 {
+          payload["courseAccuracy"] = location.courseAccuracy
+        }
+        record("location", payload)
       }
-      let changes=detector.process(fix,stations:stations)
-      for (kind,visit) in changes {
-        var evidence=visitPayload(visit)
-        if kind == "visit_departure" {evidence["departedAt"]=fix.timestamp}
-        record(kind,evidence)
+      let changes = detector.process(fix, stations: stations)
+      for (kind, visit) in changes {
+        var evidence = visitPayload(visit)
+        if kind == "visit_departure" { evidence["departedAt"] = fix.timestamp }
+        record(kind, evidence)
         if kind == "visit_candidate" || kind == "visit_departure" || kind == "visit_gap" {
-          visits.removeAll{$0.id==visit.id};visits.insert(visit,at:0);visits=Array(visits.prefix(30))
-          UserDefaults.standard.set(try? JSONEncoder().encode(visits),forKey:"research.visits")
+          visits.removeAll { $0.id == visit.id }
+          visits.insert(visit, at: 0)
+          visits = Array(visits.prefix(30))
+          UserDefaults.standard.set(try? JSONEncoder().encode(visits), forKey: "research.visits")
         }
       }
       // Reevaluate deferred notifications on every fix, including after the
       // one-shot candidate event. Departures/gaps cannot bypass this gate.
-      if let decision=stopEvidence.process(fix,visit:detector.active,now:now),
-         let visit=detector.active,
-         !promptedVisitIDs.contains(visit.id),visitLabels[visit.id]==nil {
+      if let decision = stopEvidence.process(fix, visit: detector.active, now: now),
+        let visit = detector.active,
+        !promptedVisitIDs.contains(visit.id), visitLabels[visit.id] == nil
+      {
         if stopEvidence.shouldRecord(decision) {
-          guard record("diagnostic",["visitId":visit.id,"stationId":visit.station.id,
-            "stopPromptEvidence":decision.payload]) else {return}
+          guard
+            record(
+              "diagnostic",
+              [
+                "visitId": visit.id, "stationId": visit.station.id,
+                "stopPromptEvidence": decision.payload,
+              ])
+          else { return }
         }
-        if decision.eligible {prompt(visit)}
+        if decision.eligible { prompt(visit) }
       }
-      if !changes.isEmpty {refreshConfirmations()}
-      if changes.contains(where:{$0.0 == "visit_departure" || $0.0 == "visit_gap"}) {crossChecks.drain()}
+      if !changes.isEmpty { refreshConfirmations() }
+      if changes.contains(where: { $0.0 == "visit_departure" || $0.0 == "visit_gap" }) { crossChecks.drain() }
       saveDetector()
-      if now-fix.timestamp<30,fix.accuracy>=0,fix.accuracy<150,!fix.simulated {
-        refreshStations(around:fix);refreshFences(around:fix)
+      if now - fix.timestamp < 30, fix.accuracy >= 0, fix.accuracy < 150, !fix.simulated {
+        refreshStations(around: fix)
+        refreshFences(around: fix)
       }
     }
-    applyMode();checkMotion();sync()
+    applyMode()
+    checkMotion()
+    sync()
   }
   private func handleMotion(_ value:CMMotionActivity) {
     guard enabled else{return}

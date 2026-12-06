@@ -54,10 +54,13 @@ test('predictive system integration: simulator probe proves native MapKit routin
     assert.equal(report.token, token);
     assert.ok(report.scenarioCount >= 3);
     assert.equal(report.passedScenarioCount, report.scenarioCount);
+    assert.equal(report.scenarios.length, report.scenarioCount);
 
-    for (const scenario of report.scenarios || []) {
+    for (const scenario of report.scenarios) {
         t.diagnostic(`${scenario.name}: expected=${scenario.expectedStationId} got=${scenario.recommendation?.stationId || 'none'} steps=${scenario.routeStepCount}`);
         assert.equal(scenario.pass, true, `${scenario.name} should pass in the simulator probe`);
+        assert.ok(scenario.expectedStationId);
+        assert.equal(scenario.recommendation?.stationId, scenario.expectedStationId);
         assert.ok(scenario.routeStepCount > 0, `${scenario.name} should include real MapKit steps`);
         assert.ok(scenario.lookaheadMeters >= 5_000, `${scenario.name} should project a meaningful ahead fetch`);
         assert.equal(
@@ -67,7 +70,7 @@ test('predictive system integration: simulator probe proves native MapKit routin
         );
         assert.ok(Array.isArray(scenario.mergedStations) && scenario.mergedStations.length > 0, `${scenario.name} should merge stations`);
         assert.ok(
-            scenario.mergedStations.some(station => Number.isFinite(Number(station.maneuverPenaltyPrice))),
+            scenario.mergedStations.some(station => Number.isFinite(station.maneuverPenaltyPrice)),
             `${scenario.name} should annotate route maneuver penalties`
         );
     }

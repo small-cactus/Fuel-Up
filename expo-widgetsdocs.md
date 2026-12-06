@@ -12,9 +12,9 @@ isAlpha: true
 A library to build iOS home screen widgets and Live Activities using Expo UI components.
 iOS
 
-> This library is currently in alpha and subject to breaking changes. It is not available in the Expo Go app, use [development builds](/develop/development-builds/introduction) to try it out.
+> This library is currently in alpha and subject to breaking changes. It is not available in the Expo Go app, use [development builds](https://docs.expo.dev/develop/development-builds/introduction) to try it out.
 
-`expo-widgets` enables the creation of iOS home screen widgets and Live Activities using Expo UI components, without writing native code. It provides a simple API for creating and updating widgets timeline, as well as starting and managing Live Activities. Layout can be built using [`expo/ui`](/versions/latest/sdk/ui/swift-ui) components and modifiers.
+`expo-widgets` enables the creation of iOS home screen widgets and Live Activities using Expo UI components, without writing native code. It provides a simple API for creating and updating widgets timeline, as well as starting and managing Live Activities. Layout can be built using [`expo/ui`](https://docs.expo.dev/versions/latest/sdk/ui/swift-ui) components and modifiers.
 
 ## Installation
 
@@ -22,11 +22,11 @@ iOS
 npx expo install expo-widgets
 ```
 
-If you are installing this in an [existing React Native app](/bare/overview), make sure to [install `expo`](/bare/installing-expo-modules) in your project.
+If you are installing this in an [existing React Native app](https://docs.expo.dev/bare/overview), make sure to [install `expo`](https://docs.expo.dev/bare/installing-expo-modules) in your project.
 
 ## Configuration in app config
 
-You can configure `expo-widgets` using its built-in [config plugin](/config-plugins/introduction) if you use config plugins in your project ([Continuous Native Generation (CNG)](/workflow/continuous-native-generation)). The plugin allows you to configure various properties that cannot be set at runtime and require building a new app binary to take effect.
+You can configure `expo-widgets` using its built-in [config plugin](https://docs.expo.dev/config-plugins/introduction) if you use config plugins in your project ([Continuous Native Generation (CNG)](https://docs.expo.dev/workflow/continuous-native-generation)). The plugin allows you to configure various properties that cannot be set at runtime and require building a new app binary to take effect.
 
 ### Example app.json with config plugin
 
@@ -144,13 +144,13 @@ const MyWidget = (props: WidgetBase<MyWidgetProps>) => {
 export default createWidget('MyWidget', MyWidget);
 ```
 
-The widget name (`'MyWidget'`) must match the `name` field in your widget configuration in the [app config](/workflow/configuration).
+The widget name (`'MyWidget'`) must match the `name` field in your widget configuration in the [app config](https://docs.expo.dev/workflow/configuration).
 
 #### Basic widget
 
 An effective way to update a widget is to use the `updateSnapshot` method. This creates a widget timeline with a single entry that displays immediately.
 
-The example below continues from [Creating widget](/versions/latest/sdk/widgets#prerequisite-creating-widget).
+The example below continues from [Creating widget](https://docs.expo.dev/versions/latest/sdk/widgets#prerequisite-creating-widget).
 
 ```tsx
 import MyWidget from './MyWidget';
@@ -163,7 +163,7 @@ MyWidget.updateSnapshot({ count: 5 });
 
 Use `updateTimeline` method to schedule widget updates at specific time. System will automatically update the widget based on the timeline.
 
-The example below continues from [Creating widget](/versions/latest/sdk/widgets#prerequisite-creating-widget).
+The example below continues from [Creating widget](https://docs.expo.dev/versions/latest/sdk/widgets#prerequisite-creating-widget).
 
 ```tsx
 import MyWidget from './MyWidget';
@@ -286,7 +286,7 @@ export default createLiveActivity('DeliveryActivity', DeliveryActivity);
 
 #### Starting a Live Activity
 
-The example below continues from [Creating Live Activity](/versions/latest/sdk/widgets#prerequisite-creating-live-activity).
+The example below continues from [Creating Live Activity](https://docs.expo.dev/versions/latest/sdk/widgets#prerequisite-creating-live-activity).
 
 ```tsx
 import { Image, Text, VStack } from '@expo/ui/swift-ui';
@@ -315,7 +315,7 @@ export default App;
 
 #### Updating a Live Activity
 
-The example below continues from [Starting a Live Activity](/versions/latest/sdk/widgets#starting-a-live-activity).
+The example below continues from [Starting a Live Activity](https://docs.expo.dev/versions/latest/sdk/widgets#starting-a-live-activity).
 
 ```tsx
 import { LiveActivity } from 'expo-widgets';

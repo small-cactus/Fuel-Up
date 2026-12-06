@@ -26,7 +26,6 @@ for (const fuelType of grades) {
     if (endpoint === 'gas-prices') assert.equal(result.source, 'national-cache');
     if (endpoint !== 'gas-prices' && !attempt && body.forceRefresh) {
       assert.equal(result.source, 'live');
-      if (endpoint === 'gas-prices') assert.ok(result.summary.persistedLiveRowCount > 0, 'Live history must persist');
     }
     console.log(JSON.stringify({ fuelType, source: result.source, stations: result.quotes.length,
       milliseconds: Math.round(performance.now() - start), summary: result.summary }));

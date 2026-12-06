@@ -72,6 +72,7 @@ test('parent bounds contain all merge-capable price pill targets', () => {
     });
     const targets = buildOutsidePriceTargets(baseQuotes, mapRegion, SCREEN_WIDTH, SCREEN_HEIGHT);
 
+    assert.deepEqual(targets.map(target => target.stationId), ['station-2', 'station-3']);
     assert.ok(bounds.width >= 240);
     assert.ok(bounds.height >= 80);
 
@@ -105,6 +106,7 @@ test('merge duplicates spawn 1:1 from outside target positions', () => {
     const outsideTargets = buildOutsidePriceTargets(toCluster.quotes, mapRegion, SCREEN_WIDTH, SCREEN_HEIGHT);
     const outsideById = new Map(outsideTargets.map(target => [String(target.stationId), target]));
 
+    assert.deepEqual(sequence.map(step => step.stationId), ['station-2', 'station-3']);
     sequence.forEach(step => {
       const target = outsideById.get(String(step.stationId));
       assert.ok(target);
@@ -114,7 +116,7 @@ test('merge duplicates spawn 1:1 from outside target positions', () => {
   });
 });
 
-test('merge accumulator increments strictly in serial order', () => {
+test('each incoming station moves to the accumulator in order', () => {
   const fromCluster = {
     quotes: [baseQuotes[0]],
     averageLat: baseQuotes[0].latitude,
@@ -134,13 +136,10 @@ test('merge accumulator increments strictly in serial order', () => {
     screenHeight: SCREEN_HEIGHT,
   });
 
-  assert.equal(sequence.length, 2);
-  sequence.forEach((step, index) => {
-    assert.equal(step.sequenceIndex, index);
-  });
-
-  const increments = sequence.map((_, index) => index + 1);
-  assert.deepEqual(increments, [1, 2]);
+  assert.deepEqual(sequence.map(step => [step.stationId, step.sequenceIndex, step.endX, step.endY]), [
+    ['station-2', 0, COLLAPSED_OFFSET, 0],
+    ['station-3', 1, COLLAPSED_OFFSET, 0],
+  ]);
 });
 
 test('split duplicate starts at +n origin and moves toward detached quote targets', () => {
@@ -181,10 +180,10 @@ test('split handoff tolerances stay at strict hard limits', () => {
   assert.ok(tolerance.contentDelta <= 0.01);
 });
 
-test('grouping-by-touch remains stable across zoom levels', () => {
+test('zooming in separates a price-ordered cluster into its three stations', () => {
   const groupedAcrossZoom = mapRegions.map(mapRegion => (
     groupByTouch({
-      stationQuotes: baseQuotes,
+      stationQuotes: [...baseQuotes].reverse(),
       mapRegion,
       screenWidth: SCREEN_WIDTH,
       screenHeight: SCREEN_HEIGHT,
@@ -192,12 +191,12 @@ test('grouping-by-touch remains stable across zoom levels', () => {
     })
   ));
 
-  groupedAcrossZoom.forEach(clusters => {
-    assert.ok(clusters.length >= 1);
-    clusters.forEach(cluster => {
-      const prices = cluster.quotes.map(quote => quote.price);
-      const sortedPrices = [...prices].sort((left, right) => left - right);
-      assert.deepEqual(prices, sortedPrices);
-    });
-  });
+  const membership = groupedAcrossZoom.map(clusters =>
+    clusters.map(cluster => cluster.quotes.map(quote => quote.stationId))
+  );
+  assert.deepEqual(membership, [
+    [['station-1', 'station-2', 'station-3']],
+    [['station-1', 'station-2', 'station-3']],
+    [['station-1'], ['station-2'], ['station-3']],
+  ]);
 });

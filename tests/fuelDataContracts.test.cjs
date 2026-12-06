@@ -146,10 +146,9 @@ test('Barchart payload normalizes and filters to the requested fuel type', () =>
         },
     });
 
-    assert.ok(Array.isArray(quotes));
+    assert.deepEqual(quotes.map(quote => quote.stationId), ['A1']);
     const quote = quotes[0];
     assert.equal(quote.providerId, 'barchart');
-    assert.equal(quote.stationId, 'A1');
     assert.equal(quote.stationName, 'Speedway');
     assert.equal(quote.price, 3.099);
     assert.equal(quote.isEstimated, false);

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
 import { incidentCode, validateRepairPaths, deployWithRollback, candidateSource } from '../scripts/fuel-repair/policy.mjs';
 test('repair scope protects tests, migrations, worker and credentials', () => {
   for (const file of ['tests/gasPricesFunction.test.mjs', 'package.json', '.env', 'scripts/fuel-repair/worker.mjs', 'supabase/migrations/new.sql']) {
@@ -19,16 +21,44 @@ test('production verification failure deploys previous code and reports failure'
   assert.deepEqual(events, ['deploy','verify','rollback']);
 });
 test('successful production verification never rolls back', async () => {
-  await deployWithRollback({ deploy: async()=>{}, verify: async()=>{}, rollback: async()=>assert.fail('Unexpected rollback') });
+  const events = [];
+  await deployWithRollback({
+    deploy: async () => events.push('deploy'),
+    verify: async () => events.push('verify'),
+    rollback: async () => events.push('rollback'),
+  });
+  assert.deepEqual(events, ['deploy', 'verify']);
 });
 test('failed rollback remains a reported deployment failure', async () => {
   await assert.rejects(deployWithRollback({deploy:async()=>{throw Error('Deploy failed');},verify:async()=>{},rollback:async()=>{throw Error('Unavailable');}}), /rollback also failed/);
 });
 
-test('candidate wrapper enforces a private secret and read-only service mode', () => {
-  const source = candidateSource('Deno.serve(async (request: Request) => { getGasPrices({ input, db, csrf }); });');
-  assert.match(source, /probeOnly: true/);
-  assert.match(source, /x-fuel-repair-secret/);
-  assert.match(source, /status: 401/);
+test('candidate wrapper refuses unauthorized probes and forces authorized calls into read-only mode', async () => {
+  const entry = 'Deno.serve(async (request: Request) => { return getGasPrices({ input, db, csrf }); });';
+  const source = ts.transpile(candidateSource(entry), { target: ts.ScriptTarget.ES2022 });
+  const calls = [];
+  let handler;
+  let secret;
+  runInNewContext(source, {
+    Response,
+    Deno: {
+      serve: callback => { handler = callback; },
+      env: { get: name => name === 'FUEL_REPAIR_SECRET' ? secret : undefined },
+    },
+    input: {}, db: {}, csrf: null,
+    getGasPrices: options => {
+      calls.push(options);
+      return new Response('ok');
+    },
+  });
+  const request = value => new Request('https://example.test', {
+    headers: value ? { 'x-fuel-repair-secret': value } : {},
+  });
+  assert.equal((await handler(request())).status, 401);
+  secret = 'test-only';
+  assert.equal((await handler(request('wrong'))).status, 401);
+  assert.equal(calls.length, 0);
+  assert.equal((await handler(request(secret))).status, 200);
+  assert.deepEqual(calls.map(options => options.probeOnly), [true]);
   assert.throws(() => candidateSource('Deno.serve(() => {});'));
 });

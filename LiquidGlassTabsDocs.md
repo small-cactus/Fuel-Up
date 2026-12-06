@@ -12,13 +12,13 @@ Learn how to use the native tabs layout in Expo Router.
 
 > Native tabs is in alpha and is available in SDK 54 and later. Its API is subject to change.
 
-Tabs are a common way to navigate between different sections of an app. In Expo Router, you can use different tab layouts, depending on your needs. This guide covers the native tabs. Unlike the [other tabs layout](/router/advanced/tabs#multiple-tab-layouts), native tabs use the native system tab bar.
+Tabs are a common way to navigate between different sections of an app. In Expo Router, you can use different tab layouts, depending on your needs. This guide covers the native tabs. Unlike the [other tabs layout](https://docs.expo.dev/router/advanced/tabs#multiple-tab-layouts), native tabs use the native system tab bar.
 
 For other tab layouts see:
 
-[Custom tabs](/router/advanced/custom-tabs) — See custom tabs if your app requires a fully custom design that is not possible using system tabs.
+[Custom tabs](https://docs.expo.dev/router/advanced/custom-tabs) — See custom tabs if your app requires a fully custom design that is not possible using system tabs.
 
-[JavaScript tabs](/router/advanced/tabs) — See JavaScript tabs if you already use React Navigation's tabs.
+[JavaScript tabs](https://docs.expo.dev/router/advanced/tabs) — See JavaScript tabs if you already use React Navigation's tabs.
 
 ## Get started
 
@@ -280,7 +280,7 @@ export default function TabLayout() {
 
 ## Customizing the tab bar
 
-Since the native tab layout's appearance varies by platform, the customization options are also different. For all customization options, see the [API reference for `NativeTabs`](/versions/latest/sdk/router-native-tabs).
+Since the native tab layout's appearance varies by platform, the customization options are also different. For all customization options, see the [API reference for `NativeTabs`](https://docs.expo.dev/versions/latest/sdk/router-native-tabs).
 
 ## Advanced
 
@@ -495,7 +495,7 @@ export default function SearchIndex() {
 
 #### Tab bar minimize behavior
 
-To implement the minimized behavior on the tab bar, you can use [`minimizeBehavior`](/versions/latest/sdk/router-native-tabs#minimizebehavior) prop on `NativeTabs`. In the example below, the tab bar is minimized when scrolling down.
+To implement the minimized behavior on the tab bar, you can use [`minimizeBehavior`](https://docs.expo.dev/versions/latest/sdk/router-native-tabs#minimizebehavior) prop on `NativeTabs`. In the example below, the tab bar is minimized when scrolling down.
 
 ```tsx
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
@@ -588,7 +588,7 @@ const styles = StyleSheet.create({
 
 ### Disabling keyboard avoidance on Android
 
-By default, when the keyboard is displayed on Android, the native tabs automatically adjust to avoid being obscured. You can disable this behavior by changing the [`android.softwareKeyboardLayoutMode`](/versions/latest/config/app#softwarekeyboardlayoutmode) property to `pan` in your app config file:
+By default, when the keyboard is displayed on Android, the native tabs automatically adjust to avoid being obscured. You can disable this behavior by changing the [`android.softwareKeyboardLayoutMode`](https://docs.expo.dev/versions/latest/config/app#softwarekeyboardlayoutmode) property to `pan` in your app config file:
 
 ```json
 {
@@ -831,9 +831,9 @@ const styles = StyleSheet.create({
 });
 ```
 
-[Custom tabs](/router/advanced/custom-tabs) — Learn more about customizing headless tabs from expo-router/ui.
+[Custom tabs](https://docs.expo.dev/router/advanced/custom-tabs) — Learn more about customizing headless tabs from expo-router/ui.
 
-[Platform-specific extensions](/router/advanced/platform-specific-modules) — Learn how platform-specific file extensions like .web.tsx work in Expo Router.
+[Platform-specific extensions](https://docs.expo.dev/router/advanced/platform-specific-modules) — Learn how platform-specific file extensions like .web.tsx work in Expo Router.
 
 ## Migrating native tabs from SDK 54 to 55
 
@@ -841,7 +841,7 @@ SDK 55 changes how you access tab bar item components. Instead of importing `Ico
 
 ## Migrating from JavaScript tabs
 
-Native tabs are not designed to be a drop-in replacement for [JavaScript tabs](/router/advanced/tabs). The native tabs are constrained to the native platform behavior, whereas the JavaScript tabs can be customized more freely. If you aren't interested in the native platform behavior, you can continue using the JavaScript tabs.
+Native tabs are not designed to be a drop-in replacement for [JavaScript tabs](https://docs.expo.dev/router/advanced/tabs). The native tabs are constrained to the native platform behavior, whereas the JavaScript tabs can be customized more freely. If you aren't interested in the native platform behavior, you can continue using the JavaScript tabs.
 
 ### Use `Trigger` instead of `Screen`
 
@@ -861,7 +861,7 @@ The tab bar is transparent on iOS 18 and earlier
 
 On iOS 18 and earlier, the native tab bar becomes transparent when scrolling to the end of a scrollable content. This means that it will become transparent when you scroll to the end of a `ScrollView` or when you render a static `View`.
 
-You can use the [`disableTransparentOnScrollEdge`](/versions/latest/sdk/router-native-tabs#disabletransparentonscrolledge) prop to disable this behavior.
+You can use the [`disableTransparentOnScrollEdge`](https://docs.expo.dev/versions/latest/sdk/router-native-tabs#disabletransparentonscrolledge) prop to disable this behavior.
 
 ```tsx
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
@@ -936,7 +936,7 @@ export default function TabLayout() {
 
 **Alternative for specific background colors:**
 
-If you need a specific background color that doesn't match the default themes, you can use the [`contentStyle`](/versions/latest/sdk/router-native-tabs#contentstyle) prop on `NativeTabs.Trigger`:
+If you need a specific background color that doesn't match the default themes, you can use the [`contentStyle`](https://docs.expo.dev/versions/latest/sdk/router-native-tabs#contentstyle) prop on `NativeTabs.Trigger`:
 
 ```tsx
 <NativeTabs.Trigger name="index" contentStyle={{ backgroundColor: '#1a1a2e' }}>
@@ -1016,11 +1016,11 @@ The tabs move around, sometimes being on top of the screen when rendering on iPa
 
 No support for nested native tabs
 
-Native tabs cannot be nested inside other native tabs. You can still nest [JavaScript tabs](/router/advanced/tabs) inside native tabs.
+Native tabs cannot be nested inside other native tabs. You can still nest [JavaScript tabs](https://docs.expo.dev/router/advanced/tabs) inside native tabs.
 
 Limited support for FlatList
 
-[FlatList](https://reactnative.dev/docs/flatlist) integration with native tabs has limitations. Features like scroll-to-top and minimize-on-scroll aren't supported. Additionally, detecting scroll edges may fail, causing the tab bar to appear transparent. To fix this, use the [`disableTransparentOnScrollEdge`](/versions/latest/sdk/router-native-tabs#disabletransparentonscrolledge) prop.
+[FlatList](https://reactnative.dev/docs/flatlist) integration with native tabs has limitations. Features like scroll-to-top and minimize-on-scroll aren't supported. Additionally, detecting scroll edges may fail, causing the tab bar to appear transparent. To fix this, use the [`disableTransparentOnScrollEdge`](https://docs.expo.dev/versions/latest/sdk/router-native-tabs#disabletransparentonscrolledge) prop.
 
 ```tsx
 import { NativeTabs } from 'expo-router/unstable-native-tabs';

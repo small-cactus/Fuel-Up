@@ -19,8 +19,10 @@ This runtime is the app-side background backend for predictive fueling.
   Connects the runtime to background location, geofences, notification responses, and Live Activity interactions.
 
 - `src/lib/predictiveFuelingRuntime.js`
-  Owns the state machine:
-  location payload -> ahead fetch -> recommender -> pending/active recommendation -> notification/live activity/geofence actions.
+  Handles each location update, fetches stations ahead, and advances recommendations through the pending and active states. It coordinates notifications, Live Activities, and geofences.
+
+- [Predictive recommender](src/lib/predictiveRecommender.js)
+  Exposes the public recommendation API. The [implementation](src/lib/predictiveRecommender/) groups trip context, station scoring, recommendation selection, session state, defaults, and shared math by responsibility.
 
 - `src/lib/predictiveFuelingProfileStore.js`
   Persists learned visit history, inferred fill-up history, odometer, and miles-since-last-fill.
