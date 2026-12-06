@@ -91,8 +91,10 @@ width and height, and the height of the main lettering. The central 92% of ink
 on each axis defines that main body. Marks move toward a common 23-point
 optical target, with limits on enlargement and reduction. The entire sticker
 must still fit, including small details outside the main lettering. All sizing
-runs once during artwork preparation. The card scales the canvas with text
-size and reserves a common column for the outlined ordinal rank.
+runs once during artwork preparation. The final export trims the transparent
+columns on each side of the sticker to one source pixel and keeps the full
+canvas height. The card uses each sticker’s resulting width, with a six-point
+gap between the rank, logo, and rating at the default text size.
 The native card adds a slight shadow in both appearances. Verify the alpha
 margins and white edges with `python3 -m unittest discover -s tests -p test_station_wordmark_artwork.py`.
 Check `node --test tests/clusterLabCards.test.mjs` and inspect the card in

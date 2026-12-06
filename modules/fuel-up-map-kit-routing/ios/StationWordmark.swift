@@ -15,10 +15,12 @@ struct StationWordmark: ExpoSwiftUI.View {
 
   var body: some View {
     if let image = OnboardingAssets.image("wordmark-" + props.artwork + ".png") {
+      let height = 36 * props.scale
+      let width = min(props.slotWidth, height * image.size.width / image.size.height)
       Image(uiImage: image)
         .resizable()
         .scaledToFit()
-        .frame(width: props.slotWidth, height: 36 * props.scale)
+        .frame(width: width, height: height)
         .shadow(color: .black.opacity(0.20), radius: 0.65 * props.scale, y: 0.55 * props.scale)
         .accessibilityLabel(props.stationName)
     } else {

@@ -32,7 +32,7 @@ class StationWordmarkArtworkTest(unittest.TestCase):
                 values = ImageChops.darker(ImageChops.darker(r, g), b).histogram(mask=rim)
                 self.assertGreater(sum(values[240:]) / sum(values), 0.85)
 
-    def test_logo_ink_centers_agree_with_the_card_center(self):
+    def test_logo_width_hugs_the_sticker_and_ink_stays_vertically_centered(self):
         def vertical_center(mask):
             pixels = mask.tobytes()
             rows = [sum(pixels[i:i + mask.width]) for i in range(0, len(pixels), mask.width)]
@@ -40,15 +40,15 @@ class StationWordmarkArtworkTest(unittest.TestCase):
 
         for path in BUNDLE.glob("wordmark-*.png"):
             with self.subTest(asset=path.name), Image.open(path) as sticker:
-                self.assertEqual(sticker.size, (368, 144))
+                self.assertEqual(sticker.height, 144)
                 red, green, blue, alpha = sticker.split()
+                left, _, right, _ = alpha.getbbox()
+                self.assertEqual((left, sticker.width - right), (1, 1))
                 contrast = ImageOps.invert(ImageChops.darker(red, ImageChops.darker(green, blue)))
                 ink = ImageChops.multiply(alpha, contrast.point(lambda value: min(255, 5 * value)))
                 self.assertIsNotNone(ink.getbbox())
                 # One source pixel equals a quarter point at the default card size.
                 self.assertAlmostEqual(vertical_center(ink), sticker.height / 2, delta=1)
-                self.assertAlmostEqual(vertical_center(ink.transpose(Image.Transpose.TRANSPOSE)),
-                                       sticker.width / 2, delta=1)
 
     def test_size_matching_enlarges_light_marks_and_reduces_heavy_ones(self):
         sys.path.insert(0, str(REPO / "scripts/brand-assets"))

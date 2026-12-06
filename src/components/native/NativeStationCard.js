@@ -12,7 +12,6 @@ import {
     fixedSize,
     font,
     foregroundStyle,
-    frame,
     glassEffect,
     layoutPriority,
     lineLimit,
@@ -106,15 +105,15 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
         </Text>
     );
 
-    const rankColumnWidth = 42 * scale;
-    const wordmarkWidth = Math.max(1, Math.min(92 * scale, titleWidth - rankColumnWidth - 2 * scale));
+    const stickerSpacing = 6 * scale;
+    const wordmarkWidth = Math.max(1, Math.min(92 * scale, titleWidth - (showRankBadge ? 42 * scale + stickerSpacing : 0)));
     const wordmarkView = wordmark && (
         <StationWordmark artwork={wordmark} stationName={name} scale={scale} slotWidth={wordmarkWidth} />
     );
     const rankBadge = showRankBadge ? <StationRankSticker label={formatRankLabel(rank)} scale={scale} /> : null;
     const stationTitle = wordmarkView ? (
-        <HStack alignment="center" spacing={2 * scale}>
-            {rankBadge || <Spacer minLength={0} modifiers={[frame({ width: rankColumnWidth })]} />}
+        <HStack alignment="center" spacing={stickerSpacing}>
+            {rankBadge}
             {wordmarkView}
         </HStack>
     ) : (
@@ -147,7 +146,7 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
                 <VStack alignment="leading" spacing={compact ? 4 : 7} modifiers={[layoutPriority(1)]}>
                     <Header alignment={stacked ? 'leading' : 'top'} spacing={12}>
                         <VStack alignment="leading" spacing={compact ? 3 : 6} modifiers={[layoutPriority(1)]}>
-                            <TitleRow alignment={stacked ? 'leading' : 'center'} spacing={7}>
+                            <TitleRow alignment={stacked ? 'leading' : 'center'} spacing={wordmark && !stacked ? stickerSpacing : 7}>
                                 {!wordmark && rankBadge}
                                 {stationTitle}
                                 {rating && (

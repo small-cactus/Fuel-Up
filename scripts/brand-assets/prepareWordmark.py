@@ -75,6 +75,12 @@ def ink_measurements(image):
     return x, y, optical_size
 
 
+def trim_horizontal_padding(sticker):
+    # Keep the complete antialiased outline and the existing vertical alignment.
+    left, _, right, _ = sticker.getchannel("A").getbbox()
+    return sticker.crop((left - 1, 0, right + 1, sticker.height))
+
+
 def align_sticker(sticker):
     """Balance visible size and center of the lettering while retaining the whole sticker."""
     bounds = sticker.getchannel("A").getbbox()
@@ -95,7 +101,7 @@ def align_sticker(sticker):
         x, y, _ = ink_measurements(sticker)
     canvas = Image.new("RGBA", (width, height))
     canvas.paste(sticker, (round(width / 2 - x), round(height / 2 - y)))
-    return canvas
+    return trim_horizontal_padding(canvas)
 
 
 def prepare(image, *, white_matte=False):
