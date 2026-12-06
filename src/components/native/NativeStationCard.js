@@ -1,4 +1,4 @@
-import { t, relativeTime, distanceText } from '../../localization';
+import { t, language, relativeTime, distanceText } from '../../localization';
 import React from 'react';
 import { recordResearchInteraction } from '../../lib/researchInteractions';
 import { useWindowDimensions } from 'react-native';
@@ -17,7 +17,6 @@ import {
     opacity,
     padding,
     shapes,
-    textCase,
 } from '@expo/ui/swift-ui/modifiers';
 import { getFuelGradeMeta, resolveQuotePriceForFuelGrade } from '../../lib/fuelGrade';
 import { createStationCardPresentation } from '../../lib/stationCardPresentation';
@@ -25,6 +24,17 @@ import { createStationCardPresentation } from '../../lib/stationCardPresentation
 const PRICE_BLUE_LIGHT = '#007AFF';
 const PRICE_BLUE_DARK = '#0A84FF';
 const GO_BUTTON_GREEN = '#34C759';
+
+function formatRankLabel(rank) {
+    if (language !== 'en') return String(rank);
+    const mod100 = rank % 100;
+    if (mod100 >= 11 && mod100 <= 13) return `${rank}th`;
+    const mod10 = rank % 10;
+    if (mod10 === 1) return `${rank}st`;
+    if (mod10 === 2) return `${rank}nd`;
+    if (mod10 === 3) return `${rank}rd`;
+    return `${rank}th`;
+}
 
 export default function NativeStationCard({ station, rank, fuelGrade, isDark, themeColors, now,
     compact, onNavigate, onGoTelemetry, onLayout, isRefreshing = false, errorMsg, emptyTitle, presentation, getStation }) {
@@ -83,26 +93,26 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
     );
 
     const gradeRow = (
-        <HStack alignment="firstTextBaseline" spacing={6}>
-            <Text modifiers={[
-                font({ size: 11 * scale, weight: 'semibold' }),
-                foregroundStyle(themeColors.textOpacity),
-                textCase('uppercase'),
-                fixedSize({ horizontal: false, vertical: true }),
-            ]}>
-                {t(grade.label)}
-            </Text>
-            {grade.octane !== grade.label && (
-                <Text modifiers={[
-                    font({ size: 10 * scale, weight: 'medium' }),
-                    foregroundStyle(themeColors.textOpacity),
-                    fixedSize({ horizontal: false, vertical: true }),
-                ]}>
-                    {grade.octane}
-                </Text>
-            )}
-        </HStack>
+        <Text modifiers={text(12, 'medium', themeColors.textOpacity)}>
+            {t(grade.label)}{grade.octane !== grade.label ? ` ${grade.octane}` : ''}
+        </Text>
     );
+
+    const isTopThree = Number.isFinite(rank) && rank >= 1 && rank <= 3;
+    const medalColor = rank === 1 ? themeColors.text : rank === 2 ? '#8f8f8f' : '#CD7F32';
+    const rankBadge = showRankBadge ? (
+        <HStack alignment="center" spacing={0} modifiers={[fixedSize()]}>
+            {isTopThree && <Image systemName="laurel.leading" size={26 * scale} color={medalColor} />}
+            <Text modifiers={[
+                font({ size: (isTopThree ? 15 : 13) * scale, weight: 'semibold', design: 'rounded' }),
+                foregroundStyle(isTopThree ? medalColor : themeColors.textOpacity),
+                fixedSize({ horizontal: true, vertical: true }),
+            ]}>
+                {formatRankLabel(rank)}
+            </Text>
+            {isTopThree && <Image systemName="laurel.trailing" size={26 * scale} color={medalColor} />}
+        </HStack>
+    ) : null;
 
     return (
         <Host
@@ -125,17 +135,7 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
                     <Header alignment={stacked ? 'leading' : 'top'} spacing={12}>
                         <VStack alignment="leading" spacing={compact ? 3 : 6} modifiers={[layoutPriority(1)]}>
                             <TitleRow alignment={stacked ? 'leading' : 'center'} spacing={7}>
-                                {showRankBadge && (
-                                    <Text modifiers={[
-                                        font({ size: 12 * scale, weight: 'heavy' }),
-                                        foregroundStyle(isDark ? '#000000' : '#FFFFFF'),
-                                        padding({ horizontal: 7, vertical: 3 }),
-                                        background(themeColors.text, shapes.roundedRectangle({ cornerRadius: 9, roundedCornerStyle: 'continuous' })),
-                                        fixedSize({ horizontal: true, vertical: true }),
-                                    ]}>
-                                        #{rank}
-                                    </Text>
-                                )}
+                                {rankBadge}
                                 <Text modifiers={[
                                     font({ size: 17 * scale, weight: 'bold' }),
                                     foregroundStyle(themeColors.text),
