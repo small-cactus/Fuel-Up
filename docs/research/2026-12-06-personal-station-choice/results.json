@@ -1,0 +1,681 @@
+{
+  "purchase": {
+    "freeze": "2026-11-11T20:13:58.000240+00:00",
+    "total": {
+      "choices": 47,
+      "users": 4,
+      "with_context": 41,
+      "target_in_candidates": 41,
+      "trainable": 41,
+      "repeat_choices": 43,
+      "priced_target_and_alternative": 0,
+      "two_or_more_prices": 3
+    },
+    "training": {
+      "choices": 32,
+      "users": 3,
+      "with_context": 29,
+      "target_in_candidates": 29,
+      "trainable": 29,
+      "repeat_choices": 29,
+      "priced_target_and_alternative": 0,
+      "two_or_more_prices": 2
+    },
+    "test": {
+      "choices": 15,
+      "users": 3,
+      "with_context": 12,
+      "target_in_candidates": 12,
+      "trainable": 12,
+      "repeat_choices": 14,
+      "priced_target_and_alternative": 0,
+      "two_or_more_prices": 1
+    },
+    "training_targets_not_yet_known": 0,
+    "test_counts_by_user": [
+      13,
+      1,
+      1
+    ],
+    "auxiliary_options": 18,
+    "auxiliary_selected": 18,
+    "mode": "pooled",
+    "C": 0.3,
+    "generic_C": 3.0,
+    "results": {
+      "all": {
+        "nearest": {
+          "n": 15,
+          "users": 3,
+          "top1": 0,
+          "top3": 0,
+          "mrr": 0.0529,
+          "mean_user_top1": 0.0
+        },
+        "lowest_available_price": {
+          "n": 15,
+          "users": 3,
+          "top1": 0,
+          "top3": 0,
+          "mrr": 0.048,
+          "mean_user_top1": 0.0
+        },
+        "habit": {
+          "n": 15,
+          "users": 3,
+          "top1": 6,
+          "top3": 7,
+          "mrr": 0.4758,
+          "mean_user_top1": 0.1538
+        },
+        "generic": {
+          "n": 15,
+          "users": 3,
+          "top1": 1,
+          "top3": 1,
+          "mrr": 0.1345,
+          "mean_user_top1": 0.0256
+        },
+        "personal": {
+          "n": 15,
+          "users": 3,
+          "top1": 6,
+          "top3": 7,
+          "mrr": 0.4435,
+          "mean_user_top1": 0.4615
+        },
+        "paired_top1": {
+          "generic": {
+            "personalized_only": 5,
+            "baseline_only": 0
+          },
+          "nearest": {
+            "personalized_only": 6,
+            "baseline_only": 0
+          },
+          "habit": {
+            "personalized_only": 1,
+            "baseline_only": 1
+          }
+        }
+      },
+      "prior_choice": {
+        "nearest": {
+          "n": 14,
+          "users": 2,
+          "top1": 0,
+          "top3": 0,
+          "mrr": 0.0478,
+          "mean_user_top1": 0.0
+        },
+        "lowest_available_price": {
+          "n": 14,
+          "users": 2,
+          "top1": 0,
+          "top3": 0,
+          "mrr": 0.0425,
+          "mean_user_top1": 0.0
+        },
+        "habit": {
+          "n": 14,
+          "users": 2,
+          "top1": 6,
+          "top3": 7,
+          "mrr": 0.5009,
+          "mean_user_top1": 0.2308
+        },
+        "generic": {
+          "n": 14,
+          "users": 2,
+          "top1": 1,
+          "top3": 1,
+          "mrr": 0.1352,
+          "mean_user_top1": 0.0385
+        },
+        "personal": {
+          "n": 14,
+          "users": 2,
+          "top1": 5,
+          "top3": 6,
+          "mrr": 0.4037,
+          "mean_user_top1": 0.1923
+        },
+        "paired_top1": {
+          "generic": {
+            "personalized_only": 4,
+            "baseline_only": 0
+          },
+          "nearest": {
+            "personalized_only": 5,
+            "baseline_only": 0
+          },
+          "habit": {
+            "personalized_only": 0,
+            "baseline_only": 1
+          }
+        }
+      },
+      "same_training_user": {
+        "nearest": {
+          "n": 14,
+          "users": 2,
+          "top1": 0,
+          "top3": 0,
+          "mrr": 0.0478,
+          "mean_user_top1": 0.0
+        },
+        "lowest_available_price": {
+          "n": 14,
+          "users": 2,
+          "top1": 0,
+          "top3": 0,
+          "mrr": 0.0425,
+          "mean_user_top1": 0.0
+        },
+        "habit": {
+          "n": 14,
+          "users": 2,
+          "top1": 6,
+          "top3": 7,
+          "mrr": 0.5009,
+          "mean_user_top1": 0.2308
+        },
+        "generic": {
+          "n": 14,
+          "users": 2,
+          "top1": 1,
+          "top3": 1,
+          "mrr": 0.1352,
+          "mean_user_top1": 0.0385
+        },
+        "personal": {
+          "n": 14,
+          "users": 2,
+          "top1": 5,
+          "top3": 6,
+          "mrr": 0.4037,
+          "mean_user_top1": 0.1923
+        },
+        "paired_top1": {
+          "generic": {
+            "personalized_only": 4,
+            "baseline_only": 0
+          },
+          "nearest": {
+            "personalized_only": 5,
+            "baseline_only": 0
+          },
+          "habit": {
+            "personalized_only": 0,
+            "baseline_only": 1
+          }
+        }
+      },
+      "covered": {
+        "nearest": {
+          "n": 12,
+          "users": 2,
+          "top1": 0,
+          "top3": 0,
+          "mrr": 0.0662,
+          "mean_user_top1": 0.0
+        },
+        "lowest_available_price": {
+          "n": 12,
+          "users": 2,
+          "top1": 0,
+          "top3": 0,
+          "mrr": 0.06,
+          "mean_user_top1": 0.0
+        },
+        "habit": {
+          "n": 12,
+          "users": 2,
+          "top1": 6,
+          "top3": 7,
+          "mrr": 0.5948,
+          "mean_user_top1": 0.2727
+        },
+        "generic": {
+          "n": 12,
+          "users": 2,
+          "top1": 1,
+          "top3": 1,
+          "mrr": 0.1682,
+          "mean_user_top1": 0.0455
+        },
+        "personal": {
+          "n": 12,
+          "users": 2,
+          "top1": 6,
+          "top3": 7,
+          "mrr": 0.5543,
+          "mean_user_top1": 0.7273
+        },
+        "paired_top1": {
+          "generic": {
+            "personalized_only": 5,
+            "baseline_only": 0
+          },
+          "nearest": {
+            "personalized_only": 6,
+            "baseline_only": 0
+          },
+          "habit": {
+            "personalized_only": 1,
+            "baseline_only": 1
+          }
+        }
+      },
+      "cold": {
+        "nearest": {
+          "n": 1,
+          "users": 1,
+          "top1": 0,
+          "top3": 0,
+          "mrr": 0.125,
+          "mean_user_top1": 0.0
+        },
+        "lowest_available_price": {
+          "n": 1,
+          "users": 1,
+          "top1": 0,
+          "top3": 0,
+          "mrr": 0.125,
+          "mean_user_top1": 0.0
+        },
+        "habit": {
+          "n": 1,
+          "users": 1,
+          "top1": 0,
+          "top3": 0,
+          "mrr": 0.125,
+          "mean_user_top1": 0.0
+        },
+        "generic": {
+          "n": 1,
+          "users": 1,
+          "top1": 0,
+          "top3": 0,
+          "mrr": 0.125,
+          "mean_user_top1": 0.0
+        },
+        "personal": {
+          "n": 1,
+          "users": 1,
+          "top1": 1,
+          "top3": 1,
+          "mrr": 1.0,
+          "mean_user_top1": 1.0
+        },
+        "paired_top1": {
+          "generic": {
+            "personalized_only": 1,
+            "baseline_only": 0
+          },
+          "nearest": {
+            "personalized_only": 1,
+            "baseline_only": 0
+          },
+          "habit": {
+            "personalized_only": 1,
+            "baseline_only": 0
+          }
+        }
+      }
+    }
+  },
+  "directions": {
+    "freeze": "2026-11-27T23:51:38.755040+00:00",
+    "total": {
+      "choices": 219,
+      "users": 116,
+      "with_context": 156,
+      "target_in_candidates": 105,
+      "trainable": 105,
+      "repeat_choices": 103,
+      "priced_target_and_alternative": 15,
+      "two_or_more_prices": 38
+    },
+    "training": {
+      "choices": 153,
+      "users": 95,
+      "with_context": 110,
+      "target_in_candidates": 73,
+      "trainable": 73,
+      "repeat_choices": 58,
+      "priced_target_and_alternative": 0,
+      "two_or_more_prices": 0
+    },
+    "test": {
+      "choices": 66,
+      "users": 28,
+      "with_context": 46,
+      "target_in_candidates": 32,
+      "trainable": 32,
+      "repeat_choices": 45,
+      "priced_target_and_alternative": 15,
+      "two_or_more_prices": 38
+    },
+    "training_targets_not_yet_known": 0,
+    "test_counts_by_user": [
+      8,
+      6,
+      6,
+      5,
+      5,
+      4,
+      3,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "auxiliary_options": 0,
+    "auxiliary_selected": 0,
+    "mode": "individual",
+    "C": 3.0,
+    "generic_C": 0.03,
+    "results": {
+      "all": {
+        "nearest": {
+          "n": 66,
+          "users": 28,
+          "top1": 22,
+          "top3": 27,
+          "mrr": 0.3725,
+          "mean_user_top1": 0.2482
+        },
+        "lowest_available_price": {
+          "n": 66,
+          "users": 28,
+          "top1": 13,
+          "top3": 17,
+          "mrr": 0.2559,
+          "mean_user_top1": 0.1705
+        },
+        "habit": {
+          "n": 66,
+          "users": 28,
+          "top1": 20,
+          "top3": 28,
+          "mrr": 0.3586,
+          "mean_user_top1": 0.2461
+        },
+        "generic": {
+          "n": 66,
+          "users": 28,
+          "top1": 22,
+          "top3": 27,
+          "mrr": 0.3725,
+          "mean_user_top1": 0.2482
+        },
+        "personal": {
+          "n": 66,
+          "users": 28,
+          "top1": 16,
+          "top3": 22,
+          "mrr": 0.3065,
+          "mean_user_top1": 0.214
+        },
+        "paired_top1": {
+          "generic": {
+            "personalized_only": 0,
+            "baseline_only": 6
+          },
+          "nearest": {
+            "personalized_only": 0,
+            "baseline_only": 6
+          },
+          "habit": {
+            "personalized_only": 1,
+            "baseline_only": 5
+          }
+        }
+      },
+      "prior_choice": {
+        "nearest": {
+          "n": 45,
+          "users": 17,
+          "top1": 19,
+          "top3": 24,
+          "mrr": 0.473,
+          "mean_user_top1": 0.3298
+        },
+        "lowest_available_price": {
+          "n": 45,
+          "users": 17,
+          "top1": 12,
+          "top3": 15,
+          "mrr": 0.3311,
+          "mean_user_top1": 0.2507
+        },
+        "habit": {
+          "n": 45,
+          "users": 17,
+          "top1": 17,
+          "top3": 25,
+          "mrr": 0.4527,
+          "mean_user_top1": 0.327
+        },
+        "generic": {
+          "n": 45,
+          "users": 17,
+          "top1": 19,
+          "top3": 24,
+          "mrr": 0.473,
+          "mean_user_top1": 0.3298
+        },
+        "personal": {
+          "n": 45,
+          "users": 17,
+          "top1": 13,
+          "top3": 19,
+          "mrr": 0.3739,
+          "mean_user_top1": 0.2584
+        },
+        "paired_top1": {
+          "generic": {
+            "personalized_only": 0,
+            "baseline_only": 6
+          },
+          "nearest": {
+            "personalized_only": 0,
+            "baseline_only": 6
+          },
+          "habit": {
+            "personalized_only": 1,
+            "baseline_only": 5
+          }
+        }
+      },
+      "same_training_user": {
+        "nearest": {
+          "n": 12,
+          "users": 4,
+          "top1": 4,
+          "top3": 5,
+          "mrr": 0.3819,
+          "mean_user_top1": 0.3333
+        },
+        "lowest_available_price": {
+          "n": 12,
+          "users": 4,
+          "top1": 3,
+          "top3": 3,
+          "mrr": 0.2944,
+          "mean_user_top1": 0.2917
+        },
+        "habit": {
+          "n": 12,
+          "users": 4,
+          "top1": 5,
+          "top3": 6,
+          "mrr": 0.4444,
+          "mean_user_top1": 0.375
+        },
+        "generic": {
+          "n": 12,
+          "users": 4,
+          "top1": 4,
+          "top3": 5,
+          "mrr": 0.3819,
+          "mean_user_top1": 0.3333
+        },
+        "personal": {
+          "n": 12,
+          "users": 4,
+          "top1": 4,
+          "top3": 5,
+          "mrr": 0.3958,
+          "mean_user_top1": 0.3333
+        },
+        "paired_top1": {
+          "generic": {
+            "personalized_only": 0,
+            "baseline_only": 0
+          },
+          "nearest": {
+            "personalized_only": 0,
+            "baseline_only": 0
+          },
+          "habit": {
+            "personalized_only": 0,
+            "baseline_only": 1
+          }
+        }
+      },
+      "covered": {
+        "nearest": {
+          "n": 32,
+          "users": 16,
+          "top1": 22,
+          "top3": 27,
+          "mrr": 0.7682,
+          "mean_user_top1": 0.5573
+        },
+        "lowest_available_price": {
+          "n": 32,
+          "users": 16,
+          "top1": 13,
+          "top3": 17,
+          "mrr": 0.5277,
+          "mean_user_top1": 0.3542
+        },
+        "habit": {
+          "n": 32,
+          "users": 16,
+          "top1": 20,
+          "top3": 28,
+          "mrr": 0.7396,
+          "mean_user_top1": 0.5573
+        },
+        "generic": {
+          "n": 32,
+          "users": 16,
+          "top1": 22,
+          "top3": 27,
+          "mrr": 0.7682,
+          "mean_user_top1": 0.5573
+        },
+        "personal": {
+          "n": 32,
+          "users": 16,
+          "top1": 16,
+          "top3": 22,
+          "mrr": 0.6321,
+          "mean_user_top1": 0.474
+        },
+        "paired_top1": {
+          "generic": {
+            "personalized_only": 0,
+            "baseline_only": 6
+          },
+          "nearest": {
+            "personalized_only": 0,
+            "baseline_only": 6
+          },
+          "habit": {
+            "personalized_only": 1,
+            "baseline_only": 5
+          }
+        }
+      },
+      "cold": {
+        "nearest": {
+          "n": 21,
+          "users": 21,
+          "top1": 3,
+          "top3": 3,
+          "mrr": 0.157,
+          "mean_user_top1": 0.1429
+        },
+        "lowest_available_price": {
+          "n": 21,
+          "users": 21,
+          "top1": 1,
+          "top3": 2,
+          "mrr": 0.0946,
+          "mean_user_top1": 0.0476
+        },
+        "habit": {
+          "n": 21,
+          "users": 21,
+          "top1": 3,
+          "top3": 3,
+          "mrr": 0.157,
+          "mean_user_top1": 0.1429
+        },
+        "generic": {
+          "n": 21,
+          "users": 21,
+          "top1": 3,
+          "top3": 3,
+          "mrr": 0.157,
+          "mean_user_top1": 0.1429
+        },
+        "personal": {
+          "n": 21,
+          "users": 21,
+          "top1": 3,
+          "top3": 3,
+          "mrr": 0.1619,
+          "mean_user_top1": 0.1429
+        },
+        "paired_top1": {
+          "generic": {
+            "personalized_only": 0,
+            "baseline_only": 0
+          },
+          "nearest": {
+            "personalized_only": 0,
+            "baseline_only": 0
+          },
+          "habit": {
+            "personalized_only": 0,
+            "baseline_only": 0
+          }
+        }
+      }
+    },
+    "observed_app_top1": 46,
+    "observed_app_top3": 58
+  }
+}
