@@ -92,7 +92,7 @@ export async function handleInstallationTelemetry({ request, env }) {
   const token = request.headers.get('x-installation-token') || '';
   if (!TOKEN_HEX_RE.test(token)) throw new ServiceError('UNAUTHORIZED', 401);
   const raw = await request.text();
-  if (raw.length > 350_000) throw new ServiceError('TOO_LARGE', 413);
+  if (raw.length > 512_000) throw new ServiceError('TOO_LARGE', 413);
   let body;
   try {
     body = JSON.parse(raw);
@@ -167,7 +167,7 @@ export async function handleInstallationTelemetry({ request, env }) {
   }
 
   const day = nowIso.slice(0, 10);
-  const batchKey = `telemetry/events/${day}/${id}-${nowMs}.json.gz`;
+  const batchKey = `telemetry/events/${day}/${id}-${nowMs}-${crypto.randomUUID().slice(0, 8)}.json.gz`;
   const incomingProfile = body?.profile && typeof body.profile === 'object' ? body.profile : {};
   const incomingPrefs =
     incomingProfile.latestPreferences && typeof incomingProfile.latestPreferences === 'object'

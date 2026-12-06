@@ -74,11 +74,22 @@ import UIKit
       return
     }
     do {
-      let events = try store.events(pending: true, limit: 50)
+      var events = try store.events(pending: true, limit: 50)
       guard !events.isEmpty else { return }
-      let values = try JSONSerialization.jsonObject(with: JSONEncoder().encode(events))
-      let body: [String: Any] = ["installationId": identity.id, "profile": InstallationProfile.snapshot(), "events": values]
-      try JSONSerialization.data(withJSONObject: body).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+      let profile = InstallationProfile.snapshot()
+      // Cap serialized batch payload <= 280 KB so a batch of large events can never hit 413 TOO_LARGE.
+      var encodedBody = Data()
+      while !events.isEmpty {
+        let values = try JSONSerialization.jsonObject(with: JSONEncoder().encode(events))
+        let body: [String: Any] = ["installationId": identity.id, "profile": profile, "events": values]
+        let candidate = try JSONSerialization.data(withJSONObject: body)
+        if candidate.count <= 280_000 || events.count == 1 {
+          encodedBody = candidate
+          break
+        }
+        events = Array(events.prefix(max(1, events.count / 2)))
+      }
+      try encodedBody.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
       var request = URLRequest(url: URL(string: "https://fuel-up-api-alpha.antmannacho.workers.dev/functions/v1/installation-telemetry")!)
       request.httpMethod = "POST"; request.setValue("application/json", forHTTPHeaderField: "Content-Type")
       request.setValue(identity.token, forHTTPHeaderField: "x-installation-token")

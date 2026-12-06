@@ -194,6 +194,10 @@ import CoreLocation
       if payload["lowPowerMode"] == nil { payload["lowPowerMode"] = ProcessInfo.processInfo.isLowPowerModeEnabled }
       if payload["thermalState"] == nil { payload["thermalState"] = InstallationProfile.thermalStateLabel() }
     }
+    // Truncate overlong string values cleanly instead of dropping the entire event.
+    for (k, v) in payload {
+      if let s = v as? String, s.count > 240 { payload[k] = String(s.prefix(240)) }
+    }
     // All payloads are small structured facts, never full provider/UI objects.
     guard InstallationEventPolicy.accepts(kind, payload), JSONSerialization.isValidJSONObject(payload),
           let encoded = try? JSONSerialization.data(withJSONObject: payload),
