@@ -14,6 +14,7 @@ import {
   handleMemberships,
   handlePushToken,
 } from './appEndpoints.mjs';
+import { handleConfig, handleUnifiedHealth } from './config.mjs';
 
 const BASE_HEADERS = {
   'Content-Type': 'application/json',
@@ -68,6 +69,18 @@ export default {
       if (request.method === 'GET' && url.pathname === '/stats') {
         const stats = await handleStats({ env });
         return jsonResponse(stats, { cacheControl: 'no-store' });
+      }
+
+      // Unified single-request service health check
+      if ((request.method === 'GET' || request.method === 'HEAD') && url.pathname === '/v1/health') {
+        const health = await handleUnifiedHealth({ env, cache });
+        return jsonResponse(health, { cacheControl: 'no-store' });
+      }
+
+      // Server-driven runtime app configuration (overridable via R2 config/v1.json)
+      if (request.method === 'GET' && url.pathname === '/v1/config') {
+        const config = await handleConfig({ env, cache });
+        return jsonResponse(config, { cacheControl: 'public, max-age=300' });
       }
 
       // Health check aliases compatible with serviceChecks.js
@@ -127,6 +140,7 @@ export default {
         const key = url.pathname.slice('/internal/r2/'.length);
         const allowed =
           key === 'manifest.json' ||
+          key === 'config/v1.json' ||
           key === 'memberships/v1/by-state.json' ||
           /^tiles\/v[12]\/-?\d+\/-?\d+\.json\.gz$/.test(key) ||
           /^national\/v1\/[a-z0-9]+-(all|e85)\.json$/.test(key);

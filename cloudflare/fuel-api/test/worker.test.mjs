@@ -299,7 +299,8 @@ test('normalizes Postgres space-separated +00 timestamps to strict Hermes-compat
   });
   assert.equal(nearby.localHistoryByStation['75'].length, 3);
   assert.equal(nearby.localHistoryByStation['75'][0][1], '2026-12-04T00:13:13.787Z');
-  assert.equal(nearby.localTrends.averagePricesByDay[0].date, '2026-12-04T00:13:13.787Z');
+  assert.equal(nearby.localTrends.averagePricesByDay[0].date, '2026-12-04T00:00:00.000Z');
+  assert.equal(nearby.localTrends.averagePricesByDay[0].latestObservedAt, '2026-12-04T00:13:13.787Z');
   assert.equal(nearby.quotes[0].observedAt, '2026-12-06T05:55:00.123Z');
 
   const history = await handleLocalHistory({
@@ -308,4 +309,72 @@ test('normalizes Postgres space-separated +00 timestamps to strict Hermes-compat
     now,
   });
   assert.equal(history.rows[0].created_at, '2026-12-04T00:13:13.787Z');
+});
+
+test('/v1/config and /v1/health honor R2 config/v1.json overrides and dynamic price maxAgeHours', async () => {
+  const r2 = makeMemoryR2();
+  await r2.put('manifest.json', JSON.stringify({ tileCount: 999 }));
+  await r2.put('memberships/v1/by-state.json', JSON.stringify({ FL: ['costco'] }));
+  await r2.put(
+    'config/v1.json',
+    JSON.stringify({
+      prices: { maxAgeHours: 48 },
+      cache: { stationTtlMs: 300000 },
+      healthOverrides: { notifications: false },
+    })
+  );
+  const env = { FUEL_TILES: r2, LIVE_REFRESH_ENABLED: 'false' };
+
+  const cfgRes = await worker.fetch(new Request('https://example.workers.dev/v1/config'), env, { waitUntil() {} });
+  assert.equal(cfgRes.status, 200);
+  const cfg = await cfgRes.json();
+  assert.equal(cfg.prices.maxAgeHours, 48);
+  assert.equal(cfg.cache.stationTtlMs, 300000);
+  assert.equal(cfg.cache.areaTtlMs, 3600000);
+  assert.equal(cfg.healthOverrides, undefined);
+
+  const healthRes = await worker.fetch(new Request('https://example.workers.dev/v1/health'), env, { waitUntil() {} });
+  assert.equal(healthRes.status, 200);
+  const health = await healthRes.json();
+  assert.equal(health.ok, false);
+  assert.equal(health.services.prices.ok, true);
+  assert.equal(health.services.memberships.ok, true);
+  assert.equal(health.services.notifications.ok, false);
+
+  // Verify 36h-old price passes when server config sets maxAgeHours = 48.
+  const now = Date.parse('2026-12-06T06:00:00Z');
+  const coords = tileCoordsForPoint(28.5383, -81.3792);
+  const key = tileKey(coords.latIdx, coords.lonIdx);
+  await r2.put(
+    key,
+    await gzipJson({
+      v: 2,
+      key,
+      updatedAt: '2026-12-06T05:55:00Z',
+      liveRefreshedAt: '2026-12-06T05:55:00Z',
+      days: ['2026-12-06'],
+      stations: [
+        packStationEntry({
+          observedAt: '2026-12-06T05:55:00Z',
+          station: {
+            id: '5555',
+            name: 'Rural Stop',
+            latitude: 28.54,
+            longitude: -81.38,
+            address: { line1: '1 Hwy', locality: 'Orlando', region: 'FL', postalCode: '32801' },
+            prices: [{ fuelProduct: 'regular_gas', credit: { price: 3.15, postedTime: '2026-12-04T18:00:00Z' } }],
+          },
+          daily: {},
+        }),
+      ],
+    })
+  );
+  const nearby = await handleNearby({
+    input: { latitude: 28.5383, longitude: -81.3792, radiusMiles: 5, fuelType: 'regular' },
+    env,
+    now,
+  });
+  assert.equal(nearby.quotes.length, 1);
+  assert.equal(nearby.quotes[0].stationId, '5555');
+  assert.equal(nearby.summary.priceMaxAgeMs, 48 * 3600 * 1000);
 });

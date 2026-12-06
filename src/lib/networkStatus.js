@@ -31,14 +31,81 @@ function createNetworkStatus({ timeoutMs } = {}) {
         configureHealthChecks(checks) { healthChecks = checks; },
         async checkServices({ onlyUnhealthy = false } = {}) {
             if (snapshot.connected === false) return;
-            await Promise.all(snapshot.services.filter(service => !service.pending &&
-                (!onlyUnhealthy || service.status !== 'responding')).map(async ({ id }) => {
+            const targets = snapshot.services.filter(service => !service.pending &&
+                (!onlyUnhealthy || service.status !== 'responding'));
+            if (targets.length === 0) return;
+            if (typeof healthChecks.all === 'function') {
+                if (retrying.has('__all__')) return;
+                retrying.add('__all__');
+                try { await healthChecks.all(targets.map(service => service.id)); }
+                catch { /* probeUnifiedHealth reports per-service status. */ }
+                finally { retrying.delete('__all__'); }
+                return;
+            }
+            await Promise.all(targets.map(async ({ id }) => {
                 const check = healthChecks[id];
                 if (!check || retrying.has(id)) return;
                 retrying.add(id);
                 try { await check(); } catch { /* Each monitored check publishes its own result. */ }
                 finally { retrying.delete(id); }
             }));
+        },
+        async probeUnifiedHealth(input, init, transport = globalThis.fetch, targetIds = SERVICES.map(s => s.id)) {
+            const ids = Array.isArray(targetIds) && targetIds.length ? targetIds : SERVICES.map(s => s.id);
+            const requestId = ++requestSequence;
+            const controller = new AbortController();
+            const startedAt = Date.now();
+            const duration = timeoutMs ?? apiRequestTimeout(input, init);
+            ids.forEach((id) => {
+                latestRequest.set(id, requestId);
+                report(id, 'pending', { startedAt, deadlineAt: startedAt + duration });
+            });
+            let timedOut = false;
+            let rejectAbort;
+            const abortPromise = new Promise((_, reject) => { rejectAbort = reject; });
+            const abort = () => {
+                rejectAbort(Object.assign(new Error('API request timed out'), { name: 'TimeoutError' }));
+                controller.abort();
+            };
+            const timer = setTimeout(() => { timedOut = true; abort(); }, duration);
+            const reportTargets = (statusForId) => {
+                ids.forEach((id) => {
+                    if (latestRequest.get(id) === requestId) {
+                        report(id, statusForId(id));
+                    }
+                });
+            };
+            try {
+                const response = await Promise.race([transport(input, { ...init, signal: controller.signal }), abortPromise]);
+                const okHttp = Boolean(response && response.status >= 200 && response.status < 300);
+                if (!okHttp) {
+                    reportTargets(() => 'unresponsive');
+                    return response;
+                }
+                let body = null;
+                try {
+                    if (typeof response.json === 'function') body = await response.json();
+                    else if (typeof response.text === 'function') {
+                        const raw = await response.text();
+                        body = raw ? JSON.parse(raw) : null;
+                    }
+                } catch { body = null; }
+                const serviceMap = body?.services && typeof body.services === 'object' ? body.services : null;
+                reportTargets((id) => {
+                    if (serviceMap && Object.prototype.hasOwnProperty.call(serviceMap, id)) {
+                        const entry = serviceMap[id];
+                        const ok = typeof entry === 'boolean' ? entry : entry?.ok === true;
+                        return ok ? 'responding' : 'unresponsive';
+                    }
+                    return body?.ok === false ? 'unresponsive' : 'responding';
+                });
+                return response;
+            } catch (error) {
+                reportTargets(() => (timedOut || error?.name !== 'AbortError' ? 'unresponsive' : 'unknown'));
+                throw error;
+            } finally {
+                clearTimeout(timer);
+            }
         },
         async retryFailedReads() {
             if (snapshot.connected === false) return;

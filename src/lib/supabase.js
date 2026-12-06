@@ -44,8 +44,9 @@ const hasSupabaseConfig = Boolean(supabaseUrl && supabaseAnonKey);
 
 let supabase = null;
 
-const { getFuelApiUrl } = require('./cloudflareApi');
+const { getFuelApiUrl, ensureRemoteConfigFresh } = require('./cloudflareApi');
 const fuelApiUrl = getFuelApiUrl();
+ensureRemoteConfigFresh();
 
 if (hasSupabaseConfig) {
     try {

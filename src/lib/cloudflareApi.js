@@ -1,4 +1,5 @@
 const DEFAULT_FUEL_API_URL = 'https://fuel-up-api-alpha.antmannacho.workers.dev';
+const { getRemoteConfig, refreshRemoteConfig } = require('./remoteConfig');
 
 function getExpoExtra() {
     try {
@@ -15,7 +16,7 @@ function getExpoExtra() {
     }
 }
 
-function getFuelApiUrl() {
+function getBootstrapFuelApiUrl() {
     const extra = getExpoExtra();
     const candidate =
         process.env.EXPO_PUBLIC_FUEL_API_URL ||
@@ -24,9 +25,26 @@ function getFuelApiUrl() {
     return String(candidate || DEFAULT_FUEL_API_URL).trim().replace(/\/+$/, '');
 }
 
-// In-memory store for compact 7-day local history bundled in the single nearby response,
-// so Trends hydrates immediately with zero extra network round-trip.
+function getFuelApiUrl() {
+    const remoteOverride = getRemoteConfig()?.apiBaseUrl;
+    if (remoteOverride) return remoteOverride;
+    return getBootstrapFuelApiUrl();
+}
+
+function ensureRemoteConfigFresh() {
+    try {
+        const { apiTransport } = require('./apiTransport');
+        void refreshRemoteConfig({
+            baseUrl: getBootstrapFuelApiUrl(),
+            fetchImpl: apiTransport?.fetch || globalThis.fetch,
+        });
+    } catch { /* ignore in minimal test envs */ }
+}
+
+// In-memory store for compact 7-day local history AND server-computed localTrends bundled
+// in the single nearby response, so Trends hydrates immediately with zero extra round-trip.
 const bundledLocalHistory = new Map();
+const bundledLocalTrends = new Map();
 const MAX_BUNDLED_ENTRIES = 24;
 
 function bundledHistoryKey({ latitude, longitude, radiusMiles, fuelType, requiresE85 = false }) {
@@ -51,11 +69,31 @@ function getBundledLocalHistory(query, maxAgeMs = 5 * 60 * 1000) {
     return entry.rows;
 }
 
+function rememberBundledLocalTrends(query, localTrends) {
+    if (!localTrends || typeof localTrends !== 'object') return;
+    const key = bundledHistoryKey(query);
+    if (bundledLocalTrends.size >= MAX_BUNDLED_ENTRIES && !bundledLocalTrends.has(key)) {
+        const oldestKey = bundledLocalTrends.keys().next().value;
+        if (oldestKey) bundledLocalTrends.delete(oldestKey);
+    }
+    bundledLocalTrends.set(key, { localTrends, receivedAt: Date.now() });
+}
+
+function getBundledLocalTrends(query, maxAgeMs = 5 * 60 * 1000) {
+    const entry = bundledLocalTrends.get(bundledHistoryKey(query));
+    if (!entry) return null;
+    const age = Date.now() - entry.receivedAt;
+    if (age < 0 || age > maxAgeMs) return null;
+    return entry.localTrends;
+}
+
 function clearBundledLocalHistory() {
     bundledLocalHistory.clear();
+    bundledLocalTrends.clear();
 }
 
 async function invokeFuelApi(path, body = null, { method = 'POST', signal, serviceId } = {}) {
+    ensureRemoteConfigFresh();
     const baseUrl = getFuelApiUrl();
     const url = `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
     const init = {
@@ -97,10 +135,14 @@ async function invokeGasPrices(body, { signal } = {}) {
 
 module.exports = {
     DEFAULT_FUEL_API_URL,
+    getBootstrapFuelApiUrl,
     getFuelApiUrl,
+    ensureRemoteConfigFresh,
     invokeFuelApi,
     invokeGasPrices,
     rememberBundledLocalHistory,
     getBundledLocalHistory,
+    rememberBundledLocalTrends,
+    getBundledLocalTrends,
     clearBundledLocalHistory,
 };

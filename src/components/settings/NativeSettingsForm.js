@@ -18,6 +18,7 @@ import { t, languageName } from '../../localization';
 import { GlassForm as Form, GlassSection as Section } from '../../../modules/fuel-up-glass';
 import React from 'react';
 import { Linking } from 'react-native';
+import { getRemoteConfig } from '../../lib/remoteConfig';
 import { nativeResearchOwnsTracking } from '../../lib/drivingResearchPolicy';
 import {
     Button,
@@ -246,10 +247,10 @@ export default function NativeSettingsForm({
                 </Section>
                 <Section>
                     <SettingsLink title={t("Support")} systemImage="questionmark.circle"
-                        onPress={() => Linking.openURL('https://sites.google.com/view/fuel-up-gas/support')}
+                        onPress={() => Linking.openURL(getRemoteConfig()?.links?.supportUrl || 'https://sites.google.com/view/fuel-up-gas/support')}
                         testID="settings-support" />
                     <SettingsLink title={t("Privacy Policy")} systemImage="hand.raised"
-                        onPress={() => Linking.openURL('https://sites.google.com/view/fuel-up-gas/home')}
+                        onPress={() => Linking.openURL(getRemoteConfig()?.links?.privacyPolicyUrl || 'https://sites.google.com/view/fuel-up-gas/home')}
                         testID="settings-privacy-policy" />
                 </Section>
             </Form>

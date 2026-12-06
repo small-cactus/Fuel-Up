@@ -16,11 +16,34 @@ import {
   unpackStationRow,
 } from './tiles.mjs';
 import { refreshTileLive, shouldLiveRefreshTile } from './liveRefresh.mjs';
+import { loadRuntimeConfig } from './config.mjs';
 
 const TILE_CACHE_URL_PREFIX = 'https://fuel-up-tiles.local/';
 const TILE_EDGE_CACHE_SECONDS = 300;
 const NATIONAL_EDGE_CACHE_SECONDS = 300;
 const LOCAL_HISTORY_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const DEFAULT_PRICE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+function isFreshWithin(price, postedAt, now, maxAgeMs) {
+  if (maxAgeMs === DEFAULT_PRICE_MAX_AGE_MS) return isFreshReportedPrice(price, postedAt, now);
+  const posted = Date.parse(postedAt || '');
+  return Number.isFinite(price) && price > 0 && Number.isFinite(posted) && posted <= now && now - posted <= maxAgeMs;
+}
+
+function filterStationByMaxAge(station, now, maxAgeMs) {
+  if (maxAgeMs === DEFAULT_PRICE_MAX_AGE_MS) return freshReportedStation(station, now);
+  const offersE85 = station.offersE85 === true || (station.prices || []).some((entry) => entry.fuelProduct === 'e85');
+  return {
+    ...station,
+    offersE85,
+    prices: (station.prices || [])
+      .map((entry) => {
+        const fresh = (payment) => (isFreshWithin(payment?.price, payment?.postedTime, now, maxAgeMs) ? payment : null);
+        return { ...entry, credit: fresh(entry.credit), cash: fresh(entry.cash) };
+      })
+      .filter((entry) => entry.credit || entry.cash),
+  };
+}
 
 export async function loadTile(key, { env, cache = null, bypassCache = false }) {
   const cacheUrl = `${TILE_CACHE_URL_PREFIX}${key}`;
@@ -84,7 +107,7 @@ function collectTileEntries(tiles, input) {
   return entries;
 }
 
-function buildLocalTrendRowsFromEntries(matchedEntries, fuelType, now) {
+function buildLocalTrendRowsFromEntries(matchedEntries, fuelType, now, maxAgeMs = DEFAULT_PRICE_MAX_AGE_MS) {
   const product = FUEL_PRODUCT_BY_TYPE[fuelType];
   if (!product) return [];
   const cutoffMs = now - LOCAL_HISTORY_MAX_AGE_MS;
@@ -103,7 +126,7 @@ function buildLocalTrendRowsFromEntries(matchedEntries, fuelType, now) {
       const postedTime = normalizeIsoTimestamp(rawPostedTime);
       const observedMs = Date.parse(observedAt || '');
       if (!Number.isFinite(observedMs) || observedMs < cutoffMs || observedMs > now) continue;
-      if (!isFreshReportedPrice(price, postedTime, observedMs)) continue;
+      if (!isFreshWithin(price, postedTime, observedMs, maxAgeMs)) continue;
       rows.push({
         station_id: String(station.id),
         station_name: station.name || '',
@@ -170,7 +193,8 @@ export function buildCompactLocalTrends(rows, visibleStationIds) {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([day, b]) => ({
       day,
-      date: b.latestAt,
+      date: `${day}T00:00:00.000Z`,
+      latestObservedAt: b.latestAt,
       price: Number((b.sum / b.count).toFixed(4)),
       stationCount: b.count,
     }));
@@ -194,6 +218,9 @@ export function buildCompactLocalTrends(rows, visibleStationIds) {
 
 export async function handleNearby({ input: rawInput, env, ctx = null, cache = null, fetchImpl = fetch, now = Date.now() }) {
   const input = validateInput(rawInput);
+  const runtimeCfg = await loadRuntimeConfig({ env, cache });
+  const maxAgeHours = Number(runtimeCfg?.prices?.maxAgeHours);
+  const priceMaxAgeMs = Number.isFinite(maxAgeHours) && maxAgeHours > 0 ? maxAgeHours * 60 * 60 * 1000 : DEFAULT_PRICE_MAX_AGE_MS;
   const tileSpecs = tilesForCircle(input.latitude, input.longitude, input.radiusMiles);
   const loadedTiles = await Promise.all(
     tileSpecs.map((spec) => loadTile(spec.key, { env, cache, bypassCache: input.forceRefresh }))
@@ -241,7 +268,7 @@ export async function handleNearby({ input: rawInput, env, ctx = null, cache = n
         data: {
           locationBySearchTerm: {
             stations: {
-              results: matched.map(({ entry }) => freshReportedStation(entry.station, now)),
+              results: matched.map(({ entry }) => filterStationByMaxAge(entry.station, now, priceMaxAgeMs)),
             },
           },
         },
@@ -254,13 +281,19 @@ export async function handleNearby({ input: rawInput, env, ctx = null, cache = n
       observedAt: observed.get(quote.stationId) || null,
       distanceMiles: calculateDistanceMiles(input, quote),
     }))
-    .map((quote) => visibleReportedQuote(quote, now))
+    .map((quote) => {
+      if (priceMaxAgeMs === DEFAULT_PRICE_MAX_AGE_MS) return visibleReportedQuote(quote, now);
+      if (quote?.providerTier === 'station' && !quote.isEstimated && isFreshWithin(quote.price, quote.updatedAt, now, priceMaxAgeMs)) {
+        return quote;
+      }
+      return visibleReportedQuote(quote, now);
+    })
     .filter(Boolean)
     .filter((quote) => quote.distanceMiles <= input.radiusMiles && (!input.requiresE85 || quote.offersE85 === true));
 
   const times = matched.map(({ entry }) => entry.observedAt).filter(Boolean).sort();
   const visibleIds = new Set(quotes.map((q) => String(q.stationId)));
-  const trendRows = buildLocalTrendRowsFromEntries(matched, input.fuelType, now);
+  const trendRows = buildLocalTrendRowsFromEntries(matched, input.fuelType, now, priceMaxAgeMs);
   const localTrends = buildCompactLocalTrends(trendRows, visibleIds);
   const localHistoryByStation = buildCompactHistoryForBundle(trendRows, visibleIds);
 
@@ -275,7 +308,8 @@ export async function handleNearby({ input: rawInput, env, ctx = null, cache = n
       quoteCount: quotes.length,
       oldestObservedAt: times[0] || null,
       newestObservedAt: times.at(-1) || null,
-      pricePolicy: 'reported-last-24-hours',
+      pricePolicy: `reported-last-${Math.round(priceMaxAgeMs / 3600000)}-hours`,
+      priceMaxAgeMs,
       edgeTilesRead: tileSpecs.length,
       liveRefreshQueued,
     },
@@ -284,10 +318,13 @@ export async function handleNearby({ input: rawInput, env, ctx = null, cache = n
 
 export async function handleLocalHistory({ input: rawInput, env, cache = null, now = Date.now() }) {
   const input = validateInput(rawInput);
+  const runtimeCfg = await loadRuntimeConfig({ env, cache });
+  const maxAgeHours = Number(runtimeCfg?.prices?.maxAgeHours);
+  const priceMaxAgeMs = Number.isFinite(maxAgeHours) && maxAgeHours > 0 ? maxAgeHours * 60 * 60 * 1000 : DEFAULT_PRICE_MAX_AGE_MS;
   const tileSpecs = tilesForCircle(input.latitude, input.longitude, input.radiusMiles);
   const loadedTiles = await Promise.all(tileSpecs.map((spec) => loadTile(spec.key, { env, cache })));
   const matched = collectTileEntries(loadedTiles, input);
-  const rows = buildLocalTrendRowsFromEntries(matched, input.fuelType, now);
+  const rows = buildLocalTrendRowsFromEntries(matched, input.fuelType, now, priceMaxAgeMs);
 
   return {
     version: 1,

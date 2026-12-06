@@ -1,6 +1,7 @@
 import { rankStationQuotes } from '../../lib/stationPreferences.js';
 import { supabase, isRealSupabaseModule } from '../../lib/supabase.js';
-import { invokeGasPrices, getBundledLocalHistory, clearBundledLocalHistory } from '../../lib/cloudflareApi.js';
+import { invokeGasPrices, getBundledLocalHistory, getBundledLocalTrends, clearBundledLocalHistory } from '../../lib/cloudflareApi.js';
+import { getRemoteConfig, getPriceMaxAgeMs } from '../../lib/remoteConfig.js';
 import { buildVisibleStations } from '../../lib/visibleStations.js';
 import { buildFuelSearchRequestKey } from '../../lib/fuelSearchState.js';
 const { refreshFuelPriceSnapshot, getCachedFuelPriceSnapshot, getInFlightFuelPriceSnapshot } = require('./index');
@@ -100,6 +101,10 @@ export async function fetchTrendData({
     requiresE85 = false,
 }) {
     const query = { latitude, longitude, radiusMiles, fuelType, requiresE85 };
+    const remoteCfg = getRemoteConfig();
+    const snapshotReuseMs = Number(remoteCfg?.cache?.trendsSnapshotReuseMs) > 0
+        ? Number(remoteCfg.cache.trendsSnapshotReuseMs)
+        : 5 * 60000;
     // Home has just loaded this exact area. Reuse that snapshot instead of
     // independently selecting from a second response on a tab switch.
     const latestSnapshot = async () => {
@@ -107,12 +112,13 @@ export async function fetchTrendData({
         const sharedRequest = getInFlightFuelPriceSnapshot?.(query);
         if (sharedRequest) return (await sharedRequest).snapshot;
         const age = Date.now() - Date.parse(cached?.fetchedAt);
-        if (cached && age >= 0 && age < 5 * 60000) return cached;
+        if (cached && age >= 0 && age < snapshotReuseMs) return cached;
         return (await refreshFuelPriceSnapshot(query)).snapshot;
     };
     const snapshot = await latestSnapshot();
     const useMockSupabase = !isRealSupabaseModule && typeof supabase?.functions?.invoke === 'function';
-    const bundledRows = useMockSupabase ? null : getBundledLocalHistory(query);
+    const bundledRows = useMockSupabase ? null : getBundledLocalHistory(query, snapshotReuseMs);
+    const serverLocalTrends = useMockSupabase ? null : getBundledLocalTrends(query, snapshotReuseMs);
     let historyRows = bundledRows;
     if (!Array.isArray(historyRows)) {
         const history = useMockSupabase
@@ -123,11 +129,29 @@ export async function fetchTrendData({
         }
         historyRows = history.data.rows;
     }
+    const allowedTrendProviders = remoteCfg?.trends?.allowedProviders;
+    const isAllowedTrendProvider = (providerId) => {
+        const id = String(providerId || '').trim().toLowerCase();
+        if (!id || id === 'estimate' || id === 'predicted') return false;
+        if (Array.isArray(allowedTrendProviders) && allowedTrendProviders.length > 0) {
+            return allowedTrendProviders.includes(id);
+        }
+        return true;
+    };
+    const priceMaxAgeMs = getPriceMaxAgeMs();
+    const isRowFresh = (row, observedMs) => {
+        if (priceMaxAgeMs === 24 * 60 * 60 * 1000) {
+            return isFreshReportedPrice(row.price, row.updated_at_source, observedMs);
+        }
+        const posted = Date.parse(row.updated_at_source || '');
+        return Number.isFinite(row.price) && row.price > 0 && Number.isFinite(posted) &&
+            posted <= observedMs && observedMs - posted <= priceMaxAgeMs;
+    };
     // The server projects original, fresh-at-observation payment prices from
     // complete archived sweeps. Never use adjusted legacy station_prices values.
-    const rawRows = historyRows.filter(row => row.provider_id === 'gasbuddy' && row.fuel_type === fuelType &&
+    const rawRows = historyRows.filter(row => isAllowedTrendProvider(row.provider_id) && row.fuel_type === fuelType &&
         Number.isFinite(Date.parse(row.created_at)) && Date.parse(row.created_at) <= Date.now() &&
-        isFreshReportedPrice(row.price, row.updated_at_source, Date.parse(row.created_at)))
+        isRowFresh(row, Date.parse(row.created_at)))
         .map(row => ({ ...row, timestampMs: Date.parse(row.created_at) }))
         .sort((a, b) => a.timestampMs - b.timestampMs);
     const rankedLatestQuotes = buildVisibleStations(snapshot, {
@@ -162,22 +186,45 @@ export async function fetchTrendData({
         date: Number.isFinite(Date.parse(snapshot?.fetchedAt)) ? snapshot.fetchedAt : new Date().toISOString(),
         price: rankedLatestQuotes.reduce((sum, quote) => sum + quote.price, 0) / rankedLatestQuotes.length,
     };
+    // Prefer server-computed trend series when no client-only station filters are active,
+    // so trend math (smoothing, medians, windows) can evolve server-side without an app update.
+    const hasCustomStationFilters =
+        Number(minimumRating) > 0 ||
+        (Array.isArray(preferredBrands) && preferredBrands.length > 0) ||
+        (Array.isArray(fuelMemberships) && fuelMemberships.length > 0);
+    const serverSeries =
+        !hasCustomStationFilters &&
+        remoteCfg?.trends?.preferServerSeries !== false &&
+        Array.isArray(serverLocalTrends?.averagePricesByDay)
+            ? serverLocalTrends.averagePricesByDay
+                .map(point => ({ date: point?.date, price: Number(point?.price) }))
+                .filter(point => Number.isFinite(Date.parse(point.date || '')) && Number.isFinite(point.price) && point.price > 0)
+            : [];
     // Only occupied observation buckets. No estimates or synthetic history.
-    const averagePricesByDay = buildAveragePriceTrendSeries(displayedRows);
+    const averagePricesByDay = serverSeries.length > 0 ? serverSeries : buildAveragePriceTrendSeries(displayedRows);
     const hasHistoricalTrendSeries = averagePricesByDay.length >= 2;
     const trendSeriesMode = averagePricesByDay.length ? 'historical' : 'empty';
 
     // Determine overall area trend
     let overallTrend = null;
     if (hasHistoricalTrendSeries && averagePricesByDay.length >= 2) {
-        const firstPrice = averagePricesByDay[0].price;
-        const lastPrice = averagePricesByDay[averagePricesByDay.length - 1].price;
-        const delta = lastPrice - firstPrice;
-        overallTrend = {
-            delta,
-            isIncrease: delta > 0,
-            isDecrease: delta < 0
-        };
+        if (serverSeries.length >= 2 && serverLocalTrends?.overallTrend && Number.isFinite(Number(serverLocalTrends.overallTrend.delta))) {
+            const delta = Number(serverLocalTrends.overallTrend.delta);
+            overallTrend = {
+                delta,
+                isIncrease: delta > 0,
+                isDecrease: delta < 0,
+            };
+        } else {
+            const firstPrice = averagePricesByDay[0].price;
+            const lastPrice = averagePricesByDay[averagePricesByDay.length - 1].price;
+            const delta = lastPrice - firstPrice;
+            overallTrend = {
+                delta,
+                isIncrease: delta > 0,
+                isDecrease: delta < 0
+            };
+        }
     }
 
     // Observed per-station history for comparison.

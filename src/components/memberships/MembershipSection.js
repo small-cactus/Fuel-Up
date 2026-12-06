@@ -1,7 +1,7 @@
 import { GlassSection as Section } from '../../../modules/fuel-up-glass';
 import React, { useRef } from 'react';
 import { Toggle, Text, ProgressView, Button } from '@expo/ui/swift-ui';
-import { FUEL_MEMBERSHIPS } from '../../lib/fuelMemberships';
+import { getFuelMembershipsCatalog } from '../../lib/fuelMemberships';
 import useMembershipOptions from './useMembershipOptions';
 
 const EMPTY = [];
@@ -10,7 +10,7 @@ export default function MembershipSection({ coordinate, isActive = true, hidden 
     const selection = useRef(selected);
     selection.current = selected;
     // A move never discards a saved membership. Keep saved options editable.
-    const options = FUEL_MEMBERSHIPS.filter(option => ids.includes(option.id) || selected.includes(option.id));
+    const options = getFuelMembershipsCatalog().filter(option => ids.includes(option.id) || selected.includes(option.id));
     // Keep discovery mounted while searching; clearing search must not geocode again.
     if (hidden) return null;
     return (

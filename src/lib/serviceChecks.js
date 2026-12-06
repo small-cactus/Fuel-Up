@@ -1,20 +1,26 @@
-// Every outage row has a bounded, read-only check even before its screen is used.
-// HEAD checks execute the real database query without downloading private rows.
+// Single server-driven health probe (GET /v1/health) so the backend owns
+// per-service health without forcing the client to know legacy REST/RPC paths.
 function createServiceChecks({ url, key, monitor, transport }) {
-    const headers = { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
-    const check = (serviceId, path, init = {}) => () => monitor.fetch(`${url}${path}`,
-        { ...init, headers }, transport, { serviceId, healthCheck: true });
+    const baseUrl = String(url || '').replace(/\/+$/, '');
+    const headers = {
+        Accept: 'application/json',
+        ...(key ? { apikey: key, Authorization: `Bearer ${key}` } : {}),
+    };
+    const resolveBaseUrl = () => {
+        try {
+            const { getRemoteConfig } = require('./remoteConfig');
+            return getRemoteConfig()?.apiBaseUrl || baseUrl;
+        } catch {
+            return baseUrl;
+        }
+    };
     return {
-        prices: check('prices', '/functions/v1/gas-prices', {
-            method: 'POST', body: JSON.stringify({ scope: 'national', fuelType: 'regular' }),
-        }),
-        history: check('history', '/rest/v1/station_prices?select=station_id&limit=1', { method: 'HEAD' }),
-        memberships: check('memberships', '/rest/v1/rpc/fuel_memberships_for_state', {
-            method: 'POST', body: JSON.stringify({ p_state: 'FL' }),
-        }),
-        notifications: check('notifications', '/rest/v1/push_tokens?select=token&limit=1', { method: 'HEAD' }),
-        research: check('research', '/functions/v1/driving-research/health'),
-        account: check('account', '/auth/v1/health'),
+        all: (targetIds) => monitor.probeUnifiedHealth(
+            `${resolveBaseUrl()}/v1/health`,
+            { method: 'GET', headers },
+            transport,
+            targetIds
+        ),
     };
 }
 module.exports = { createServiceChecks };

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import useNearbyBrands from '../../components/brands/useNearbyBrands';
 import useMembershipOptions from '../../components/memberships/useMembershipOptions';
-import { FUEL_MEMBERSHIPS } from '../../lib/fuelMemberships';
+import { getFuelMembershipsCatalog } from '../../lib/fuelMemberships';
 import { buildStationBrandOptions } from '../../lib/stationPreferences';
 import { MAX_SEARCH_RADIUS_MILES } from '../../lib/fuelSearchState';
 
@@ -16,7 +16,7 @@ export default function useNativeOnboardingData(coordinate, choices) {
             latitude: quote.latitude, longitude: quote.longitude })),
         brands: buildStationBrandOptions(nearby.quotes, { ...coordinate, radiusMiles: choices.searchRadiusMiles,
             fuelGrade: choices.preferredOctane, requiresE85: choices.requiresE85 }),
-        memberships: FUEL_MEMBERSHIPS.filter(item => memberships.ids?.includes(item.id)
+        memberships: getFuelMembershipsCatalog().filter(item => memberships.ids?.includes(item.id)
             || choices.fuelMemberships?.includes(item.id)).map(({ id, label }) => ({ id, label })),
         loading: nearby.loading, membershipLoading: memberships.loading,
         error: nearby.error ?? null, membershipError: memberships.error ?? null,
