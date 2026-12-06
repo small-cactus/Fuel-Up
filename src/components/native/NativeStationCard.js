@@ -23,6 +23,7 @@ import {
 import { getFuelGradeMeta, resolveQuotePriceForFuelGrade } from '../../lib/fuelGrade';
 import { createStationCardPresentation } from '../../lib/stationCardPresentation';
 
+const StationRankSticker = requireNativeViewManager('FuelUpMapKitRouting', 'StationRankSticker');
 const StationWordmark = requireNativeViewManager('FuelUpMapKitRouting', 'StationWordmark');
 
 const PRICE_BLUE_LIGHT = '#007AFF';
@@ -105,39 +106,16 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
         </Text>
     );
 
-    const isTopThree = Number.isFinite(rank) && rank >= 1 && rank <= 3;
-    const medalColor = rank === 1 ? themeColors.text : rank === 2 ? '#8f8f8f' : '#CD7F32';
     const rankColumnWidth = 42 * scale;
-    // Reserve the rank column, trailing laurel, and gaps even at large text sizes.
-    const wordmarkWidth = Math.max(1, Math.min(92 * scale, titleWidth - 64 * scale));
+    const wordmarkWidth = Math.max(1, Math.min(92 * scale, titleWidth - rankColumnWidth - 2 * scale));
     const wordmarkView = wordmark && (
         <StationWordmark artwork={wordmark} stationName={name} scale={scale} slotWidth={wordmarkWidth} />
     );
-    const trailingLaurel = isTopThree && <Image systemName="laurel.trailing" size={26 * scale} color={medalColor} />;
-    const rankModifiers = [fixedSize()];
-    if (wordmark) {
-        rankModifiers.push(frame({ width: rankColumnWidth, alignment: 'leading' }));
-    } else if (presentation && !stacked) {
-        rankModifiers.push(frame({ width: 54 * scale, alignment: 'leading' }));
-    }
-    const rankBadge = showRankBadge ? (
-        <HStack alignment="center" spacing={0} modifiers={rankModifiers}>
-            {isTopThree && <Image systemName="laurel.leading" size={26 * scale} color={medalColor} />}
-            <Text modifiers={[
-                font({ size: (isTopThree ? 15 : 13) * scale, weight: 'semibold', design: 'rounded' }),
-                foregroundStyle(isTopThree ? medalColor : themeColors.textOpacity),
-                fixedSize({ horizontal: true, vertical: true }),
-            ]}>
-                {formatRankLabel(rank)}
-            </Text>
-            {!wordmark && trailingLaurel}
-        </HStack>
-    ) : null;
+    const rankBadge = showRankBadge ? <StationRankSticker label={formatRankLabel(rank)} scale={scale} /> : null;
     const stationTitle = wordmarkView ? (
         <HStack alignment="center" spacing={2 * scale}>
             {rankBadge || <Spacer minLength={0} modifiers={[frame({ width: rankColumnWidth })]} />}
             {wordmarkView}
-            {showRankBadge && trailingLaurel}
         </HStack>
     ) : (
         <Text modifiers={[

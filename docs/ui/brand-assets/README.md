@@ -86,9 +86,13 @@ the artwork locally and preserves its proportions inside a common title area.
 The preparation script adds a 1.5-point white outline around the visible ink.
 It measures the center of the colored lettering and emblem, weighting by opacity
 and ignoring the white outline. It places that center at the middle of a shared
-92 × 32 point canvas and scales down only when an edge would otherwise be
-clipped. This runs once during artwork preparation. The card reserves a common
-rank column and scales the canvas with the text size.
+92 × 36 point canvas. Apparent size is estimated from colored area, occupied
+width and height, and the height of the main lettering. The central 92% of ink
+on each axis defines that main body. Marks move toward a common 23-point
+optical target, with limits on enlargement and reduction. The entire sticker
+must still fit, including small details outside the main lettering. All sizing
+runs once during artwork preparation. The card scales the canvas with text
+size and reserves a common column for the outlined ordinal rank.
 The native card adds a slight shadow in both appearances. Verify the alpha
 margins and white edges with `python3 -m unittest discover -s tests -p test_station_wordmark_artwork.py`.
 Check `node --test tests/clusterLabCards.test.mjs` and inspect the card in

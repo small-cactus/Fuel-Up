@@ -18,7 +18,7 @@ struct StationWordmark: ExpoSwiftUI.View {
       Image(uiImage: image)
         .resizable()
         .scaledToFit()
-        .frame(width: props.slotWidth, height: 32 * props.scale)
+        .frame(width: props.slotWidth, height: 36 * props.scale)
         .shadow(color: .black.opacity(0.20), radius: 0.65 * props.scale, y: 0.55 * props.scale)
         .accessibilityLabel(props.stationName)
     } else {

@@ -10,7 +10,8 @@ INK_HEIGHT = 24
 OUTLINE = 1.5
 OUTPUT_SCALE = 4
 SLOT_WIDTH = 92
-SLOT_HEIGHT = 32
+SLOT_HEIGHT = 36
+TARGET_OPTICAL_SIZE = 23  # points, near the median of the US station artwork
 
 
 def clear_white_matte(image):
@@ -40,38 +41,58 @@ def expand_silhouette(alpha, radius):
     return result
 
 
+def ink_measurements(image):
+    red, green, blue, alpha = image.split()
+    contrast = ImageOps.invert(ImageChops.darker(red, ImageChops.darker(green, blue)))
+    ink = ImageChops.multiply(alpha, contrast.point(lambda v: min(255, v * 5)))
+    if not ink.getbbox():
+        ink = alpha
+
+    def axis(mask):
+        pixels = mask.tobytes()
+        masses = [sum(pixels[i:i + mask.width]) for i in range(0, len(pixels), mask.width)]
+        total = sum(masses)
+        center = sum((i + 0.5) * mass for i, mass in enumerate(masses)) / total
+        # Measure the body of the lettering; stray dots and tiny taglines should
+        # affect the fit and centering without setting the apparent size.
+        cumulative = 0
+        low = high = 0
+        for i, mass in enumerate(masses):
+            if cumulative < 0.04 * total <= cumulative + mass:
+                low = i
+            if cumulative < 0.96 * total <= cumulative + mass:
+                high = i
+                break
+            cumulative += mass
+        return center, (high - low + 1) / OUTPUT_SCALE
+
+    x, width = axis(ink.transpose(Image.Transpose.TRANSPOSE))
+    y, height = axis(ink)
+    ink_area = sum(ink.tobytes()) / (255 * OUTPUT_SCALE ** 2)
+    # A weighted geometric mean of three lengths: ink-area diameter (40%),
+    # occupied-box diameter (30%), and lettering height (30%).
+    optical_size = math.sqrt(ink_area) ** 0.4 * math.sqrt(width * height) ** 0.3 * height ** 0.3
+    return x, y, optical_size
+
+
 def align_sticker(sticker):
-    """Center the colored ink on a shared 4x canvas while retaining the entire cut edge."""
-    alpha = sticker.getchannel("A")
-    bounds = alpha.point(lambda v: 255 if v >= 1 else 0).getbbox()
+    """Balance visible size and center of the lettering while retaining the whole sticker."""
+    bounds = sticker.getchannel("A").getbbox()
     if bounds is None:
         raise ValueError("Empty wordmark sticker")
     sticker = sticker.crop(bounds)
-    def ink_center(image):
-        red, green, blue, alpha = image.split()
-        # Saturated yellow and near-black type have equal weight. White edging has none.
-        contrast = ImageOps.invert(ImageChops.darker(red, ImageChops.darker(green, blue)))
-        ink = ImageChops.multiply(alpha, contrast.point(lambda v: min(255, v * 5)))
-        if not ink.getbbox():
-            ink = alpha
-
-        def row_center(mask):
-            pixels = mask.tobytes()
-            rows = [sum(pixels[i:i + mask.width]) for i in range(0, len(pixels), mask.width)]
-            return sum((i + 0.5) * weight for i, weight in enumerate(rows)) / sum(rows)
-
-        return row_center(ink.transpose(Image.Transpose.TRANSPOSE)), row_center(ink)
-
-    x, y = ink_center(sticker)
+    x, y, optical_size = ink_measurements(sticker)
     width, height = SLOT_WIDTH * OUTPUT_SCALE, SLOT_HEIGHT * OUTPUT_SCALE
-    # Fit both sides of an asymmetric mark without moving its optical center.
-    scale = min(1, (width / 2 - 2) / max(x, sticker.width - x),
+    # Limit optical corrections to protect fine type and compact emblems. The
+    # full asymmetric silhouette must still fit on both sides of its center.
+    desired = max(0.78, min(1.38, TARGET_OPTICAL_SIZE / optical_size))
+    scale = min(desired, (width / 2 - 2) / max(x, sticker.width - x),
                 (height / 2 - 2) / max(y, sticker.height - y))
     size = tuple(max(1, round(d * scale)) for d in sticker.size)
     if size != sticker.size:
         sticker = sticker.resize(size, Image.Resampling.LANCZOS)
         # Downsampling changes small letters and the relative weight of fine print.
-        x, y = ink_center(sticker)
+        x, y, _ = ink_measurements(sticker)
     canvas = Image.new("RGBA", (width, height))
     canvas.paste(sticker, (round(width / 2 - x), round(height / 2 - y)))
     return canvas

@@ -50,6 +50,7 @@ public final class FuelUpMapKitRoutingModule: Module {
       AsyncFunction("showAll") { (view: ClusterLabMapView) in view.showAll() }
     }
 
+    View(StationRankSticker.self)
     View(StationWordmark.self)
 
     View(NativeLaunchSplashView.self) {

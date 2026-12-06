@@ -1,11 +1,13 @@
 """Run with Pillow installed when changing the bundled station wordmarks."""
 from pathlib import Path
+import sys
 import unittest
 
 from PIL import Image, ImageChops, ImageFilter, ImageOps
 
 
-BUNDLE = (Path(__file__).resolve().parents[1] / "modules/fuel-up-map-kit-routing"
+REPO = Path(__file__).resolve().parents[1]
+BUNDLE = (REPO / "modules/fuel-up-map-kit-routing"
           / "ios/Resources/StationWordmarks")
 
 
@@ -38,7 +40,7 @@ class StationWordmarkArtworkTest(unittest.TestCase):
 
         for path in BUNDLE.glob("wordmark-*.png"):
             with self.subTest(asset=path.name), Image.open(path) as sticker:
-                self.assertEqual(sticker.size, (368, 128))
+                self.assertEqual(sticker.size, (368, 144))
                 red, green, blue, alpha = sticker.split()
                 contrast = ImageOps.invert(ImageChops.darker(red, ImageChops.darker(green, blue)))
                 ink = ImageChops.multiply(alpha, contrast.point(lambda value: min(255, 5 * value)))
@@ -47,3 +49,21 @@ class StationWordmarkArtworkTest(unittest.TestCase):
                 self.assertAlmostEqual(vertical_center(ink), sticker.height / 2, delta=1)
                 self.assertAlmostEqual(vertical_center(ink.transpose(Image.Transpose.TRANSPOSE)),
                                        sticker.width / 2, delta=1)
+
+    def test_size_matching_enlarges_light_marks_and_reduces_heavy_ones(self):
+        sys.path.insert(0, str(REPO / "scripts/brand-assets"))
+        try:
+            from prepareWordmark import align_sticker
+        finally:
+            sys.path.pop(0)
+
+        def visible_area(sticker):
+            return sum(sticker.getchannel("A").tobytes()) / 255
+
+        small = Image.new("RGBA", (64, 64), "navy")
+        large = Image.new("RGBA", (200, 96), "navy")
+        balanced_small = visible_area(align_sticker(small))
+        balanced_large = visible_area(align_sticker(large))
+        self.assertGreater(balanced_small, visible_area(small))
+        self.assertLess(balanced_large, visible_area(large))
+        self.assertLess(balanced_large / balanced_small, 2)
