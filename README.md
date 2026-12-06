@@ -52,12 +52,15 @@ Other entry points include [predictive fueling](PredictiveFuelingBackend.md), [l
 
 | Command | Coverage |
 | --- | --- |
-| `npm test` | Default host suite for app state, Home, prices and related behavior |
+| `npm test` | Everyday checks for Home launch, device location, cached prices, reported-price freshness, fuel grades and search radius |
+| `npm run test:extended` | Everyday checks plus the previous host suite and price API monitor regression checks |
 | `npm run test:fuel-cloud` | Generated module parity, price contracts, cache and repair behavior |
 | `npm run test:trends` | Local and national Trends |
 | `npm run test:predictive` | Predictive fueling, route selection and simulation |
 | `npm run test:cluster` | Cluster animation math and the live iOS simulator probe |
 | `npm run test:cluster:native` | Native map routing, camera persistence, map launch and cluster lab probes |
+
+The [price API monitor](scripts/price-api-monitor/README.md) starts a Codex repair session when the app’s nearby-price request fails continuously for over a minute.
 
 For cluster split/merge changes, run the default suite and the live cluster gate. The simulator setup, measurements and pass criteria are in the [cluster probe specification](Agents.md#cluster-probe-test-spec). Additional focused commands are in [package.json](package.json).
 
