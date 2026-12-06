@@ -1,0 +1,37 @@
+{
+  "sampledAt": "2026-12-06T02:46:56.591Z",
+  "project": "vjindchxfebaltbslqwc",
+  "elapsedSeconds": 10.28,
+  "rebooted": false,
+  "countersAdvanced": false,
+  "limitation": "Metrics did not advance; cached samples cannot establish an idle or healthy interval.",
+  "memoryBytes": {
+    "total": 953237504,
+    "available": 515289088,
+    "free": 35442688,
+    "cached": 537821184,
+    "buffers": 6451200,
+    "swapTotal": 1073737728,
+    "swapFree": 941117440
+  },
+  "swapInPages": null,
+  "swapOutPages": null,
+  "swapInBytesAt4KiB": null,
+  "swapOutBytesAt4KiB": null,
+  "majorFaults": null,
+  "oomKills": null,
+  "cpuModePercent": null,
+  "cpuIoWaitPercent": null,
+  "disks": {
+    "nvme0n1": {
+      "read_bytes": null,
+      "io_time_seconds": null,
+      "written_bytes": null
+    },
+    "nvme1n1": {
+      "read_bytes": null,
+      "io_time_seconds": null,
+      "written_bytes": null
+    }
+  }
+}

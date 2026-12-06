@@ -1,0 +1,63 @@
+[
+  {
+    "budget": [
+      {
+        "attempts": 74,
+        "batches": 72,
+        "lookups": 145660,
+        "status": "succeeded"
+      }
+    ],
+    "cache": {
+      "published_at": "2026-12-06T02:48:00.07794+00:00",
+      "run_id": 91906,
+      "scopes": 10
+    },
+    "missing_batches": 0,
+    "now": "2026-12-06 02:48:53.15633+00",
+    "partial_hours": [
+      {
+        "archive_bytes": 0,
+        "completed_at": "2026-12-05T03:01:00.373051+00:00",
+        "expected_batches": 72,
+        "expected_stations": 141660,
+        "id": 90498,
+        "missed_batches": 72,
+        "observed_stations": 0,
+        "priced_stations": 0,
+        "slot_at": "2026-12-05T02:00:00+00:00",
+        "status": "partial",
+        "succeeded_batches": 0
+      }
+    ],
+    "regions": [
+      {
+        "execution_region": "us-east-1",
+        "expected_batches": 59,
+        "observed_stations": 117700,
+        "run_id": 91906,
+        "slot_at": "2026-12-06T02:00:00+00:00",
+        "succeeded_batches": 59,
+        "wrong_region_jobs": 0
+      },
+      {
+        "execution_region": "us-west-2",
+        "expected_batches": 4,
+        "observed_stations": 6213,
+        "run_id": 91906,
+        "slot_at": "2026-12-06T02:00:00+00:00",
+        "succeeded_batches": 4,
+        "wrong_region_jobs": 0
+      },
+      {
+        "execution_region": "us-west-1",
+        "expected_batches": 9,
+        "observed_stations": 17747,
+        "run_id": 91906,
+        "slot_at": "2026-12-06T02:00:00+00:00",
+        "succeeded_batches": 9,
+        "wrong_region_jobs": 0
+      }
+    ]
+  }
+]

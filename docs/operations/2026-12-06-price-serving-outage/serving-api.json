@@ -1,0 +1,269 @@
+{
+  "verifiedAt": "2026-12-06T02:46:56.735Z",
+  "checks": [
+    {
+      "city": "Clearwater",
+      "radiusMiles": 2,
+      "stations": 6,
+      "milliseconds": 348,
+      "stationCount": 13,
+      "quoteCount": 6,
+      "oldestObservedAt": "2026-12-06T02:04:04.367+00:00",
+      "newestObservedAt": "2026-12-06T02:13:14.063+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "Clearwater",
+      "radiusMiles": 5,
+      "stations": 34,
+      "milliseconds": 235,
+      "stationCount": 66,
+      "quoteCount": 34,
+      "oldestObservedAt": "2026-12-06T01:14:24.82+00:00",
+      "newestObservedAt": "2026-12-06T02:13:34.127+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "Clearwater",
+      "radiusMiles": 10,
+      "stations": 93,
+      "milliseconds": 225,
+      "stationCount": 166,
+      "quoteCount": 93,
+      "oldestObservedAt": "2026-12-06T01:14:24.82+00:00",
+      "newestObservedAt": "2026-12-06T02:45:18.576+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "Clearwater",
+      "radiusMiles": 15,
+      "stations": 178,
+      "milliseconds": 214,
+      "stationCount": 304,
+      "quoteCount": 178,
+      "oldestObservedAt": "2026-12-06T01:14:24.82+00:00",
+      "newestObservedAt": "2026-12-06T02:45:18.576+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "New York",
+      "radiusMiles": 2,
+      "stations": 0,
+      "milliseconds": 309,
+      "stationCount": 3,
+      "quoteCount": 0,
+      "oldestObservedAt": "2026-12-05T06:45:07.006561+00:00",
+      "newestObservedAt": "2026-12-06T02:14:03.585+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "New York",
+      "radiusMiles": 5,
+      "stations": 58,
+      "milliseconds": 340,
+      "stationCount": 161,
+      "quoteCount": 58,
+      "oldestObservedAt": "2026-12-05T06:45:07.006561+00:00",
+      "newestObservedAt": "2026-12-06T02:45:18.576+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "New York",
+      "radiusMiles": 10,
+      "stations": 234,
+      "milliseconds": 317,
+      "stationCount": 684,
+      "quoteCount": 234,
+      "oldestObservedAt": "2026-12-05T06:45:07.006561+00:00",
+      "newestObservedAt": "2026-12-06T02:45:18.576+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "New York",
+      "radiusMiles": 15,
+      "stations": 468,
+      "milliseconds": 399,
+      "stationCount": 1352,
+      "quoteCount": 468,
+      "oldestObservedAt": "2026-10-01T19:32:34.638+00:00",
+      "newestObservedAt": "2026-12-06T02:45:18.576+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "Los Angeles",
+      "radiusMiles": 2,
+      "stations": 12,
+      "milliseconds": 170,
+      "stationCount": 26,
+      "quoteCount": 12,
+      "oldestObservedAt": "2026-12-06T02:01:05.087+00:00",
+      "newestObservedAt": "2026-12-06T02:03:34.667+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "Los Angeles",
+      "radiusMiles": 5,
+      "stations": 77,
+      "milliseconds": 147,
+      "stationCount": 171,
+      "quoteCount": 77,
+      "oldestObservedAt": "2026-10-01T19:32:34.638+00:00",
+      "newestObservedAt": "2026-12-06T02:03:34.667+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "Los Angeles",
+      "radiusMiles": 10,
+      "stations": 278,
+      "milliseconds": 246,
+      "stationCount": 584,
+      "quoteCount": 278,
+      "oldestObservedAt": "2026-10-01T19:32:34.638+00:00",
+      "newestObservedAt": "2026-12-06T02:03:34.667+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "Los Angeles",
+      "radiusMiles": 15,
+      "stations": 523,
+      "milliseconds": 310,
+      "stationCount": 1089,
+      "quoteCount": 523,
+      "oldestObservedAt": "2026-10-01T19:32:34.638+00:00",
+      "newestObservedAt": "2026-12-06T02:03:34.667+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "Seattle",
+      "radiusMiles": 2,
+      "stations": 12,
+      "milliseconds": 167,
+      "stationCount": 20,
+      "quoteCount": 12,
+      "oldestObservedAt": "2026-12-06T02:00:23.361+00:00",
+      "newestObservedAt": "2026-12-06T02:00:45.374+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "Seattle",
+      "radiusMiles": 5,
+      "stations": 40,
+      "milliseconds": 178,
+      "stationCount": 81,
+      "quoteCount": 40,
+      "oldestObservedAt": "2026-12-06T02:00:12.771+00:00",
+      "newestObservedAt": "2026-12-06T02:00:45.374+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "Seattle",
+      "radiusMiles": 10,
+      "stations": 124,
+      "milliseconds": 146,
+      "stationCount": 234,
+      "quoteCount": 124,
+      "oldestObservedAt": "2026-12-06T02:00:12.771+00:00",
+      "newestObservedAt": "2026-12-06T02:00:45.374+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "Seattle",
+      "radiusMiles": 15,
+      "stations": 209,
+      "milliseconds": 204,
+      "stationCount": 407,
+      "quoteCount": 209,
+      "oldestObservedAt": "2026-12-06T02:00:12.771+00:00",
+      "newestObservedAt": "2026-12-06T02:00:45.374+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "Honolulu",
+      "radiusMiles": 2,
+      "stations": 15,
+      "milliseconds": 172,
+      "stationCount": 33,
+      "quoteCount": 15,
+      "oldestObservedAt": "2026-12-06T02:01:05.087+00:00",
+      "newestObservedAt": "2026-12-06T02:03:34.667+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "Honolulu",
+      "radiusMiles": 5,
+      "stations": 32,
+      "milliseconds": 118,
+      "stationCount": 71,
+      "quoteCount": 32,
+      "oldestObservedAt": "2026-12-06T02:01:05.087+00:00",
+      "newestObservedAt": "2026-12-06T02:03:34.667+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "Honolulu",
+      "radiusMiles": 10,
+      "stations": 55,
+      "milliseconds": 122,
+      "stationCount": 117,
+      "quoteCount": 55,
+      "oldestObservedAt": "2026-12-06T02:01:05.087+00:00",
+      "newestObservedAt": "2026-12-06T02:03:34.667+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "Honolulu",
+      "radiusMiles": 15,
+      "stations": 75,
+      "milliseconds": 164,
+      "stationCount": 163,
+      "quoteCount": 75,
+      "oldestObservedAt": "2026-12-06T02:01:05.087+00:00",
+      "newestObservedAt": "2026-12-06T02:03:34.667+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "Anchorage",
+      "radiusMiles": 2,
+      "stations": 6,
+      "milliseconds": 143,
+      "stationCount": 14,
+      "quoteCount": 6,
+      "oldestObservedAt": "2026-12-06T02:00:12.771+00:00",
+      "newestObservedAt": "2026-12-06T02:00:45.374+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "Anchorage",
+      "radiusMiles": 5,
+      "stations": 19,
+      "milliseconds": 195,
+      "stationCount": 41,
+      "quoteCount": 19,
+      "oldestObservedAt": "2026-12-06T02:00:12.771+00:00",
+      "newestObservedAt": "2026-12-06T02:00:45.374+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "Anchorage",
+      "radiusMiles": 10,
+      "stations": 34,
+      "milliseconds": 166,
+      "stationCount": 65,
+      "quoteCount": 34,
+      "oldestObservedAt": "2026-12-06T02:00:12.771+00:00",
+      "newestObservedAt": "2026-12-06T02:00:45.374+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    },
+    {
+      "city": "Anchorage",
+      "radiusMiles": 15,
+      "stations": 34,
+      "milliseconds": 155,
+      "stationCount": 71,
+      "quoteCount": 34,
+      "oldestObservedAt": "2026-12-06T02:00:12.771+00:00",
+      "newestObservedAt": "2026-12-06T02:00:45.374+00:00",
+      "pricePolicy": "reported-last-24-hours"
+    }
+  ]
+}

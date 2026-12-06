@@ -1,0 +1,259 @@
+[
+  {
+    "QUERY PLAN": [
+      {
+        "Plan": {
+          "Async Capable": false,
+          "Node Type": "Aggregate",
+          "Parallel Aware": false,
+          "Partial Mode": "Simple",
+          "Plan Rows": 1,
+          "Plan Width": 32,
+          "Plans": [
+            {
+              "Async Capable": false,
+              "Node Type": "Sort",
+              "Parallel Aware": false,
+              "Parent Relationship": "Outer",
+              "Plan Rows": 2,
+              "Plan Width": 67,
+              "Plans": [
+                {
+                  "Async Capable": false,
+                  "Node Type": "Append",
+                  "Parallel Aware": false,
+                  "Parent Relationship": "Outer",
+                  "Plan Rows": 2,
+                  "Plan Width": 67,
+                  "Plans": [
+                    {
+                      "Alias": "*SELECT* 1",
+                      "Async Capable": false,
+                      "Node Type": "Subquery Scan",
+                      "Parallel Aware": false,
+                      "Parent Relationship": "Member",
+                      "Plan Rows": 1,
+                      "Plan Width": 54,
+                      "Plans": [
+                        {
+                          "Async Capable": false,
+                          "Filter": "(GREATEST(l.observed_at, b.observed_at) IS NOT NULL)",
+                          "Inner Unique": true,
+                          "Join Type": "Left",
+                          "Node Type": "Nested Loop",
+                          "Parallel Aware": false,
+                          "Parent Relationship": "Subquery",
+                          "Plan Rows": 1,
+                          "Plan Width": 70,
+                          "Plans": [
+                            {
+                              "Alias": "l",
+                              "Async Capable": false,
+                              "Filter": "(('7917.5226'::double precision * asin(sqrt(LEAST('1'::double precision, (power(sin((radians((latitude - '28.5383'::double precision)) / '2'::double precision)), '2'::double precision) + (('0.878497954268865'::double precision * cos(radians(latitude))) * power(sin((radians((longitude - '-81.3792'::double precision)) / '2'::double precision)), '2'::double precision))))))) <= '5'::double precision)",
+                              "Node Type": "Bitmap Heap Scan",
+                              "Parallel Aware": false,
+                              "Parent Relationship": "Outer",
+                              "Plan Rows": 1,
+                              "Plan Width": 825,
+                              "Plans": [
+                                {
+                                  "Async Capable": false,
+                                  "Node Type": "BitmapOr",
+                                  "Parallel Aware": false,
+                                  "Parent Relationship": "Outer",
+                                  "Plan Rows": 3,
+                                  "Plan Width": 0,
+                                  "Plans": [
+                                    {
+                                      "Async Capable": false,
+                                      "Index Cond": "((latitude >= '28.4659342078101'::double precision) AND (latitude <= '28.6106657921899'::double precision) AND (longitude >= '-81.4622'::double precision) AND (longitude <= '-81.2962'::double precision))",
+                                      "Index Name": "fuel_station_latest_location",
+                                      "Node Type": "Bitmap Index Scan",
+                                      "Parallel Aware": false,
+                                      "Parent Relationship": "Member",
+                                      "Plan Rows": 3,
+                                      "Plan Width": 0,
+                                      "Startup Cost": 0,
+                                      "Total Cost": 9.87
+                                    },
+                                    {
+                                      "Async Capable": false,
+                                      "Index Cond": "((latitude >= '28.4659342078101'::double precision) AND (latitude <= '28.6106657921899'::double precision) AND (longitude >= '278.5378'::double precision) AND (longitude <= '278.7038'::double precision))",
+                                      "Index Name": "fuel_station_latest_location",
+                                      "Node Type": "Bitmap Index Scan",
+                                      "Parallel Aware": false,
+                                      "Parent Relationship": "Member",
+                                      "Plan Rows": 1,
+                                      "Plan Width": 0,
+                                      "Startup Cost": 0,
+                                      "Total Cost": 9.87
+                                    },
+                                    {
+                                      "Async Capable": false,
+                                      "Index Cond": "((latitude >= '28.4659342078101'::double precision) AND (latitude <= '28.6106657921899'::double precision) AND (longitude >= '-441.4622'::double precision) AND (longitude <= '-441.2962'::double precision))",
+                                      "Index Name": "fuel_station_latest_location",
+                                      "Node Type": "Bitmap Index Scan",
+                                      "Parallel Aware": false,
+                                      "Parent Relationship": "Member",
+                                      "Plan Rows": 1,
+                                      "Plan Width": 0,
+                                      "Startup Cost": 0,
+                                      "Total Cost": 9.87
+                                    }
+                                  ],
+                                  "Startup Cost": 29.61,
+                                  "Total Cost": 29.61
+                                }
+                              ],
+                              "Recheck Cond": "(((latitude >= '28.4659342078101'::double precision) AND (latitude <= '28.6106657921899'::double precision) AND (longitude >= '-81.4622'::double precision) AND (longitude <= '-81.2962'::double precision)) OR ((latitude >= '28.4659342078101'::double precision) AND (latitude <= '28.6106657921899'::double precision) AND (longitude >= '278.5378'::double precision) AND (longitude <= '278.7038'::double precision)) OR ((latitude >= '28.4659342078101'::double precision) AND (latitude <= '28.6106657921899'::double precision) AND (longitude >= '-441.4622'::double precision) AND (longitude <= '-441.2962'::double precision)))",
+                              "Relation Name": "fuel_station_latest",
+                              "Startup Cost": 29.61,
+                              "Total Cost": 33.15
+                            },
+                            {
+                              "Alias": "b",
+                              "Async Capable": false,
+                              "Index Cond": "((catalog_id = l.observation_catalog_id) AND (ordinal = l.observation_ordinal))",
+                              "Index Name": "fuel_station_batch_checks_pkey",
+                              "Node Type": "Index Scan",
+                              "Parallel Aware": false,
+                              "Parent Relationship": "Inner",
+                              "Plan Rows": 1,
+                              "Plan Width": 36,
+                              "Relation Name": "fuel_station_batch_checks",
+                              "Scan Direction": "Forward",
+                              "Startup Cost": 0.14,
+                              "Total Cost": 2.36
+                            },
+                            {
+                              "Alias": "d_1",
+                              "Async Capable": false,
+                              "Index Cond": "(matched_station_id = l.station_id)",
+                              "Index Name": "fuel_e85_directory_match",
+                              "Node Type": "Index Only Scan",
+                              "Parallel Aware": false,
+                              "Parent Relationship": "SubPlan",
+                              "Plan Rows": 2,
+                              "Plan Width": 0,
+                              "Relation Name": "fuel_e85_directory",
+                              "Scan Direction": "Forward",
+                              "Startup Cost": 0.29,
+                              "Subplan Name": "SubPlan 1",
+                              "Total Cost": 1.42
+                            }
+                          ],
+                          "Startup Cost": 29.75,
+                          "Total Cost": 36.38
+                        }
+                      ],
+                      "Startup Cost": 29.75,
+                      "Total Cost": 36.39
+                    },
+                    {
+                      "Alias": "*SELECT* 2",
+                      "Async Capable": false,
+                      "Node Type": "Subquery Scan",
+                      "Parallel Aware": false,
+                      "Parent Relationship": "Member",
+                      "Plan Rows": 1,
+                      "Plan Width": 80,
+                      "Plans": [
+                        {
+                          "Alias": "d",
+                          "Async Capable": false,
+                          "Filter": "(((canonical_source_id IS NULL) OR (canonical_source_id = source_id)) AND (((longitude >= '-81.4622'::double precision) AND (longitude <= '-81.2962'::double precision)) OR ((longitude >= '278.5378'::double precision) AND (longitude <= '278.7038'::double precision)) OR ((longitude >= '-441.4622'::double precision) AND (longitude <= '-441.2962'::double precision))) AND (('7917.5226'::double precision * asin(sqrt(LEAST('1'::double precision, (power(sin((radians((latitude - '28.5383'::double precision)) / '2'::double precision)), '2'::double precision) + (('0.878497954268865'::double precision * cos(radians(latitude))) * power(sin((radians((longitude - '-81.3792'::double precision)) / '2'::double precision)), '2'::double precision))))))) <= '5'::double precision) AND ((matched_station_id IS NULL) OR (NOT EXISTS(SubPlan 3))))",
+                          "Index Cond": "((latitude >= '28.4659342078101'::double precision) AND (latitude <= '28.6106657921899'::double precision))",
+                          "Index Name": "fuel_e85_directory_latitude",
+                          "Node Type": "Index Scan",
+                          "Parallel Aware": false,
+                          "Parent Relationship": "Subquery",
+                          "Plan Rows": 1,
+                          "Plan Width": 96,
+                          "Plans": [
+                            {
+                              "Async Capable": false,
+                              "Filter": "(GREATEST(l_1.observed_at, b_1.observed_at) IS NOT NULL)",
+                              "Hash Cond": "((b_1.catalog_id = l_1.observation_catalog_id) AND (b_1.ordinal = l_1.observation_ordinal))",
+                              "Inner Unique": true,
+                              "Join Type": "Right",
+                              "Node Type": "Hash Join",
+                              "Parallel Aware": false,
+                              "Parent Relationship": "SubPlan",
+                              "Plan Rows": 1,
+                              "Plan Width": 0,
+                              "Plans": [
+                                {
+                                  "Alias": "b_1",
+                                  "Async Capable": false,
+                                  "Node Type": "Seq Scan",
+                                  "Parallel Aware": false,
+                                  "Parent Relationship": "Outer",
+                                  "Plan Rows": 72,
+                                  "Plan Width": 28,
+                                  "Relation Name": "fuel_station_batch_checks",
+                                  "Startup Cost": 0,
+                                  "Total Cost": 1.72
+                                },
+                                {
+                                  "Async Capable": false,
+                                  "Node Type": "Hash",
+                                  "Parallel Aware": false,
+                                  "Parent Relationship": "Inner",
+                                  "Plan Rows": 1,
+                                  "Plan Width": 28,
+                                  "Plans": [
+                                    {
+                                      "Alias": "l_1",
+                                      "Async Capable": false,
+                                      "Index Cond": "(station_id = d.matched_station_id)",
+                                      "Index Name": "fuel_station_latest_pkey",
+                                      "Node Type": "Index Scan",
+                                      "Parallel Aware": false,
+                                      "Parent Relationship": "Outer",
+                                      "Plan Rows": 1,
+                                      "Plan Width": 28,
+                                      "Relation Name": "fuel_station_latest",
+                                      "Scan Direction": "Forward",
+                                      "Startup Cost": 0.42,
+                                      "Total Cost": 2.64
+                                    }
+                                  ],
+                                  "Startup Cost": 2.64,
+                                  "Total Cost": 2.64
+                                }
+                              ],
+                              "Startup Cost": 2.65,
+                              "Subplan Name": "SubPlan 3",
+                              "Total Cost": 4.77
+                            }
+                          ],
+                          "Relation Name": "fuel_e85_directory",
+                          "Scan Direction": "Forward",
+                          "Startup Cost": 0.29,
+                          "Total Cost": 96.54
+                        }
+                      ],
+                      "Startup Cost": 0.29,
+                      "Total Cost": 96.55
+                    }
+                  ],
+                  "Startup Cost": 29.75,
+                  "Subplans Removed": 0,
+                  "Total Cost": 132.95
+                }
+              ],
+              "Sort Key": [
+                "\"*SELECT* 1\".station_id"
+              ],
+              "Startup Cost": 132.96,
+              "Total Cost": 132.97
+            }
+          ],
+          "Startup Cost": 132.98,
+          "Strategy": "Plain",
+          "Total Cost": 132.99
+        }
+      }
+    ]
+  }
+]

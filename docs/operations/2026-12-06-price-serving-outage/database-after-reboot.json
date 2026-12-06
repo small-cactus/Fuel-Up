@@ -1,0 +1,65 @@
+[
+  {
+    "now": "2026-12-06 02:39:25.54893+00",
+    "pg_postmaster_start_time": "2026-11-27 07:21:21.66143+00",
+    "settings": [
+      {
+        "name": "effective_cache_size",
+        "setting": "49152",
+        "unit": "8kB"
+      },
+      {
+        "name": "max_connections",
+        "setting": "60",
+        "unit": null
+      },
+      {
+        "name": "shared_buffers",
+        "setting": "12288",
+        "unit": "8kB"
+      },
+      {
+        "name": "work_mem",
+        "setting": "2184",
+        "unit": "kB"
+      }
+    ],
+    "sizes": [
+      {
+        "bytes": 8953856,
+        "relname": "fuel_station_latest_location",
+        "total_bytes": 8953856
+      },
+      {
+        "bytes": 11501568,
+        "relname": "fuel_e85_directory",
+        "total_bytes": 16154624
+      },
+      {
+        "bytes": 8192,
+        "relname": "fuel_station_batch_checks",
+        "total_bytes": 73728
+      },
+      {
+        "bytes": 174817280,
+        "relname": "fuel_station_latest",
+        "total_bytes": 226017280
+      },
+      {
+        "bytes": 28803072,
+        "relname": "fuel_station_retention_reference_compact",
+        "total_bytes": 28827648
+      },
+      {
+        "bytes": 56360960,
+        "relname": "fuel_national_price_order",
+        "total_bytes": 56393728
+      },
+      {
+        "bytes": 27811840,
+        "relname": "fuel_station_price_lookup_pkey",
+        "total_bytes": 27811840
+      }
+    ]
+  }
+]

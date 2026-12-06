@@ -1,0 +1,5 @@
+{
+  "available": false,
+  "error": "20-second metrics timeout after first reboot attempt",
+  "conclusion": "No host-health inference from unavailable metrics"
+}

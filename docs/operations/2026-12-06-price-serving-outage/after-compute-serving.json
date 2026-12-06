@@ -1,0 +1,14 @@
+{
+  "at": "2026-12-06T02:46:43.506Z",
+  "city": "Orlando",
+  "status": 200,
+  "ms": 1033,
+  "quotes": 73,
+  "summary": {
+    "stationCount": 131,
+    "quoteCount": 73,
+    "oldestObservedAt": "2026-12-06T01:14:24.82+00:00",
+    "newestObservedAt": "2026-12-06T02:45:18.576+00:00",
+    "pricePolicy": "reported-last-24-hours"
+  }
+}

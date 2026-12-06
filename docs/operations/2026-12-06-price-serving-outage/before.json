@@ -1,0 +1,81 @@
+{
+  "observedWindowUTC": "2026-12-06T02:34:00Z/2026-12-06T02:37:00Z",
+  "priceRequests": [
+    {
+      "city": "Orlando",
+      "region": "us-east-2",
+      "result": "client_timeout",
+      "deadlineMs": 18000
+    },
+    {
+      "city": "Los Angeles",
+      "region": "us-east-2",
+      "result": "client_timeout",
+      "deadlineMs": 18000
+    },
+    {
+      "city": "Chicago",
+      "region": "us-east-2",
+      "result": "client_timeout",
+      "deadlineMs": 18000
+    },
+    {
+      "city": "Orlando",
+      "region": "automatic",
+      "result": "client_timeout",
+      "deadlineMs": 12000
+    }
+  ],
+  "validation": [
+    {
+      "region": "us-east-2",
+      "status": 400,
+      "code": "INVALID_INPUT",
+      "milliseconds": 660
+    },
+    {
+      "region": "us-east-1",
+      "status": 400,
+      "code": "INVALID_INPUT",
+      "milliseconds": 1687
+    }
+  ],
+  "metrics": [
+    "HTTP_504",
+    "HTTP_504"
+  ],
+  "sql": {
+    "initialRead": "succeeded",
+    "previousPostmasterStart": "2026-11-27T07:21:21.66143Z",
+    "latestRuns": [
+      {
+        "id": 91906,
+        "slot": "2026-12-06T02:00:00Z",
+        "status": "running"
+      },
+      {
+        "id": 91846,
+        "slot": "2026-12-06T01:00:00Z",
+        "status": "complete"
+      },
+      {
+        "id": 91786,
+        "slot": "2026-12-06T00:00:00Z",
+        "status": "complete"
+      }
+    ],
+    "priceQueryWait": "IO/DataFileRead",
+    "subsequentProtectedReads": [
+      "login_role_HTTP_544",
+      "login_role_HTTP_544"
+    ],
+    "note": "One initial diagnostic used a nonexistent hour_start column; corrected to slot_at. Neither index sizes nor the serving EXPLAIN completed before restart."
+  },
+  "repair": {
+    "attempt": 1,
+    "action": "Supabase Fast database reboot",
+    "acknowledgedBefore": "2026-12-06T02:37:55Z",
+    "reason": "Multi-city serving outage; price queries waited on disk reads, new database connections timed out, and independent host metrics returned 504.",
+    "limits": "No billing/configuration/collection changes; no provider replay; no raw-price mutation. Root cause remains unproven."
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "sampledAt": "2026-12-06T02:48:48.812Z",
+  "project": "vjindchxfebaltbslqwc",
+  "elapsedSeconds": 60.716,
+  "rebooted": false,
+  "countersAdvanced": true,
+  "limitation": null,
+  "memoryBytes": {
+    "total": 953237504,
+    "available": 473935872,
+    "free": 37163008,
+    "cached": 589484032,
+    "buffers": 4505600,
+    "swapTotal": 1073737728,
+    "swapFree": 980430848
+  },
+  "swapInPages": 893,
+  "swapOutPages": 0,
+  "swapInBytesAt4KiB": 3657728,
+  "swapOutBytesAt4KiB": 0,
+  "majorFaults": 616,
+  "oomKills": 0,
+  "cpuModePercent": {
+    "idle": 92.63402104565415,
+    "iowait": 2.6928494490015744,
+    "irq": 0,
+    "nice": 0,
+    "softirq": 0.02485707183693763,
+    "steal": 0.4639986742895021,
+    "system": 0.5717126522495646,
+    "user": 3.6125611069682626
+  },
+  "cpuIoWaitPercent": 2.6928494490015744,
+  "disks": {
+    "nvme0n1": {
+      "written_bytes": 1196032,
+      "io_time_seconds": 0.35300000000000153,
+      "read_bytes": 12136448
+    },
+    "nvme1n1": {
+      "written_bytes": 12304384,
+      "io_time_seconds": 2.91,
+      "read_bytes": 78270464
+    }
+  }
+}

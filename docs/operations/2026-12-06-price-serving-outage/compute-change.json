@@ -1,0 +1,19 @@
+{
+  "submittedObservedAt": "2026-12-06T02:45:32.830Z",
+  "repairAttempt": 3,
+  "authorization": "User explicitly authorized compute change during outage",
+  "from": "NANO",
+  "to": "MICRO",
+  "memoryGB": 1,
+  "beforeEstimatedMonthlyUSD": 9.68,
+  "afterEstimatedMonthlyUSD": 9.68,
+  "monthlyIncreaseUSD": 0,
+  "verification": {
+    "dashboardObservedAt": "2026-12-06T02:46:02Z",
+    "selected": "MICRO",
+    "databaseStartedAt": "2026-12-06T02:46:17.848926Z",
+    "hostMemoryBytes": 953237504,
+    "firstSuccessfulPublicProbeAt": "2026-12-06T02:46:43.506Z",
+    "serviceRecovered": true
+  }
+}

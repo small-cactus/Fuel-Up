@@ -1,0 +1,22 @@
+[
+  {
+    "last_dispatch_at": "2026-12-06 02:45:01.355523+00",
+    "now": "2026-12-06 02:50:05.819662+00",
+    "retention": [
+      {
+        "created": "2026-12-06T02:50:00.271014+00:00",
+        "result": {
+          "deferred_operational_hours": 0,
+          "detached_content_references": 0,
+          "marked_archives": 0,
+          "providerRequests": 0,
+          "removedObjects": 0,
+          "removed_operational_hours": 0,
+          "status": "idle"
+        },
+        "status_code": 200,
+        "timed_out": false
+      }
+    ]
+  }
+]

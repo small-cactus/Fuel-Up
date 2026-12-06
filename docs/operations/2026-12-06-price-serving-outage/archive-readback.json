@@ -1,0 +1,92 @@
+{
+  "auditedAt": "2026-12-06T02:47:56.852Z",
+  "runId": 91906,
+  "slotAt": "2026-12-06T02:00:00+00:00",
+  "runStatusAtSelection": "complete",
+  "verified": true,
+  "providerRequests": 0,
+  "batches": [
+    {
+      "jobId": 6610837,
+      "objectPath": "91906/6610837/035dd05d-4bae-4bfe-98a7-5f38bcf25b0d.json.gz",
+      "sha256": "f39555ce3f40ecf26ca1b899cb25676a2d6e73c19680329b28cdeeb146e193b6",
+      "stations": 1700,
+      "priced": 1062,
+      "bytes": 39474,
+      "executionRegion": "us-east-1",
+      "startedAt": "2026-12-06T02:45:16.769Z",
+      "observedAt": "2026-12-06T02:45:18.576Z",
+      "responseEvidence": {
+        "status": 200,
+        "observedAt": "2026-12-06T02:45:18.526Z",
+        "elapsedMs": 1757,
+        "headers": {
+          "age": "0",
+          "cf-ray": "a657f41bdec65cff-IAD",
+          "content-type": "application/json; charset=utf-8",
+          "date": "Sun, 06 Dec 2026 02:45:18 GMT",
+          "server": "cloudflare",
+          "via": "1.1 varnish-v4",
+          "x-cache": "MISS"
+        },
+        "decodedBodyBytes": 632110,
+        "fullElapsedMs": 1794
+      }
+    },
+    {
+      "jobId": 6610846,
+      "objectPath": "91906/6610846/ab02ca95-b8bd-48d4-96ab-15598b332e57.json.gz",
+      "sha256": "32b98d7e947d03cf1cdbdae0b512d1a1ae3ece6506acca9ffcc36c1ff4a05cdd",
+      "stations": 1747,
+      "priced": 1288,
+      "bytes": 57514,
+      "executionRegion": "us-west-1",
+      "startedAt": "2026-12-06T02:03:32.468Z",
+      "observedAt": "2026-12-06T02:03:34.667Z",
+      "responseEvidence": {
+        "status": 200,
+        "observedAt": "2026-12-06T02:03:34.202Z",
+        "elapsedMs": 1734,
+        "headers": {
+          "age": "0",
+          "cf-ray": "a657b6f7fd95707f-SJC",
+          "content-type": "application/json; charset=utf-8",
+          "date": "Sun, 06 Dec 2026 02:03:34 GMT",
+          "server": "cloudflare",
+          "via": "1.1 varnish-v4",
+          "x-cache": "MISS"
+        },
+        "decodedBodyBytes": 778779,
+        "fullElapsedMs": 2188
+      }
+    },
+    {
+      "jobId": 6610850,
+      "objectPath": "91906/6610850/07273e6c-965e-405a-92e4-144d435498f4.json.gz",
+      "sha256": "ea6c0bcd4cdf8b5c32fcb6c904a3ec6901287b6d9e96228a88ca85bb47a61406",
+      "stations": 213,
+      "priced": 138,
+      "bytes": 6202,
+      "executionRegion": "us-west-2",
+      "startedAt": "2026-12-06T02:00:44.836Z",
+      "observedAt": "2026-12-06T02:00:45.374Z",
+      "responseEvidence": {
+        "status": 200,
+        "observedAt": "2026-12-06T02:00:45.212Z",
+        "elapsedMs": 375,
+        "headers": {
+          "age": "0",
+          "cf-ray": "a657b2e04b601561-PDX",
+          "content-type": "application/json; charset=utf-8",
+          "date": "Sun, 06 Dec 2026 02:00:45 GMT",
+          "server": "cloudflare",
+          "via": "1.1 varnish-v4",
+          "x-cache": "MISS"
+        },
+        "decodedBodyBytes": 88263,
+        "fullElapsedMs": 536
+      }
+    }
+  ],
+  "limitation": "One successful immutable batch per assigned region. Verifies hashes, exact IDs, prices schema and provenance; not full-hour completeness or pump truth."
+}
