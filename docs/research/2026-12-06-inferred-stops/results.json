@@ -1,0 +1,230 @@
+{
+  "short_duration_transfer": {
+    "personal": {
+      "tp": 0,
+      "fp": 5,
+      "tn": 0,
+      "fn": 0,
+      "correct": 0,
+      "n": 5
+    },
+    "pooled": {
+      "tp": 0,
+      "fp": 4,
+      "tn": 1,
+      "fn": 0,
+      "correct": 1,
+      "n": 5
+    },
+    "usual_answer": {
+      "tp": 0,
+      "fp": 5,
+      "tn": 0,
+      "fn": 0,
+      "correct": 0,
+      "n": 5
+    },
+    "always_fuel": {
+      "tp": 0,
+      "fp": 5,
+      "tn": 0,
+      "fn": 0,
+      "correct": 0,
+      "n": 5
+    },
+    "with_personal_training_answers": 5,
+    "people": 1
+  },
+  "freeze": "2026-11-11T20:13:58.000240+00:00",
+  "cutoff": "2026-12-06T05:00:00Z",
+  "terminals": 1898,
+  "confirmed": 87,
+  "confirmed_fuel": 47,
+  "explicit_other": 1,
+  "training_answers": 70,
+  "classifier": {
+    "personal": {
+      "tp": 13,
+      "fp": 1,
+      "tn": 1,
+      "fn": 2,
+      "correct": 14,
+      "n": 17
+    },
+    "pooled": {
+      "tp": 10,
+      "fp": 1,
+      "tn": 1,
+      "fn": 5,
+      "correct": 11,
+      "n": 17
+    },
+    "usual_answer": {
+      "tp": 13,
+      "fp": 2,
+      "tn": 0,
+      "fn": 2,
+      "correct": 13,
+      "n": 17
+    },
+    "always_fuel": {
+      "tp": 15,
+      "fp": 2,
+      "tn": 0,
+      "fn": 0,
+      "correct": 15,
+      "n": 17
+    },
+    "with_personal_training_answers": 17,
+    "people": 3
+  },
+  "rolling_classifier": {
+    "personal": {
+      "tp": 39,
+      "fp": 16,
+      "tn": 17,
+      "fn": 7,
+      "correct": 56,
+      "n": 79
+    },
+    "pooled": {
+      "tp": 34,
+      "fp": 16,
+      "tn": 17,
+      "fn": 12,
+      "correct": 51,
+      "n": 79
+    },
+    "usual_answer": {
+      "tp": 20,
+      "fp": 10,
+      "tn": 23,
+      "fn": 26,
+      "correct": 43,
+      "n": 79
+    },
+    "always_fuel": {
+      "tp": 46,
+      "fp": 33,
+      "tn": 0,
+      "fn": 0,
+      "correct": 46,
+      "n": 79
+    },
+    "with_personal_training_answers": 74,
+    "people": 4
+  },
+  "rolling_short_visits": {
+    "personal": {
+      "tp": 0,
+      "fp": 0,
+      "tn": 0,
+      "fn": 0,
+      "correct": 0,
+      "n": 0
+    },
+    "pooled": {
+      "tp": 0,
+      "fp": 0,
+      "tn": 0,
+      "fn": 0,
+      "correct": 0,
+      "n": 0
+    },
+    "usual_answer": {
+      "tp": 0,
+      "fp": 0,
+      "tn": 0,
+      "fn": 0,
+      "correct": 0,
+      "n": 0
+    },
+    "always_fuel": {
+      "tp": 0,
+      "fp": 0,
+      "tn": 0,
+      "fn": 0,
+      "correct": 0,
+      "n": 0
+    },
+    "with_personal_training_answers": 0,
+    "people": 0
+  },
+  "unanswered": {
+    "visits": 1810,
+    "people": 6,
+    "likely_fuel": 472,
+    "likely_no_fuel": 1338
+  },
+  "with_personal_answers": {
+    "visits": 1743,
+    "people": 4,
+    "likely_fuel": 459,
+    "likely_no_fuel": 1284
+  },
+  "pooled_only": {
+    "visits": 67,
+    "people": 2,
+    "likely_fuel": 13,
+    "likely_no_fuel": 54
+  },
+  "repeated_fixes_within_training_dwell_range": {
+    "visits": 822,
+    "people": 6,
+    "likely_fuel": 418,
+    "likely_no_fuel": 404
+  },
+  "under_two_minutes": {
+    "visits": 1583,
+    "people": 6,
+    "likely_fuel": 377,
+    "likely_no_fuel": 1206
+  },
+  "answered_under_two_minutes": 5,
+  "ranker": {
+    "excluding_short_guesses": {
+      "n": 15,
+      "users": 3,
+      "top1": 7,
+      "top3": 7,
+      "mrr": 0.4988,
+      "mean_user_top1": 0.4872
+    },
+    "control": {
+      "n": 15,
+      "users": 3,
+      "top1": 6,
+      "top3": 7,
+      "mrr": 0.4435,
+      "mean_user_top1": 0.4615
+    },
+    "augmented": {
+      "n": 15,
+      "users": 3,
+      "top1": 7,
+      "top3": 7,
+      "mrr": 0.4946,
+      "mean_user_top1": 0.4872
+    },
+    "usual_station": {
+      "n": 15,
+      "users": 3,
+      "top1": 6,
+      "top3": 7,
+      "mrr": 0.4758,
+      "mean_user_top1": 0.1538
+    },
+    "new_top1": 1,
+    "lost_top1": 0,
+    "weak_candidates": 20,
+    "weak_trainable": 16,
+    "effective_weak_weight": 1.5961004166048105,
+    "confirmed_trainable": 29,
+    "auxiliary": 18,
+    "test_count_by_person": [
+      13,
+      1,
+      1
+    ]
+  }
+}

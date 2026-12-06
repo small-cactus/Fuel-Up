@@ -264,58 +264,59 @@ class Choices:
         for k, last in self.labels.items():
             if last["label"] != "fueled":
                 continue
-            v = self.terminals.get(k)
-            if not v:
-                raise ValueError("Confirmed fill lacks a terminal visit")
-            t = v["arrival"] - 300
-            data = sorted(self.windows[k], key=lambda w: w["known"])
-            fixes = [
+            yield self.purchase_decision(k, last["t"])
+
+    def purchase_decision(self, k, known):
+        v = self.terminals[k]
+        t = v["arrival"] - 300
+        data = sorted(self.windows[k], key=lambda w: w["known"])
+        fixes = [
+            r["sensor"]
+            for r in data
+            if r["kind"] == "location"
+            and r["known"] <= t
+            and r["sensor"].get("quality") == "accepted"
+            and not r["sensor"].get("simulated")
+            and max(r["sensor"]["timestamp"], r["sensor"].get("receivedAt", 0)) <= t
+        ]
+        fixes.sort(key=lambda x: x["timestamp"])
+        f = fixes[-1] if fixes and t - fixes[-1]["timestamp"] <= 120 else {}
+        older = next(
+            (
+                x
+                for x in reversed(fixes)
+                if f and 30 <= f["timestamp"] - x["timestamp"] <= 300
+            ),
+            {},
+        )
+        motion = next(
+            (
                 r["sensor"]
-                for r in data
-                if r["kind"] == "location"
+                for r in reversed(data)
+                if r["kind"] == "motion"
                 and r["known"] <= t
-                and r["sensor"].get("quality") == "accepted"
-                and not r["sensor"].get("simulated")
-                and max(r["sensor"]["timestamp"], r["sensor"].get("receivedAt", 0)) <= t
-            ]
-            fixes.sort(key=lambda x: x["timestamp"])
-            f = fixes[-1] if fixes and t - fixes[-1]["timestamp"] <= 120 else {}
-            older = next(
-                (
-                    x
-                    for x in reversed(fixes)
-                    if f and 30 <= f["timestamp"] - x["timestamp"] <= 300
-                ),
-                {},
-            )
-            motion = next(
-                (
-                    r["sensor"]
-                    for r in reversed(data)
-                    if r["kind"] == "motion"
-                    and r["known"] <= t
-                    and r["sensor"]["timestamp"] <= t
-                ),
-                {},
-            )
-            cat = next((r for r in reversed(self.catalogs[k[0]]) if r["t"] <= t), {})
-            yield {
-                "task": "purchase",
-                "user": k[0],
-                "person": k[0],
-                "install": self.linked(k[0], t),
-                "t": t,
-                "known": last["t"],
-                "target": v["station"],
-                "rank": None,
-                "session": None,
-                "anchor": None,
-                "origin": (f["latitude"], f["longitude"]) if f else None,
-                "fix": f,
-                "earlier": older,
-                "motion": motion,
-                "catalog": set(cat.get("stations", [])),
-            }
+                and r["sensor"]["timestamp"] <= t
+            ),
+            {},
+        )
+        cat = next((r for r in reversed(self.catalogs[k[0]]) if r["t"] <= t), {})
+        return {
+            "task": "purchase",
+            "user": k[0],
+            "person": k[0],
+            "install": self.linked(k[0], t),
+            "t": t,
+            "known": known,
+            "target": v["station"],
+            "rank": None,
+            "session": None,
+            "anchor": None,
+            "origin": (f["latitude"], f["longitude"]) if f else None,
+            "fix": f,
+            "earlier": older,
+            "motion": motion,
+            "catalog": set(cat.get("stations", [])),
+        }
 
     def history_at(self, d):
         t = d["t"]
