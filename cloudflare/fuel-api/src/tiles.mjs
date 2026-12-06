@@ -14,6 +14,23 @@ export const FUEL_PRODUCT_BY_TYPE = {
   e85: 'e85',
 };
 
+// Normalize Postgres timestamptz strings ("2026-11-30 00:13:13.787+00") into strict
+// ES/Hermes ISO-8601 ("2026-11-30T00:13:13.787Z"). Hermes returns NaN for space/+00.
+export function normalizeIsoTimestamp(value) {
+  if (!value || typeof value !== 'string') return value || null;
+  const c10 = value.charCodeAt(10);
+  if (c10 === 84 && value.endsWith('Z')) return value;
+  let s = c10 === 32 ? `${value.slice(0, 10)}T${value.slice(11)}` : value;
+  if (s.endsWith('+00')) {
+    s = `${s.slice(0, -3)}Z`;
+  } else if (s.endsWith('+00:00')) {
+    s = `${s.slice(0, -6)}Z`;
+  } else if (/[+-]\d{2}$/.test(s)) {
+    s = `${s}:00`;
+  }
+  return s;
+}
+
 export function tileCoordsForPoint(latitude, longitude) {
   const latIdx = Math.floor(latitude / TILE_DEGREES);
   const lonIdx = Math.floor(longitude / TILE_DEGREES);
@@ -93,9 +110,9 @@ export function packStationEntry(entry) {
       const pi = PRODUCT_INDEX[p?.fuelProduct];
       if (pi === undefined) continue;
       const cp = p?.credit?.price ?? null;
-      const ct = p?.credit?.postedTime ?? null;
+      const ct = normalizeIsoTimestamp(p?.credit?.postedTime ?? null);
       const kp = p?.cash?.price ?? null;
-      const kt = p?.cash?.postedTime ?? null;
+      const kt = normalizeIsoTimestamp(p?.cash?.postedTime ?? null);
       if (cp == null && kp == null) continue;
       prices.push([pi, cp, ct, kp, kt]);
     }
@@ -105,7 +122,11 @@ export function packStationEntry(entry) {
     for (const [k, series] of Object.entries(entry.daily)) {
       const pi = PRODUCT_INDEX[k] !== undefined ? String(PRODUCT_INDEX[k]) : k;
       if (Array.isArray(series) && series.some((x) => x != null)) {
-        daily[pi] = series;
+        daily[pi] = series.map((pt) =>
+          Array.isArray(pt) && pt.length >= 3
+            ? [pt[0], normalizeIsoTimestamp(pt[1]), normalizeIsoTimestamp(pt[2])]
+            : pt
+        );
       }
     }
   }
@@ -122,7 +143,7 @@ export function packStationEntry(entry) {
     s.ratingsCount ?? null,
     s.offersE85 ? 1 : 0,
     s.availabilitySource || null,
-    entry.observedAt || null,
+    normalizeIsoTimestamp(entry.observedAt || null),
     prices,
     Object.keys(daily).length ? daily : null,
   ];
@@ -132,14 +153,20 @@ export function unpackStationRow(row) {
   if (!Array.isArray(row)) return row;
   const prices = (row[13] || []).map(([pi, cp, ct, kp, kt]) => ({
     fuelProduct: PRODUCTS[pi] || String(pi),
-    credit: cp != null ? { price: cp, postedTime: ct } : null,
-    cash: kp != null ? { price: kp, postedTime: kt } : null,
+    credit: cp != null ? { price: cp, postedTime: normalizeIsoTimestamp(ct) } : null,
+    cash: kp != null ? { price: kp, postedTime: normalizeIsoTimestamp(kt) } : null,
   }));
   const daily = {};
   if (row[14] && typeof row[14] === 'object') {
     for (const [k, series] of Object.entries(row[14])) {
       const prodName = PRODUCTS[Number(k)] || k;
-      daily[prodName] = series;
+      daily[prodName] = Array.isArray(series)
+        ? series.map((pt) =>
+            Array.isArray(pt) && pt.length >= 3
+              ? [pt[0], normalizeIsoTimestamp(pt[1]), normalizeIsoTimestamp(pt[2])]
+              : pt
+          )
+        : series;
     }
   }
   const station = {
@@ -161,7 +188,7 @@ export function unpackStationRow(row) {
   };
   return {
     station,
-    observedAt: row[12],
+    observedAt: normalizeIsoTimestamp(row[12]),
     daily,
   };
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gzipJson, nationalKey, packStationEntry, tileCoordsForPoint, tileKey, tilesForCircle } from '../src/tiles.mjs';
+import { gzipJson, nationalKey, normalizeIsoTimestamp, packStationEntry, tileCoordsForPoint, tileKey, tilesForCircle } from '../src/tiles.mjs';
 import { handleIngestBatch, handleLocalHistory, handleNational, handleNearby, handleStats, handleSyncComplete } from '../src/serving.mjs';
 import worker from '../src/index.mjs';
 
@@ -255,4 +255,57 @@ test('memberships, installation-telemetry, and driving-research routes work end-
   const drHealth = await worker.fetch(new Request('https://example.workers.dev/functions/v1/driving-research/health'), env, { waitUntil() {} });
   assert.equal(drHealth.status, 200);
   assert.equal((await drHealth.json()).available, true);
+});
+
+test('normalizes Postgres space-separated +00 timestamps to strict Hermes-compatible ISO-8601 Z', async () => {
+  assert.equal(normalizeIsoTimestamp('2026-11-30 00:13:13.787+00'), '2026-11-30T00:13:13.787Z');
+  assert.equal(normalizeIsoTimestamp('2026-11-30 00:13:13+00'), '2026-11-30T00:13:13Z');
+  assert.equal(normalizeIsoTimestamp('2026-11-30T00:13:13.787+00:00'), '2026-11-30T00:13:13.787Z');
+  assert.equal(normalizeIsoTimestamp('2026-11-30T00:13:13.787Z'), '2026-11-30T00:13:13.787Z');
+
+  const now = Date.parse('2026-12-06T06:00:00Z');
+  const r2 = makeMemoryR2();
+  const coords = tileCoordsForPoint(27.96, -82.8);
+  const key = tileKey(coords.latIdx, coords.lonIdx);
+  // Simulate an existing R2 v2 tile seeded with raw Postgres space/+00 timestamps.
+  const tile = {
+    v: 2,
+    key,
+    updatedAt: '2026-12-06 05:58:00+00',
+    liveRefreshedAt: '2026-12-06T05:58:00Z',
+    days: ['2026-12-04', '2026-12-05', '2026-12-06'],
+    stations: [
+      [
+        '75', 27.96, -82.8, 'Chevron', '1 Main', 'Clearwater', 'FL', '33755',
+        4.2, 10, 0, null, '2026-12-06 05:55:00.123+00',
+        [[0, 3.43, '2026-12-06 04:00:00.000+00', null, null]],
+        {
+          0: [
+            [3.19, '2026-12-04 00:13:13.787+00', '2026-12-03T21:14:06.838Z'],
+            [3.35, '2026-12-05 00:13:14.329+00', '2026-12-04T21:41:34.224Z'],
+            [3.43, '2026-12-06 00:14:37.676+00', '2026-12-05T20:50:43.561Z'],
+          ],
+        },
+      ],
+    ],
+  };
+  await r2.put(key, await gzipJson(tile));
+  const env = { FUEL_TILES: r2, LIVE_REFRESH_ENABLED: 'false' };
+
+  const nearby = await handleNearby({
+    input: { latitude: 27.96, longitude: -82.8, radiusMiles: 5, fuelType: 'regular' },
+    env,
+    now,
+  });
+  assert.equal(nearby.localHistoryByStation['75'].length, 3);
+  assert.equal(nearby.localHistoryByStation['75'][0][1], '2026-12-04T00:13:13.787Z');
+  assert.equal(nearby.localTrends.averagePricesByDay[0].date, '2026-12-04T00:13:13.787Z');
+  assert.equal(nearby.quotes[0].observedAt, '2026-12-06T05:55:00.123Z');
+
+  const history = await handleLocalHistory({
+    input: { scope: 'local-history', latitude: 27.96, longitude: -82.8, radiusMiles: 5, fuelType: 'regular' },
+    env,
+    now,
+  });
+  assert.equal(history.rows[0].created_at, '2026-12-04T00:13:13.787Z');
 });

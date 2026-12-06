@@ -8,6 +8,7 @@ import {
   gunzipJson,
   gzipJson,
   nationalKey,
+  normalizeIsoTimestamp,
   packStationEntry,
   tileCoordsForPoint,
   tileKey,
@@ -97,7 +98,9 @@ function buildLocalTrendRowsFromEntries(matchedEntries, fuelType, now) {
     for (let i = 0; i < series.length && i < days.length; i++) {
       const point = series[i];
       if (!Array.isArray(point) || point.length < 3) continue;
-      const [price, observedAt, postedTime] = point;
+      const [price, rawObservedAt, rawPostedTime] = point;
+      const observedAt = normalizeIsoTimestamp(rawObservedAt);
+      const postedTime = normalizeIsoTimestamp(rawPostedTime);
       const observedMs = Date.parse(observedAt || '');
       if (!Number.isFinite(observedMs) || observedMs < cutoffMs || observedMs > now) continue;
       if (!isFreshReportedPrice(price, postedTime, observedMs)) continue;
@@ -329,7 +332,7 @@ export async function handleNational({ input, env, cache = null }) {
 export async function handleIngestBatch({ body, env, cache = null }) {
   const stations = body?.stations;
   const dailySnapshots = body?.dailySnapshots;
-  const observedAt = body?.observedAt || new Date().toISOString();
+  const observedAt = normalizeIsoTimestamp(body?.observedAt) || new Date().toISOString();
   const skipUnchanged = body?.skipUnchanged !== false;
 
   const hasStations = Array.isArray(stations) && stations.length > 0;
