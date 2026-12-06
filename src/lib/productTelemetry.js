@@ -1,4 +1,4 @@
-const ACTIVE_EXPERIMENTS = ['zoom_overview_all_focus_6k', 'radius_10_12'];
+const ACTIVE_EXPERIMENTS = ['zoom_overview_all_focus_6k', 'radius_density_v1'];
 
 const BOUNCE_WINDOW_MS = 10 * 60 * 1000;
 let lastGoState = null;

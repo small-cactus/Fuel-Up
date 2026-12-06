@@ -15,6 +15,64 @@ export function defaultSearchRadiusForFuel({ preferredOctane, fuelGrade, require
         ? WIDE_FUEL_DEFAULT_SEARCH_RADIUS_MILES
         : DEFAULT_SEARCH_RADIUS_MILES;
 }
+
+const EARTH_RADIUS_MILES = 3958.7613;
+
+function haversineMiles(lat1, lon1, lat2, lon2) {
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return 2 * EARTH_RADIUS_MILES * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+function stationDistanceMiles(station, origin) {
+    const explicit = toFiniteNumber(station?.distanceMiles);
+    if (explicit !== null && explicit >= 0) return explicit;
+    const oLat = toFiniteNumber(origin?.latitude);
+    const oLon = toFiniteNumber(origin?.longitude);
+    const sLat = toFiniteNumber(station?.latitude);
+    const sLon = toFiniteNumber(station?.longitude);
+    if (oLat === null || oLon === null || sLat === null || sLon === null) return null;
+    return haversineMiles(oLat, oLon, sLat, sLon);
+}
+
+// Empirically-tuned density-based default radius for onboarding (bounded 6–14 mi):
+// Counts stations matching the user's selected fuel grade within 5 mi & 10 mi so
+// dense metros open with a crisp 6 mi map (~70-150 stations) while sparse/rural
+// areas and rarer fuels (Diesel/E85) automatically widen to 10-14 mi.
+export function recommendedSearchRadiusForDensity({
+    stations = null,
+    origin = null,
+    hasInventory = false,
+    preferredOctane,
+    fuelGrade,
+    requiresE85 = false,
+} = {}) {
+    const fallback = defaultSearchRadiusForFuel({ preferredOctane, fuelGrade, requiresE85 });
+    const list = Array.isArray(stations) ? stations : [];
+    if (!hasInventory && list.length === 0) return fallback;
+
+    let within5 = 0;
+    let within10 = 0;
+    let measured = 0;
+    for (const station of list) {
+        const dist = stationDistanceMiles(station, origin);
+        if (dist === null) continue;
+        measured += 1;
+        if (dist <= 5) within5 += 1;
+        if (dist <= 10) within10 += 1;
+    }
+    if (!hasInventory && measured === 0) return fallback;
+
+    if (within5 >= 45) return 6;
+    if (within5 >= 20) return 8;
+    if (within5 >= 8) return 10;
+    if (within10 < 3) return 14;
+    return 12;
+}
 export const DEFAULT_PREFERRED_PROVIDER = 'gasbuddy';
 export const DEFAULT_MINIMUM_RATING = 0;
 export const DEFAULT_NAVIGATION_APP = 'apple-maps';

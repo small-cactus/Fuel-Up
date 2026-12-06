@@ -39,7 +39,9 @@ struct OnboardingRadiusPage: View {
       .onChange(of: model.adjustingRadius) { adjusting in
         if adjusting { dismissHint() }
       }
-      .onChange(of: model.radius) { _ in dismissHint() }
+      .onChange(of: model.radius) { _ in
+        if model.hasCustomizedRadius { dismissHint() }
+      }
     }
   }
   private func dismissHint() {

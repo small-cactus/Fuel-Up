@@ -25,6 +25,8 @@ final class OnboardingModel: NSObject, ObservableObject, CLLocationManagerDelega
   private var skipBrands = false
   private var priceAlertsEnabled = false
   private var radiusCustomized = false
+  private var densityDefaultRadius: Double?
+  var hasCustomizedRadius: Bool { radiusCustomized }
   private var stepEnteredAt = ProcessInfo.processInfo.systemUptime
   private var brandSearchCount = 0
   let mapPresentation = OnboardingMapPresentation()
@@ -97,6 +99,7 @@ final class OnboardingModel: NSObject, ObservableObject, CLLocationManagerDelega
     requiresE85 = value["requiresE85"] as? Bool ?? false
     radius = Self.defaultRadius(for: fuel, requiresE85: requiresE85)
     radiusCustomized = false
+    densityDefaultRadius = nil
     memberships = Set(value["fuelMemberships"] as? [String] ?? [])
     favorites = Set(value["preferredBrands"] as? [String] ?? [])
     initialMemberships = memberships
@@ -110,6 +113,14 @@ final class OnboardingModel: NSObject, ObservableObject, CLLocationManagerDelega
     membershipLoading = value["membershipLoading"] as? Bool ?? false
     error = value["error"] as? String
     membershipError = value["membershipError"] as? String
+    if let recommended = value["recommendedRadiusMiles"] as? Double, recommended.isFinite {
+      let clamped = min(15.0, max(2.0, recommended.rounded()))
+      densityDefaultRadius = clamped
+      if !radiusCustomized && abs(radius - clamped) >= 0.5 {
+        radius = clamped
+        emit?(["type": "choices", "choices": choices])
+      }
+    }
   }
   var hasLocationAccess: Bool { permission == .authorizedAlways || permission == .authorizedWhenInUse }
   var locationBlocked: Bool { permission == .denied || permission == .restricted }
@@ -120,6 +131,7 @@ final class OnboardingModel: NSObject, ObservableObject, CLLocationManagerDelega
   func updateFuelSelection(fuel nextFuel: String? = nil, requiresE85 nextRequiresE85: Bool? = nil) {
     if let nextFuel { fuel = nextFuel }
     if let nextRequiresE85 { requiresE85 = nextRequiresE85 }
+    densityDefaultRadius = nil
     if !radiusCustomized {
       radius = Self.defaultRadius(for: fuel, requiresE85: requiresE85)
     }
@@ -228,7 +240,7 @@ final class OnboardingModel: NSObject, ObservableObject, CLLocationManagerDelega
     guard !completing, locationReady else { return }
     let dwell = max(0, ((ProcessInfo.processInfo.systemUptime - stepEnteredAt) * 100).rounded() / 100)
     OnboardingTelemetry.emit("onboarding_step_exit", ["step": step, "durationSeconds": dwell, "direction": "forward"])
-    let defaultRadius = Self.defaultRadius(for: fuel, requiresE85: requiresE85)
+    let defaultRadius = densityDefaultRadius ?? Self.defaultRadius(for: fuel, requiresE85: requiresE85)
     OnboardingTelemetry.emit("onboarding_action", [
       "action": "finish", "step": step, "skippedPreferences": skippingPreferences,
       "defaultRadiusMiles": defaultRadius, "finalRadiusMiles": radius.rounded(),
@@ -243,6 +255,8 @@ final class OnboardingModel: NSObject, ObservableObject, CLLocationManagerDelega
     completingWithoutPreferences = skippingPreferences
     saveError = nil
     var savedChoices = choices
+    savedChoices["defaultRadiusMiles"] = defaultRadius
+    savedChoices["didAdjustRadius"] = radiusCustomized
     savedChoices["priceAlertsEnabled"] = priceAlertsEnabled
     if skippingPreferences {
       // Skip discards only this optional page's edits. Preserve any preferences

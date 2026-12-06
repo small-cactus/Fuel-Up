@@ -29,25 +29,29 @@ export default function OnboardingScreen() {
         setSaveError(null);
         try {
             if (!coordinate) throw new Error('Your location is unavailable. Please try again.');
-            await updatePreferences(choices, { requirePersistence: true });
+            const { defaultRadiusMiles: rawDefaultRadius, didAdjustRadius: rawDidAdjust, ...persistedChoices } = choices || {};
+            await updatePreferences(persistedChoices, { requirePersistence: true });
             await persistLastDeviceLocationRegion({ ...coordinate, latitudeDelta: 0.06, longitudeDelta: 0.06 }, null, { requirePersistence: true });
             setResolvedFuelSearchContext(buildResolvedFuelSearchContext({ origin: coordinate, locationSource: 'device',
-                ...preferences, ...choices, fuelGrade: choices.preferredOctane, radiusMiles: choices.searchRadiusMiles }));
+                ...preferences, ...persistedChoices, fuelGrade: persistedChoices.preferredOctane, radiusMiles: persistedChoices.searchRadiusMiles }));
             const ready = onboardingHandoff.prepare();
             await ready;
-            await completeOnboarding(choices);
-            const defaultRadius = defaultSearchRadiusForFuel(choices);
-            const finalRadius = Number(choices.searchRadiusMiles || defaultRadius);
+            await completeOnboarding(persistedChoices);
+            const defaultRadius = Number(rawDefaultRadius) || defaultSearchRadiusForFuel(persistedChoices);
+            const finalRadius = Number(persistedChoices.searchRadiusMiles || defaultRadius);
+            const didAdjustRadius = typeof rawDidAdjust === 'boolean'
+                ? rawDidAdjust
+                : finalRadius !== defaultRadius;
             void trackInstallationEvent('onboarding_complete', {
                 screen: 'onboarding',
-                fuelGrade: String(choices.preferredOctane || 'regular'),
-                requiresE85: Boolean(choices.requiresE85),
+                fuelGrade: String(persistedChoices.preferredOctane || 'regular'),
+                requiresE85: Boolean(persistedChoices.requiresE85),
                 defaultRadiusMiles: defaultRadius,
                 finalRadiusMiles: finalRadius,
-                didAdjustRadius: finalRadius !== defaultRadius,
-                alertsAccepted: Boolean(choices.priceAlertsEnabled),
-                selectedBrandCount: Array.isArray(choices.preferredBrands) ? choices.preferredBrands.length : 0,
-                membershipCount: Array.isArray(choices.fuelMemberships) ? choices.fuelMemberships.length : 0,
+                didAdjustRadius,
+                alertsAccepted: Boolean(persistedChoices.priceAlertsEnabled),
+                selectedBrandCount: Array.isArray(persistedChoices.preferredBrands) ? persistedChoices.preferredBrands.length : 0,
+                membershipCount: Array.isArray(persistedChoices.fuelMemberships) ? persistedChoices.fuelMemberships.length : 0,
             });
             firstSessionTracker.start();
             onboardingHandoff.reveal();

@@ -34,6 +34,7 @@ import {
     defaultSearchRadiusForFuel,
     normalizeFuelSearchPreferences,
     normalizeSearchRadiusMiles,
+    recommendedSearchRadiusForDensity,
 } from '../src/lib/fuelSearchState.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -238,4 +239,44 @@ test('onboarding radius defaults and native map zoom bounds stay aligned across 
     );
     assert.ok(!/if\s+probe\s*!=\s*nil/.test(focusInteraction), 'focusStation must run the exact same zoom algorithm for users and the probe');
     assert.ok(/isolationPlan/.test(focusInteraction), 'focusStation must isolate dense stations even when 3.5 km is insufficient');
+    assert.ok(/recommendedRadiusMiles/.test(onboardingModel), 'OnboardingModel must consume density-optimized recommendedRadiusMiles');
+});
+
+test('recommendedSearchRadiusForDensity adapts cleanly from 6 mi (dense metros) to 14 mi (ultra-sparse)', () => {
+    const makeStations = (countWithin5, extraWithin10 = 0) => [
+        ...Array.from({ length: countWithin5 }, (_, i) => ({ distanceMiles: 0.5 + (i % 45) * 0.09 })),
+        ...Array.from({ length: extraWithin10 }, (_, i) => ({ distanceMiles: 6.0 + (i % 10) * 0.35 })),
+    ];
+
+    // Before inventory loads, falls back to grade-based default.
+    assert.equal(recommendedSearchRadiusForDensity({ preferredOctane: 'regular' }), 10);
+    assert.equal(recommendedSearchRadiusForDensity({ preferredOctane: 'diesel' }), 12);
+
+    // Dense metro (Clearwater 52, Tampa 83, LA 120) -> 6 mi.
+    assert.equal(recommendedSearchRadiusForDensity({ stations: makeStations(52), hasInventory: true }), 6);
+    assert.equal(recommendedSearchRadiusForDensity({ stations: makeStations(45), hasInventory: true }), 6);
+
+    // Urban / dense diesel (20–44 within 5 mi) -> 8 mi.
+    assert.equal(recommendedSearchRadiusForDensity({ stations: makeStations(35), hasInventory: true }), 8);
+    assert.equal(recommendedSearchRadiusForDensity({ stations: makeStations(20), hasInventory: true }), 8);
+
+    // Suburban (8–19 within 5 mi) -> 10 mi.
+    assert.equal(recommendedSearchRadiusForDensity({ stations: makeStations(14), hasInventory: true }), 10);
+    assert.equal(recommendedSearchRadiusForDensity({ stations: makeStations(8), hasInventory: true }), 10);
+
+    // Rural (<8 within 5 mi, >=3 within 10 mi) -> 12 mi.
+    assert.equal(recommendedSearchRadiusForDensity({ stations: makeStations(5, 3), hasInventory: true }), 12);
+    assert.equal(recommendedSearchRadiusForDensity({ stations: makeStations(2, 1), hasInventory: true }), 12);
+
+    // Ultra-sparse / rare E85 (<3 within 10 mi) -> 14 mi.
+    assert.equal(recommendedSearchRadiusForDensity({ stations: makeStations(1, 1), hasInventory: true }), 14);
+    assert.equal(recommendedSearchRadiusForDensity({ stations: [], hasInventory: true }), 14);
+
+    // Works from raw coordinates when distanceMiles is omitted.
+    const origin = { latitude: 27.9659, longitude: -82.8001 };
+    const denseCoords = Array.from({ length: 50 }, (_, i) => ({
+        latitude: 27.9659 + (i % 10) * 0.005,
+        longitude: -82.8001 + Math.floor(i / 10) * 0.005,
+    }));
+    assert.equal(recommendedSearchRadiusForDensity({ stations: denseCoords, origin, hasInventory: true }), 6);
 });
