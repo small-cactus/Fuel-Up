@@ -4,10 +4,24 @@ import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native
 import PriceSticker from '../../components/PriceSticker';
 import { GlassView } from 'expo-glass-effect';
 import { SymbolView } from 'expo-symbols';
+import Svg, { G, Path } from 'react-native-svg';
 import { stationWordmark } from '../../lib/stationWordmark.cjs';
+import { trendLaurelColor } from './trendLaurelColor';
 
 // Metro includes the existing sticker files only on platforms without the native iOS bundle.
 const wordmarks = require.context('../../../modules/fuel-up-map-kit-routing/ios/Resources/StationWordmarks', false, /\.png$/);
+
+// SF Symbols are iOS-only. Mirror one branch to frame the rank on Android and web.
+function Laurel({ color, scale, trailing }) {
+    return (
+        <Svg width={18 * scale} height={30 * scale} viewBox="0 0 18 30" accessible={false} aria-hidden>
+            <G transform={trailing ? 'translate(18 0) scale(-1 1)' : undefined} fill={color}>
+                <Path d="M6 4 Q1 19 16 27" fill="none" stroke={color} strokeWidth={1.2} />
+                <Path d="M5 10 Q2 5 7 1 Q9 6 5 10 Z M4.5 15 Q0 13 0 8 Q5 10 4.5 15 Z M5 17 Q4 11 10 8 Q10 14 5 17 Z M7.5 22 Q2 21 1 16 Q6 17 7.5 22 Z M9 23 Q6 18 11 14 Q13 19 9 23 Z M13 26 Q7 28 4 24 Q9 22 13 26 Z M14 26 Q10 23 14 18 Q17 22 14 26 Z" />
+            </G>
+        </Svg>
+    );
+}
 
 export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, isDark, themeColors, national = false }) {
     const { fontScale } = useWindowDimensions();
@@ -24,6 +38,8 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
             {stations.map((station, index) => {
                 const name = station.name || t("Unknown Station");
                 const artwork = stationWordmark(station);
+                const rank = index + 1;
+                const laurelColor = trendLaurelColor(rank, themeColors.text);
                 const source = artwork && wordmarks(`./wordmark-${artwork}.png`);
                 const size = source && Image.resolveAssetSource?.(source);
                 const logoWidth = size?.height ? Math.min(92, 36 * size.width / size.height) : 92;
@@ -36,10 +52,14 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
                         index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: isDark ? '#333' : '#EEE' },
                     ]}>
                         <View style={[styles.details, stacked && styles.fullWidth]}>
-                            <View style={styles.nameRow}>
-                                <Text style={styles.rank}>{formatRankLabel(index + 1)}</Text>
+                            <View style={[styles.nameRow, stacked && styles.stacked]}>
+                                <View style={styles.rankRow}>
+                                    {laurelColor && <Laurel color={laurelColor} scale={fontScale} />}
+                                    <Text style={styles.rank}>{formatRankLabel(rank)}</Text>
+                                    {laurelColor && <Laurel color={laurelColor} scale={fontScale} trailing />}
+                                </View>
                                 {source ? <Image source={source} accessibilityLabel={name} accessible resizeMode="contain"
-                                    style={{ width: logoWidth * logoScale, height: 36 * logoScale, flexShrink: 1 }} />
+                                    style={{ width: logoWidth * logoScale, height: 36 * logoScale, maxWidth: '100%', flexShrink: 1 }} />
                                     : <Text style={[styles.name, textColor, { fontWeight: isDark ? '600' : '700' }]}>{name}</Text>}
                             </View>
                             <View style={[styles.addressRow, stacked && styles.stacked]}>
@@ -77,6 +97,7 @@ const styles = StyleSheet.create({
     details: { flex: 1, minWidth: 0 },
     nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
     name: { fontSize: 16, letterSpacing: -0.3, flexShrink: 1 },
+    rankRow: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
     rank: { fontSize: 23, fontWeight: '900', fontStyle: 'italic', color: '#152638', backgroundColor: '#FFF',
         paddingHorizontal: 4, borderRadius: 5, overflow: 'hidden' },
     addressRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },

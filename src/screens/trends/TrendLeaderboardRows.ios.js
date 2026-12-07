@@ -1,10 +1,11 @@
 import { t, formatRankLabel, relativeTime } from '../../localization';
 import React from 'react';
 import { stationWordmark } from '../../lib/stationWordmark.cjs';
+import { trendLaurelColor } from './trendLaurelColor';
 import { StationPriceSticker, StationRankSticker, StationWordmark } from '../../components/native/StationStickers';
 import { useWindowDimensions } from 'react-native';
 import { Host, VStack, HStack, Text, Image, Spacer, Divider } from '@expo/ui/swift-ui';
-import { font, foregroundStyle, padding, glassEffect, fixedSize, layoutPriority } from '@expo/ui/swift-ui/modifiers';
+import { font, foregroundStyle, frame, padding, glassEffect, fixedSize, layoutPriority } from '@expo/ui/swift-ui/modifiers';
 
 // One SwiftUI host owns the card, its glass surface, and all row layout.
 export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, isDark, themeColors, national = false }) {
@@ -12,9 +13,7 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
     const scale = fontScale;
     const logoScale = 1.3 * fontScale;
     const stacked = fontScale > 1.3;
-    // Leave room for the card insets, rank, and inline price on narrow screens.
-    const titleWidth = width - 80 - 48 * scale - (stacked ? 0 : 24 + 66 * scale);
-    const logoWidth = Math.max(1, Math.min(92 * logoScale, titleWidth));
+    const laurelWidth = 18 * scale;
     const HeaderStack = stacked || national ? VStack : HStack;
     const RowStack = stacked ? VStack : HStack;
     const NameStack = stacked ? VStack : HStack;
@@ -44,6 +43,11 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
                 {stations.map((station, index) => {
                     const name = station.name || t("Unknown Station");
                     const artwork = stationWordmark(station);
+                    const rank = index + 1;
+                    const laurelColor = trendLaurelColor(rank, themeColors.text);
+                    const badgeWidth = 42 * scale + (laurelColor ? 2 * laurelWidth : 0);
+                    const titleWidth = width - 80 - (stacked ? 0 : badgeWidth + 6 * scale + 24 + 66 * scale);
+                    const logoWidth = Math.max(1, Math.min(92 * logoScale, titleWidth));
                     const price = `$${station.latestPrice.toFixed(2)}`;
                     const shift = Number(station.rankShift) || 0;
                     const shiftColor = shift > 0 ? '#51CF66' : shift < 0 ? '#FF6B6B' : secondary;
@@ -53,12 +57,16 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
                             {index > 0 && <Divider />}
                             <RowStack alignment={stacked ? 'leading' : 'center'} spacing={16} modifiers={[padding({ vertical: 14 })]}>
                                 <VStack alignment="leading" spacing={4}>
-                                    <HStack alignment="center" spacing={6 * scale}>
-                                        <StationRankSticker label={formatRankLabel(index + 1)} scale={scale} />
+                                    <NameStack alignment={stacked ? 'leading' : 'center'} spacing={6 * scale}>
+                                        <HStack spacing={0} modifiers={[fixedSize()]}>
+                                            {laurelColor && <Image systemName="laurel.leading" size={30 * scale} color={laurelColor} modifiers={[frame({ width: laurelWidth })]} />}
+                                            <StationRankSticker label={formatRankLabel(rank)} scale={scale} />
+                                            {laurelColor && <Image systemName="laurel.trailing" size={30 * scale} color={laurelColor} modifiers={[frame({ width: laurelWidth })]} />}
+                                        </HStack>
                                         {artwork
                                             ? <StationWordmark artwork={artwork} stationName={name} scale={logoScale} slotWidth={logoWidth} />
                                             : <Text modifiers={text(16, isDark ? 'semibold' : 'bold')}>{name}</Text>}
-                                    </HStack>
+                                    </NameStack>
                                     <NameStack alignment={stacked ? 'leading' : 'center'} spacing={6}>
                                         <Text modifiers={text(14, 'medium', secondary)}>{national ? station.address : station.address?.split(',')[0]}</Text>
                                         {!national && Number.isFinite(station.distanceMiles) && (
