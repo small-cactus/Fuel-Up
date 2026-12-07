@@ -85,7 +85,7 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
 
     const gradeRow = (
         <Text modifiers={text(12, 'medium', themeColors.textOpacity)}>
-            {t(grade.label)}{grade.octane !== grade.label ? ` ${grade.octane}` : ''}
+            {t(grade.label)}{grade.octane !== grade.label ? ` ${grade.octane}` : ''}{card.streetName ? ` · ${card.streetName}` : ''}
         </Text>
     );
 

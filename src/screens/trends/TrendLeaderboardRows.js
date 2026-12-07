@@ -1,6 +1,7 @@
 import { t, formatRankLabel, relativeTime } from '../../localization';
 import React from 'react';
 import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import OutlinedStickerText from '../../components/OutlinedStickerText';
 import PriceSticker from '../../components/PriceSticker';
 import { GlassView } from 'expo-glass-effect';
 import { SymbolView } from 'expo-symbols';
@@ -55,7 +56,7 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
                             <View style={[styles.nameRow, stacked && styles.stacked]}>
                                 <View style={styles.rankRow}>
                                     {laurelColor && <Laurel color={laurelColor} scale={fontScale} />}
-                                    <Text style={styles.rank}>{formatRankLabel(rank)}</Text>
+                                    <OutlinedStickerText style={styles.rank} label={formatRankLabel(rank)} />
                                     {laurelColor && <Laurel color={laurelColor} scale={fontScale} trailing />}
                                 </View>
                                 {source ? <Image source={source} accessibilityLabel={name} accessible resizeMode="contain"
@@ -98,8 +99,7 @@ const styles = StyleSheet.create({
     nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
     name: { fontSize: 16, letterSpacing: -0.3, flexShrink: 1 },
     rankRow: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
-    rank: { fontSize: 23, fontWeight: '900', fontStyle: 'italic', color: '#152638', backgroundColor: '#FFF',
-        paddingHorizontal: 4, borderRadius: 5, overflow: 'hidden' },
+    rank: { fontSize: 23, fontWeight: '900', fontStyle: 'italic', paddingHorizontal: 4 },
     addressRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     address: { fontSize: 14, fontWeight: '500', flexShrink: 1 },
     distance: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 },

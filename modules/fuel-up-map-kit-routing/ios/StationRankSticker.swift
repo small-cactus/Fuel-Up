@@ -51,7 +51,7 @@ private struct StationStickerLettering: View {
       ?? .systemFont(ofSize: 25 * scale, weight: .black)
     let text = NSMutableAttributedString(string: label, attributes: [
       .font: font,
-      .foregroundColor: isRank ? UIColor(red: 0.08, green: 0.15, blue: 0.22, alpha: 1) : UIColor.black
+      .foregroundColor: UIColor.white
     ])
     // Keep the localized ordinal intact, with the digits carrying the visual weight.
     let suffix = label.drop(while: { $0.isNumber })
@@ -63,7 +63,7 @@ private struct StationStickerLettering: View {
     let bounds = CTLineGetBoundsWithOptions(lettering, .useGlyphPathBounds)
     let cut = 1.5 * scale
     // Stroke the glyphs, then print the fill over them to preserve narrow counters.
-    text.addAttributes([.strokeColor: UIColor.white, .strokeWidth: -14],
+    text.addAttributes([.strokeColor: UIColor.black, .strokeWidth: -14],
                        range: NSRange(location: 0, length: text.length))
     let outline = CTLineCreateWithAttributedString(text)
     let inkWidth = ceil(bounds.width + 2 * cut + 2)

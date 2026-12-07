@@ -27,10 +27,11 @@ test('rounded movement and identical refreshes reuse presentation; visible updat
     assert.equal(reuse(initial, present({ ...sample, distanceMiles: 1.12 }, 'regular', 120000, formatters)), initial);
     assert.equal(reuse(initial, present({ ...sample }, 'regular', 120000, formatters)), initial);
     assert.equal(initial.detailsPrefix, '≈ 3 min away');
-    assert.equal(reuse(initial, present({ ...sample, address: 'Side St' }, 'regular', 120000, formatters)), initial);
+    assert.equal(initial.streetName, 'Main St');
+    assert.equal(reuse(initial, present({ ...sample, address: '123 Main St, Tampa, FL' }, 'regular', 120000, formatters)), initial);
     assert.equal(present(sample, 'regular', 120000, formatters, 302).detailsPrefix, '5 min away');
     for (const changes of [{ price: 3.29 }, { rating: 4.5 }, { distanceMiles: 2.2 }, { name: 'New name' },
-        { latitude: NaN }, { dualPrices: { primaryLabel: '87', primaryPrice: '$3.19', e85Price: '$2.39' } }]) {
+        { address: 'Side St' }, { latitude: NaN }, { dualPrices: { primaryLabel: '87', primaryPrice: '$3.19', e85Price: '$2.39' } }]) {
         assert.notEqual(reuse(initial, present({ ...sample, ...changes }, 'regular', 120000, formatters)), initial);
     }
     assert.notEqual(reuse(initial, present(sample, 'regular', 180000, formatters)), initial, 'age label updates');
@@ -38,6 +39,17 @@ test('rounded movement and identical refreshes reuse presentation; visible updat
     const dualBefore = present(dual, 'regular', 120000, formatters);
     assert.equal(reuse(dualBefore, present({ ...dual, dualPrices: { ...dual.dualPrices } }, 'regular', 120000, formatters)), dualBefore);
     assert.notEqual(reuse(dualBefore, present({ ...dual, dualPrices: { ...dual.dualPrices, e85Price: '$2.49' } }, 'regular', 120000, formatters)), dualBefore);
+});
+
+test('compact street labels retain road numbers and directions and omit address fallback text', async () => {
+    const { stationStreetName } = await presentationModule();
+    for (const [address, expected] of [
+        ['12-34 N 42nd St Ste 2, Queens, NY, 11101', 'N 42nd St'],
+        ['123A US Highway 19 N\nClearwater, FL', 'US Highway 19 N'],
+        ['44 1/2 St Charles Ave', 'St Charles Ave'],
+        ['7 Mile Rd', '7 Mile Rd'], ['42 St', '42 St'], ['I-80 & US-6', 'I-80 & US-6'],
+        ['Tampa, FL, 33602', null], ['Nearby fuel station', null], ['', null], [null, null],
+    ]) assert.equal(stationStreetName(address), expected, address);
 });
 
 test('card skips native redraws but actions receive latest station and changed UI props render', async () => {
