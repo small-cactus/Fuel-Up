@@ -61,12 +61,18 @@ Mobil (`Q109676002`) was absent because the original Wikimedia request returned 
 
 ## Map station card wordmarks
 
-The map card has a separate bundle of 244 wordmarks. The resolver matches
-111,534 of the 141,660 stations in the October 1 inventory (78.7%). The 30,126
+The map card and Trends share a bundle of 256 wordmarks. The resolver matches
+111,937 of the 141,660 stations in the October 1 inventory (79.0%). The 29,723
 remaining stations include independent stations, ambiguous names, and brands
 still missing artwork. The inventory has no independently verified count of
 branded stations. Run `node scripts/brand-assets/wordmarkCoverage.mjs --all`
 to list unmatched names by station count.
+
+For California, 7,990 of 9,844 station names in the saved inventory match a
+wordmark (81.2%), up from 7,624 (77.4%). Run
+`node scripts/brand-assets/wordmarkCoverage.mjs --state CA` to reproduce this
+count from the September 30 station IDs and their archived display names.
+The state count uses names alone. The app can also match reported brands.
 
 To add a wordmark, find a legible version of the name used on the station
 sign, check the operator and record the artwork URL in

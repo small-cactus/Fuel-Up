@@ -158,6 +158,10 @@ test('station titles choose a verified wordmark for the displayed business or it
     assert.equal(stationWordmark({ name: 'Neighborhood Market', brandNames: ['Unknown', 'Murphy USA'] }), murphy);
     assert.equal(stationWordmark({ name: 'Murphy USA Fuel Center #231' }), murphy);
     assert.equal(stationWordmark({ name: '  CASEY’S  #123' }), stationWordmark({ name: "Casey's" }));
+    assert.equal(stationWordmark({ name: 'Kwik Serv #17' }), 'brand-kwik-serv');
+    assert.equal(stationWordmark({ stationName: 'Diamond Gas and Market' }), 'brand-diamond-gas-mart');
+    assert.equal(stationWordmark({ name: 'Diamond Food Store' }), null);
+    assert.equal(stationWordmark({ name: 'Chevron, EXTRA MILE' }), stationWordmark({ name: 'Chevron' }));
     assert.equal(stationWordmark({ name: 'Shell Beach General Store' }), null);
     assert.equal(stationWordmark({ name: 'Unbranded' }), null);
     assert.equal(stationWordmark({ name: null, brandNames: 'BP' }), null);

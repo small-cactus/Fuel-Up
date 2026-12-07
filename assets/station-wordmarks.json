@@ -1,13 +1,18 @@
 {
   "q110716465": [
     "Shell",
-    "Shell Service Station"
+    "Shell Service Station",
+    "Shell 7-Eleven"
   ],
   "q152057": [
     "BP"
   ],
   "q319642": [
-    "Chevron"
+    "Chevron",
+    "Chevron Extra Mile",
+    "Chevron Extra Mile Full Servic",
+    "Chevron Extra Mile Subway",
+    "Chevron / 7-Eleven"
   ],
   "q109675651": [
     "Exxon"
@@ -46,7 +51,8 @@
     "Phillips 66"
   ],
   "q1658320": [
-    "76"
+    "76",
+    "76 Circle K"
   ],
   "q1290900": [
     "Sinclair"
@@ -58,13 +64,16 @@
     "Murphy USA"
   ],
   "q304769": [
-    "ARCO"
+    "ARCO",
+    "ARCO AMPM",
+    "ARCO AM/PM"
   ],
   "q62127191": [
     "Cenex"
   ],
   "q775060": [
-    "Texaco"
+    "Texaco",
+    "Texaco & Power Market"
   ],
   "q7271953": [
     "QuikTrip",
@@ -792,5 +801,47 @@
   ],
   "brand-ruler-foods": [
     "Ruler Foods"
+  ],
+  "brand-kwik-serv": [
+    "Kwik Serv"
+  ],
+  "brand-usa-gasoline": [
+    "USA Gasoline"
+  ],
+  "brand-gm-oil": [
+    "G&M",
+    "G&M Oil"
+  ],
+  "brand-united-oil": [
+    "United Oil"
+  ],
+  "brand-conserv-fuel": [
+    "Conserv Fuel",
+    "CONSERV"
+  ],
+  "brand-poppy-market": [
+    "Poppy",
+    "Poppy Market"
+  ],
+  "brand-sc-fuels": [
+    "SC Fuels"
+  ],
+  "brand-diamond-gas-mart": [
+    "Diamond Gas & Mart",
+    "Diamond Gas and Market"
+  ],
+  "brand-bonfare-market": [
+    "Bonfare Market"
+  ],
+  "brand-stars-stripes-travel-center": [
+    "Stars & Stripes Travel Center",
+    "Stars and Stripes Travel Center",
+    "Stars and Stripes Travel Cente"
+  ],
+  "brand-pemex": [
+    "PEMEX"
+  ],
+  "brand-power-market": [
+    "Power Market"
   ]
 }
