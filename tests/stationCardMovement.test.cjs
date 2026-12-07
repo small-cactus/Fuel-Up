@@ -200,3 +200,14 @@ test('only the settled station receives its own ETA and a recent result is reuse
     assert.equal(requests.length, 2);
     await act(async () => view.unmount());
 });
+
+test('station cards keep Pro sizing and scale with the short edge of larger phones', async () => {
+    const { stationCardDeviceScale } = await import('../src/lib/stationCardPresentation.js');
+    for (const width of [375, 390, 393, 402]) {
+        assert.equal(stationCardDeviceScale(width, 874), 1);
+    }
+    for (const width of [414, 428, 430, 440]) {
+        assert.equal(stationCardDeviceScale(width, 956), width / 402);
+        assert.equal(stationCardDeviceScale(956, width), width / 402);
+    }
+});

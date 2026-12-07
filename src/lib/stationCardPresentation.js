@@ -1,6 +1,13 @@
 import { resolveQuotePriceForFuelGrade } from './fuelGrade.js';
 import { formatCorridorDetails } from './highwayCorridor.js';
 
+// Use the Pro's 402-point portrait canvas as the reference. The short edge
+// keeps the proportions stable when the phone rotates or uses Display Zoom.
+export function stationCardDeviceScale(width, height) {
+    const shortEdge = Math.min(width, height);
+    return shortEdge >= 414 ? shortEdge / 402 : 1;
+}
+
 export function stationStreetName(address) {
     if (typeof address !== 'string') return null;
     const [line, locality] = address.trim().split(/[,\r\n]/);
