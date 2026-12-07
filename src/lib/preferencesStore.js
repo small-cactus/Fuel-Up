@@ -20,7 +20,7 @@ export const DEFAULT_PREFERENCES = {
     preferredBrands: [],
     fuelMemberships: [],
     requiresE85: false,
-    mapStyle: 'standard',
+    mapStyle: 'muted',
     hasCompletedOnboarding: false,
 };
 
@@ -28,7 +28,7 @@ export function normalizePreferences(value) {
     const preferences = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
     const { satelliteView, ...current } = preferences;
     const mapStyle = Object.hasOwn(MAP_STYLE_LABELS, current.mapStyle)
-        ? current.mapStyle : satelliteView === true ? 'hybrid' : 'standard';
+        ? current.mapStyle : satelliteView === true ? 'hybrid' : DEFAULT_PREFERENCES.mapStyle;
     return {
         ...DEFAULT_PREFERENCES,
         ...current,

@@ -7,8 +7,15 @@ function memoryStorage(initial = null) {
     return { getItem: async () => value, setItem: async (_, next) => { value = next; }, value: () => JSON.parse(value) };
 }
 
+test('fresh installs start with muted map emphasis', async () => {
+    const store = createPreferencesStore(memoryStorage());
+    assert.equal(store.getSnapshot().preferences.mapStyle, 'muted');
+    await store.load();
+    assert.equal(store.getSnapshot().preferences.mapStyle, 'muted');
+});
+
 test('legacy satellite settings migrate to labeled imagery and map choices survive relaunch', async () => {
-    for (const [legacy, expected] of [[true, 'hybrid'], [false, 'standard']]) {
+    for (const [legacy, expected] of [[true, 'hybrid'], [false, 'muted'], [undefined, 'muted']]) {
         const storage = memoryStorage(JSON.stringify({ satelliteView: legacy }));
         const store = createPreferencesStore(storage);
         await store.load();

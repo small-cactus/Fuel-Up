@@ -70,7 +70,7 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     map.showsScale = false
     map.showsUserLocation = false
     map.isPitchEnabled = false
-    setMapStyle("standard")
+    setMapStyle("muted")
     map.setRegion(MKCoordinateRegion(center: .init(latitude: 37.3346, longitude: -122.009),
                                     span: .init(latitudeDelta: 0.06, longitudeDelta: 0.06)), animated: false)
     addSubview(map)
