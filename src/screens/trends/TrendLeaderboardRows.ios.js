@@ -9,7 +9,7 @@ import { font, foregroundStyle, padding, glassEffect, fixedSize, layoutPriority 
 // One SwiftUI host owns the card, its glass surface, and all row layout.
 export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, isDark, themeColors, national = false }) {
     const { fontScale, width } = useWindowDimensions();
-    const scale = Math.min(fontScale, 2);
+    const scale = fontScale;
     const logoScale = 1.3 * fontScale;
     const stacked = fontScale > 1.3;
     // Leave room for the card insets, rank, and inline price on narrow screens.
@@ -34,7 +34,7 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
             ]}>
                 <HeaderStack alignment={stacked || national ? 'leading' : 'center'} spacing={12} modifiers={[padding({ bottom: 16 })]}>
                     <Text modifiers={text(19, isDark ? 'bold' : 'heavy')}>
-                        {national ? t('Cheapest {grade}', { grade: gradeLabel }) : t('{grade} Leaderboard', { grade: gradeLabel })}
+                        {national || fontScale > 2 ? t('Cheapest {grade}', { grade: gradeLabel }) : t('{grade} Leaderboard', { grade: gradeLabel })}
                     </Text>
                     {!stacked && !national && <Spacer />}
                     <Text modifiers={text(13, 'medium', secondary)}>
@@ -46,7 +46,7 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
                     const artwork = stationWordmark(station);
                     const shift = Number(station.rankShift) || 0;
                     const shiftColor = shift > 0 ? '#51CF66' : shift < 0 ? '#FF6B6B' : secondary;
-                    const PriceStack = stacked ? HStack : VStack;
+
                     return (
                         <VStack key={station.stationId} alignment="leading" spacing={0}>
                             {index > 0 && <Divider />}
@@ -70,7 +70,7 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
                                     </NameStack>
                                 </VStack>
                                 {!stacked && <Spacer />}
-                                <PriceStack alignment={stacked ? 'center' : 'trailing'} spacing={stacked ? 12 : 4} modifiers={[layoutPriority(1)]}>
+                                <VStack alignment={stacked ? 'leading' : 'trailing'} spacing={4} modifiers={[layoutPriority(1)]}>
                                     <Text modifiers={text(17, isDark ? 'bold' : 'heavy', themeColors.text, true)}>${station.latestPrice.toFixed(2)}</Text>
                                     {(station.paymentType === 'cash' || station.allPrices?._payment?.[station.fuelType]?.selected === 'cash') && <Text modifiers={text(13, 'medium', secondary)}>{t("Cash")}</Text>}
                                     {national ? <Text modifiers={text(13, 'medium', secondary)}>{relativeTime(station.updatedAt)}</Text> : (
@@ -79,7 +79,7 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
                                             <Text modifiers={text(13, 'semibold', shiftColor, true)}>{shift === 0 ? '—' : Math.abs(shift)}</Text>
                                         </HStack>
                                     )}
-                                </PriceStack>
+                                </VStack>
                             </RowStack>
                         </VStack>
                     );

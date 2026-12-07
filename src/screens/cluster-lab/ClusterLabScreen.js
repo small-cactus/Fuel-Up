@@ -273,8 +273,8 @@ export default function HomeScreen() {
             onHighwayCorridorChange={highway.onHighwayCorridorChange}
             probeToken={nativeMapProbeToken(probeParams, __DEV__)}
         />
-        {stations.length > 0 && <StationCardCarousel ref={carousel} stations={stations} selectedId={selection}
-            active={active} bottom={insets.bottom + 12} fuelGrade={preferences.preferredOctane}
+        {stations.length > 0 && <StationCardCarousel ref={carousel} stations={stations} selectedId={selection} origin={origin}
+            active={active} topInset={insets.top} bottom={insets.bottom + 12} fuelGrade={preferences.preferredOctane}
             isDark={isDark} themeColors={themeColors} onSelect={select} onNavigate={navigate}
             onGoTelemetry={goTelemetry}
             onHeight={setOverlayHeight} onShowAll={showAll} overview={overview} />}

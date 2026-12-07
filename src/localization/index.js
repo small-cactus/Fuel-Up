@@ -16,6 +16,18 @@ export function distanceText(miles) {
   return miles < 0.1 ? t("Right here") : t("{distance} mi away", { distance: miles.toFixed(1) });
 }
 
+export function driveTimeText(miles, routeSeconds) {
+  if (Number.isFinite(routeSeconds) && routeSeconds >= 0) {
+    const minutes = Math.max(1, Math.round(routeSeconds / 60));
+    return t('{minutes} min away', { minutes });
+  }
+  if (!Number.isFinite(miles) || miles < 0) return null;
+  if (miles < 0.1) return t('Right here');
+  // Without a route, allow 25% for road distance and assume 30 mph.
+  const minutes = Math.max(1, Math.round(miles * 1.25 * 60 / 30));
+  return t('≈ {minutes} min away', { minutes });
+}
+
 export function formatRankLabel(rank) {
     if (language !== 'en') return String(rank);
     const mod100 = rank % 100;

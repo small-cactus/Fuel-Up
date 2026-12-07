@@ -50,6 +50,7 @@ public final class FuelUpMapKitRoutingModule: Module {
       AsyncFunction("showAll") { (view: ClusterLabMapView) in view.showAll() }
     }
 
+    View(StationPriceSticker.self)
     View(StationRankSticker.self)
     View(StationWordmark.self)
 
@@ -107,6 +108,15 @@ public final class FuelUpMapKitRoutingModule: Module {
           promise.reject(error)
         }
       }
+    }
+
+    AsyncFunction("getDrivingTimeAsync") { (origin: [String: Double], destination: [String: Double]) async throws -> Double in
+      let request = MKDirections.Request()
+      request.source = try mapItem(from: origin)
+      request.destination = try mapItem(from: destination)
+      request.transportType = .automobile
+      let eta = try await MKDirections(request: request).calculateETA()
+      return eta.expectedTravelTime
     }
 
     AsyncFunction("getDrivingRouteAsync") { (origin: [String: Any], destination: [String: Any], promise: Promise) in

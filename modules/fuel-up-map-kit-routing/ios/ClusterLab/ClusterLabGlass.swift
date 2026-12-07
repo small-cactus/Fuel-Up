@@ -154,6 +154,13 @@ final class ClusterLabPill {
   }
   #endif
 
+  var largeContentItem: UILargeContentViewerItem {
+    let value = (lastPriceMix ?? 1) > 0.5 ? priceLabel.text : countLabel.text
+    view.showsLargeContentViewer = true
+    view.largeContentTitle = [view.accessibilityLabel, value].compactMap { $0 }.joined(separator: "\n")
+    return view
+  }
+
   func matches(_ station: ClusterLabStation) -> Bool {
     stationID == station.id && price == station.price && highlightE85 == station.highlightE85 &&
       view.accessibilityLabel == station.name

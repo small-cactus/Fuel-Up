@@ -259,15 +259,24 @@ final class ClusterLabRenderer {
   private(set) var recommendedStationID: String?
 
   func station(at point: CGPoint, in source: UIView) -> String? {
+    hitPill(at: point, in: source)?.id
+  }
+
+  func largeContentItem(at point: CGPoint, in source: UIView) -> UILargeContentViewerItem? {
+    hitPill(at: point, in: source)?.pill.largeContentItem
+  }
+
+  private func hitPill(at point: CGPoint, in source: UIView) -> (id: String, pill: ClusterLabPill)? {
     guard !container.isHidden else { return nil }
     let point = source.convert(point, to: container)
-    let candidates = motions.compactMap { id, motion in motion.pill.map { (id, $0.view.frame) } } +
-      badges.map { ($0.key, $0.value.view.frame) }
-    return candidates.filter { $0.1.insetBy(dx: -2, dy: -6).contains(point) }.min {
-      let a = ($0.1.contains(point) ? 0.0 : 1000.0) + hypot(point.x - $0.1.midX, point.y - $0.1.midY)
-      let b = ($1.1.contains(point) ? 0.0 : 1000.0) + hypot(point.x - $1.1.midX, point.y - $1.1.midY)
+    let candidates = motions.compactMap { id, motion in motion.pill.map { (id, $0) } } +
+      badges.map { ($0.key, $0.value) }
+    return candidates.filter { $0.1.view.frame.insetBy(dx: -2, dy: -6).contains(point) }.min {
+      let first = $0.1.view.frame, second = $1.1.view.frame
+      let a = (first.contains(point) ? 0.0 : 1000.0) + hypot(point.x - first.midX, point.y - first.midY)
+      let b = (second.contains(point) ? 0.0 : 1000.0) + hypot(point.x - second.midX, point.y - second.midY)
       return a == b ? $0.0 < $1.0 : a < b
-    }?.0
+    }
   }
 
   private func addFocusAction(_ pill: ClusterLabPill, id: String) {

@@ -17,7 +17,7 @@ export default function LiveActivityPreview() {
     if (Platform.OS !== 'ios') return <View style={{ backgroundColor: '#252525', padding: 20, borderRadius: 24 }}>
         <RNText style={{ color: '#FFFFFF' }}>Predictive Fueling · Save $12.92 at Mobil One · $2.62</RNText>
     </View>;
-    const text = (size, weight = 'medium', color = '#FFFFFF') => [font({ size: size * Math.min(fontScale, 2), weight }), foregroundStyle(color), fixedSize({ horizontal: false, vertical: true })];
+    const text = (size, weight = 'medium', color = '#FFFFFF') => [font({ size: size * fontScale, weight }), foregroundStyle(color), fixedSize({ horizontal: false, vertical: true })];
     const Content = fontScale > 1.3 ? VStack : HStack;
     return <Host ignoreSafeArea="all" matchContents={{ vertical: true }} colorScheme="dark" style={{ width: '100%' }}>
         <VStack alignment="leading" spacing={12} modifiers={[fixedSize({ horizontal: false, vertical: true }), padding({ all: 16 }),

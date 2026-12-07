@@ -31,6 +31,7 @@ struct OnboardingBottomBar: ViewModifier {
 struct OnboardingFooter: View {
   @ObservedObject var model: OnboardingModel
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.dynamicTypeSize) private var typeSize
   @Namespace private var buttons
 
   private var isPriceAlerts: Bool { model.step == OnboardingModel.pageCount - 1 }
@@ -73,12 +74,17 @@ struct OnboardingFooter: View {
     }
   }
 
+  private var buttonLayout: AnyLayout {
+    if hasSplitActions && typeSize.isAccessibilitySize { return AnyLayout(VStackLayout(spacing: 8)) }
+    return AnyLayout(HStackLayout(spacing: 12))
+  }
+
   @ViewBuilder private var actions: some View {
     if #available(iOS 26.0, *) {
       // Keep the same split capsules for preferences and price-drop permission.
       // They merge back into Continue when returning to earlier pages.
       GlassEffectContainer(spacing: 12) {
-        HStack(spacing: 12) {
+        buttonLayout {
           actionButton(buttonTitle, id: leadingID, prominent: !hasSplitActions, action: advance)
             .glassEffect(hasSplitActions ? .regular.interactive() : .regular.tint(.blue).interactive(), in: .capsule)
             .glassEffectID("advance", in: buttons)
@@ -92,7 +98,7 @@ struct OnboardingFooter: View {
         }
       }.animation(reduceMotion ? nil : .smooth(duration: 0.35), value: hasSplitActions)
     } else {
-      HStack(spacing: 12) {
+      buttonLayout {
         actionButton(buttonTitle, id: leadingID, prominent: !hasSplitActions, action: advance)
           .background(hasSplitActions ? Color(uiColor: .secondarySystemGroupedBackground) : .blue, in: Capsule())
         if hasSplitActions {
@@ -113,7 +119,7 @@ struct OnboardingFooter: View {
           ProgressView().tint(prominent ? .white : .primary)
             .accessibilityLabel("Preparing Home")
         }
-        Text(LocalizedStringKey(title)).font(.headline)
+        Text(LocalizedStringKey(title)).font(.headline).fixedSize(horizontal: false, vertical: true)
       }.foregroundStyle(prominent ? Color.white : Color.primary)
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, minHeight: 66)

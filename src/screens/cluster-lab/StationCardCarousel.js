@@ -1,14 +1,15 @@
 import { t } from '../../localization';
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
-import { FlatList, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { FlatList, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import GlassActionButton from '../../components/native/GlassActionButton';
 import { requireNativeViewManager } from 'expo-modules-core';
+import useStationDriveTime from './useStationDriveTime';
 import StationPriceCard from './StationPriceCard';
 import { pageFromOffset } from './stationCardModel';
 
 const NativePages = requireNativeViewManager('FuelUpMapKitRouting', 'ClusterLabPageControl');
 
-const StationCardCarousel = forwardRef(function StationCardCarousel({ stations, selectedId, active, bottom,
+const StationCardCarousel = forwardRef(function StationCardCarousel({ stations, selectedId, origin, active, bottom, topInset = 0,
     fuelGrade, isDark, themeColors, onSelect, onNavigate, onGoTelemetry, onHeight, onShowAll, overview }, ref) {
     const { width, height, fontScale } = useWindowDimensions();
     const compact = height < 500;
@@ -20,8 +21,16 @@ const StationCardCarousel = forwardRef(function StationCardCarousel({ stations, 
     const [hasMeasuredCard, setHasMeasuredCard] = useState(false);
     const [overlayLayoutHeight, setOverlayLayoutHeight] = useState(0);
     const [resetHeight, setResetHeight] = useState(0);
+    // Reserve space for map interaction and the page controls even when a
+    // single station's intrinsic height exceeds the available screen.
+    const scrollCards = fontScale > 1.3;
+    const availableHeight = height - topInset - bottom - resetHeight - 44;
+    const visibleHeight = scrollCards
+        ? Math.min(cardHeight, Math.max(96, availableHeight - Math.min(160, availableHeight * 0.3)))
+        : cardHeight;
     const [now, setNow] = useState(Date.now);
     const index = Math.max(0, stations.findIndex(station => station.id === selectedId));
+    const driveSeconds = useStationDriveTime(active ? origin : null, stations[index], now);
     const selected = useRef(index);
     selected.current = index;
 
@@ -42,10 +51,10 @@ const StationCardCarousel = forwardRef(function StationCardCarousel({ stations, 
         // SwiftUI card sizing crosses the bridge after the initial RN layout.
         // Never fit the map against the provisional 230pt card or an old layout.
         if (hasMeasuredCard && resetHeight > 0 &&
-            Math.abs(overlayLayoutHeight - (cardHeight + resetHeight + 44)) <= 1) {
+            Math.abs(overlayLayoutHeight - (visibleHeight + resetHeight + 44)) <= 1) {
             onHeight(overlayLayoutHeight + bottom);
         }
-    }, [hasMeasuredCard, overlayLayoutHeight, cardHeight, resetHeight, bottom, onHeight]);
+    }, [hasMeasuredCard, overlayLayoutHeight, visibleHeight, resetHeight, bottom, onHeight]);
 
     useImperativeHandle(ref, () => ({
         scrollTo(index, animated = true) {
@@ -100,7 +109,7 @@ const StationCardCarousel = forwardRef(function StationCardCarousel({ stations, 
                     isDark={isDark} onPress={onShowAll} />
             </View>
             <FlatList key={`${width}:${fontScale}`} ref={list} testID="glass-lab-station-cards" data={stations} horizontal pagingEnabled
-                style={{ height: cardHeight, flexGrow: 0 }} contentContainerStyle={styles.items}
+                style={{ height: visibleHeight, flexGrow: 0 }} contentContainerStyle={styles.items}
                 showsHorizontalScrollIndicator={false} keyExtractor={station => station.id}
                 getItemLayout={(_, page) => ({ length: width, offset: page * width, index: page })}
                 initialScrollIndex={index} initialNumToRender={2} maxToRenderPerBatch={2} windowSize={3}
@@ -119,12 +128,21 @@ const StationCardCarousel = forwardRef(function StationCardCarousel({ stations, 
                         userScrolling.current = false;
                     }
                 }}
-                renderItem={({ item, index: page }) => <View style={{ width, paddingHorizontal: 16 }}>
-                    <StationPriceCard station={item} rank={page + 1} fuelGrade={item.dualPrices ? fuelGrade : item.fuelType || fuelGrade} isDark={isDark}
-                        themeColors={themeColors} compact={compact} now={now} onNavigate={onNavigate}
-                        onGoTelemetry={onGoTelemetry}
-                        onMeasure={measureCard} />
-                </View>} />
+                renderItem={({ item, index: page }) => {
+                    const card = <StationPriceCard station={item} rank={page + 1}
+                        driveSeconds={page === index ? driveSeconds : null}
+                        fuelGrade={item.dualPrices ? fuelGrade : item.fuelType || fuelGrade}
+                        isDark={isDark} themeColors={themeColors} compact={compact} now={now}
+                        onNavigate={onNavigate} onGoTelemetry={onGoTelemetry} onMeasure={measureCard} />;
+                    return <View style={{ width, paddingHorizontal: 16 }}>
+                        {scrollCards ? (
+                            <ScrollView directionalLockEnabled nestedScrollEnabled contentInsetAdjustmentBehavior="never"
+                                style={{ height: visibleHeight, borderRadius: 28, backgroundColor: themeColors.background }}>
+                                {card}
+                            </ScrollView>
+                        ) : card}
+                    </View>;
+                }} />
             <NativePages style={styles.pages} pageCount={stations.length} currentPage={index} isDark={isDark}
                 onPageChange={event => choose(event.nativeEvent.page)} />
         </View>

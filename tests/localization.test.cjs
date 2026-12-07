@@ -91,7 +91,7 @@ test('Settings shows the chosen language and opens native app settings', async (
   const form = load('src/components/settings/NativeSettingsForm.js', {
     '../../localization': {t: (key, values) => translate(catalog,'es',key,values),languageName:'Español'},
     '../../../modules/fuel-up-glass': {GlassForm:'Form',GlassSection:'Section'},
-    'react-native': {Linking:{openSettings:async()=>{opened++;}}},
+    'react-native': {useWindowDimensions:()=>({fontScale:1}),Linking:{openSettings:async()=>{opened++;}}},
     '@expo/ui/swift-ui':Object.fromEntries(names.map(n=>[n,n])),
     '@expo/ui/swift-ui/modifiers':{font:()=>({}),foregroundStyle:()=>({}),tag:v=>v},
     '../../lib/drivingResearchPolicy':{nativeResearchOwnsTracking:()=>true},

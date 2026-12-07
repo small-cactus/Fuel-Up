@@ -2,17 +2,22 @@ import SwiftUI
 
 @available(iOS 16.0, *)
 struct OnboardingLocationPage: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   @ObservedObject var model: OnboardingModel
 
   var body: some View {
     GeometryReader { geometry in
-      let mapHeight = min(440, max(340, geometry.size.width * 1.02))
+      let mapHeight: CGFloat = min(440, max(340, geometry.size.width * 1.02))
       // Use the spare height on larger phones; compact phones keep short gaps
       // and scroll naturally instead of squeezing text behind the footer.
       let benefitSpacing = 16 + min(30, max(0, (geometry.size.height - 650) * 0.30))
       ZStack(alignment: .top) {
-        OnboardingLocationIllustration(isActive: model.step == 1 && model.settledStep == 1, heroHeight: mapHeight + 100)
-          .ignoresSafeArea()
+        if typeSize.isAccessibilitySize {
+          Color(uiColor: .systemBackground).ignoresSafeArea()
+        } else {
+          OnboardingLocationIllustration(isActive: model.step == 1 && model.settledStep == 1, heroHeight: mapHeight + 100)
+            .ignoresSafeArea()
+        }
         ScrollView {
           VStack(spacing: 18) {
             VStack(spacing: 10) {
@@ -37,7 +42,7 @@ struct OnboardingLocationPage: View {
               HStack(spacing: 10) { ProgressView(); Text("Finding your location…").font(.subheadline) }
             }
           }
-          .padding(.top, mapHeight - 25)
+          .padding(.top, typeSize.isAccessibilitySize ? geometry.safeAreaInsets.top + 62 : mapHeight - 25)
           .padding(.bottom, 24)
           .frame(maxWidth: .infinity)
           .overlay(alignment: .top) {

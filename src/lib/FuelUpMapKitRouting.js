@@ -19,6 +19,10 @@ export function canOpenDrivingDirectionsInMaps() {
     return typeof nativeModule?.openDrivingDirectionsInMapsAsync === 'function';
 }
 
+export async function getDrivingTimeAsync(origin, destination) {
+    return nativeModule?.getDrivingTimeAsync?.(origin, destination) ?? null;
+}
+
 export async function getDrivingRouteAsync({ origin, destination }) {
     if (!isFuelUpMapKitRoutingAvailable()) {
         throw createUnavailableError();

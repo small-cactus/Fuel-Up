@@ -1,8 +1,9 @@
 import React, { memo, useCallback } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { GlassContainer, GlassView } from 'expo-glass-effect';
 import { SymbolView } from 'expo-symbols';
 
+import { driveTimeText } from '../localization';
 import PredictedPriceFlag from './PredictedPriceFlag';
 import {
     getFuelGradeMeta,
@@ -10,8 +11,7 @@ import {
     resolveQuotePriceForFuelGrade,
 } from '../lib/fuelGrade';
 
-const BEST_PRICE_LIGHT = '#007AFF';
-const BEST_PRICE_DARK = '#11f050ff';
+const outlineOffsets = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
 const GO_BUTTON_GREEN = '#34C759';
 const CARD_GLASS_EFFECT_STYLE = {
     style: 'clear',
@@ -25,18 +25,6 @@ function formatPrice(price) {
     }
 
     return price.toFixed(2);
-}
-
-function formatDistance(distanceMiles) {
-    if (typeof distanceMiles !== 'number' || Number.isNaN(distanceMiles)) {
-        return '';
-    }
-
-    if (distanceMiles < 0.1) {
-        return 'Right here';
-    }
-
-    return `${distanceMiles.toFixed(1)} mi away`;
 }
 
 function formatRelativeTime(updatedAt) {
@@ -81,16 +69,18 @@ function FuelSummaryCard({
     fuelGrade = 'regular',
     onNavigatePress,
 }) {
+    const { fontScale } = useWindowDimensions();
+    const stacked = fontScale > 1.3;
     const selectedFuelGrade = normalizeFuelGrade(fuelGrade);
     const selectedGradeMeta = getFuelGradeMeta(selectedFuelGrade);
     const selectedGradePrice = resolveQuotePriceForFuelGrade(quote, selectedFuelGrade);
 
-    const bestPriceColor = isDark ? BEST_PRICE_DARK : BEST_PRICE_LIGHT;
+    const priceLabel = `$${formatPrice(selectedGradePrice)}`;
     const hasFailureState = !quote && Boolean(errorMsg);
     const title = hasFailureState ? 'No Prices Returned' : quote?.stationName || 'Cheapest Nearby';
     const showRating = quote?.rating != null;
-    const displayTitle = truncateStationTitle(title, { hasRating: showRating });
-    const subtitle = quote ? formatDistance(quote?.distanceMiles) : null;
+    const displayTitle = stacked ? title : truncateStationTitle(title, { hasRating: showRating });
+    const subtitle = quote ? driveTimeText(quote.distanceMiles, quote.expectedTravelTimeSeconds) : null;
     const canNavigate = Boolean(
         !hasFailureState &&
         typeof onNavigatePress === 'function' &&
@@ -112,7 +102,7 @@ function FuelSummaryCard({
                 glassEffectStyle={CARD_GLASS_EFFECT_STYLE}
             >
                 <View style={styles.contentBlock}>
-                    {/* Go button — absolute top-right, Apple Maps style */}
+                    {/* Put Go in reading order when enlarged text needs the full width. */}
                     <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={canNavigate ? `Navigate to ${quote?.stationName || 'station'}` : 'Navigate (unavailable)'}
@@ -121,7 +111,7 @@ function FuelSummaryCard({
                         disabled={!canNavigate}
                         hitSlop={8}
                         style={({ pressed }) => [
-                            styles.goPressable,
+                            stacked ? styles.inlineGo : styles.goPressable,
                             {
                                 opacity: !canNavigate ? 0.45 : (pressed ? 0.78 : 1),
                             },
@@ -132,9 +122,9 @@ function FuelSummaryCard({
                         </View>
                     </Pressable>
 
-                    <View style={styles.headerRow}>
+                    <View style={[styles.headerRow, stacked && { paddingRight: 0 }]}>
                         <View style={styles.headerContent}>
-                            <View style={styles.titleRow}>
+                            <View style={[styles.titleRow, stacked && styles.vertical]}>
                                 {rank ? (
                                     <View style={[styles.rankBadge, { backgroundColor: themeColors.text }]}>
                                         <Text style={[styles.rankText, { color: themeColors.background }]}>#{rank}</Text>
@@ -142,10 +132,10 @@ function FuelSummaryCard({
                                 ) : null}
                                 <Text
                                     style={[styles.cardTitle, { color: themeColors.text }]}
-                                    numberOfLines={1}
+                                    numberOfLines={stacked ? undefined : 1}
                                     adjustsFontSizeToFit
                                     minimumFontScale={0.85}
-                                    allowFontScaling={false}
+                                    allowFontScaling
                                 >
                                     {displayTitle}
                                 </Text>
@@ -157,7 +147,7 @@ function FuelSummaryCard({
                                             numberOfLines={1}
                                             adjustsFontSizeToFit
                                             minimumFontScale={0.85}
-                                            allowFontScaling={false}
+                                            allowFontScaling
                                         >
                                             {quote.rating.toFixed(1)}
                                         </Text>
@@ -168,14 +158,14 @@ function FuelSummaryCard({
                         {isRefreshing ? <ActivityIndicator size="small" color={themeColors.text} /> : null}
                     </View>
 
-                    <View style={styles.priceBlock}>
-                        <View style={styles.gradeLabelRow}>
+                    <View style={[styles.priceBlock, stacked && { paddingRight: 0 }]}>
+                        <View style={[styles.gradeLabelRow, stacked && { flexWrap: 'wrap' }]}>
                             <Text
                                 style={[styles.gradeLabelText, { color: themeColors.text }]}
                                 numberOfLines={1}
                                 adjustsFontSizeToFit
                                 minimumFontScale={0.85}
-                                allowFontScaling={false}
+                                allowFontScaling
                             >
                                 {selectedGradeMeta.label}
                             </Text>
@@ -184,7 +174,7 @@ function FuelSummaryCard({
                                 numberOfLines={1}
                                 adjustsFontSizeToFit
                                 minimumFontScale={0.85}
-                                allowFontScaling={false}
+                                allowFontScaling
                             >
                                 {selectedGradeMeta.octane === selectedGradeMeta.label ? '' : selectedGradeMeta.octane}
                             </Text>
@@ -194,33 +184,31 @@ function FuelSummaryCard({
                                 themeColors={themeColors}
                             />
                         </View>
-                        <Text
-                            style={[styles.cardPrice, { color: bestPriceColor }]}
-                            numberOfLines={1}
-                            adjustsFontSizeToFit
-                            minimumFontScale={0.7}
-                            allowFontScaling={false}
-                        >
-                            ${formatPrice(selectedGradePrice)}
-                            <Text style={[styles.perGallon, { color: themeColors.text }]}>{' '}/ gal</Text>
-                        </Text>
+                        <View style={[styles.priceRow, stacked && styles.vertical]}>
+                            <View style={styles.priceSticker}>
+                                {outlineOffsets.map(([x, y]) => (
+                                    <Text key={`${x},${y}`} accessible={false} accessibilityElementsHidden
+                                        importantForAccessibility="no-hide-descendants" numberOfLines={1}
+                                        adjustsFontSizeToFit minimumFontScale={0.7} allowFontScaling
+                                        style={[styles.cardPrice, styles.outline, { transform: [{ translateX: x }, { translateY: y }] }]}>
+                                        {priceLabel}
+                                    </Text>
+                                ))}
+                                <Text style={styles.cardPrice} numberOfLines={1} adjustsFontSizeToFit
+                                    minimumFontScale={0.7} allowFontScaling>{priceLabel}</Text>
+                            </View>
+                            <Text style={[styles.perGallon, { color: themeColors.text }]}>/ gal</Text>
+                        </View>
                     </View>
 
-                    <Text
-                        style={[styles.cardAddress, { color: themeColors.text }]}
-                        numberOfLines={2}
-                    >
-                        {quote?.address || (hasFailureState ? 'Try again once live provider data is available.' : 'Checking nearby providers')}
-                    </Text>
-
                     <View style={styles.footerRow}>
-                        <View style={styles.metaBlock}>
+                        <View style={[styles.metaBlock, stacked && { flexWrap: 'wrap' }]}>
                             <Text
                                 style={[styles.cardMeta, { color: themeColors.text }]}
                                 numberOfLines={1}
                                 adjustsFontSizeToFit
                                 minimumFontScale={0.85}
-                                allowFontScaling={false}
+                                allowFontScaling
                             >
                                 {subtitle || (hasFailureState ? 'No prices returned' : 'Loading your location')}
                             </Text>
@@ -229,7 +217,7 @@ function FuelSummaryCard({
                                 <>
                                     <Text
                                         style={[styles.metaSeparator, { color: themeColors.text }]}
-                                        allowFontScaling={false}
+                                        allowFontScaling
                                     >
                                         ·
                                     </Text>
@@ -244,7 +232,7 @@ function FuelSummaryCard({
                                         numberOfLines={1}
                                         adjustsFontSizeToFit
                                         minimumFontScale={0.85}
-                                        allowFontScaling={false}
+                                        allowFontScaling
                                     >
                                         {formatRelativeTime(quote.updatedAt)}
                                     </Text>
@@ -349,7 +337,11 @@ const styles = StyleSheet.create({
         opacity: 0.4,
         letterSpacing: 0.2,
     },
+    priceRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    priceSticker: { flexShrink: 1 },
+    outline: { ...StyleSheet.absoluteFillObject, color: '#FFF' },
     cardPrice: {
+        color: '#000',
         fontSize: 28,
         fontWeight: '800',
         letterSpacing: -0.7,
@@ -360,14 +352,6 @@ const styles = StyleSheet.create({
         opacity: 0.45,
         letterSpacing: -0.1,
     },
-    cardAddress: {
-        fontSize: 13,
-        fontWeight: '500',
-        opacity: 0.68,
-        marginBottom: 10,
-        lineHeight: 17,
-    },
-    // Keep distance and report age together below the address.
     footerRow: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -404,6 +388,8 @@ const styles = StyleSheet.create({
         opacity: 0.88,
     },
     // Apple Maps-style "Go" pill — absolute top-right of the card content area
+    inlineGo: { alignSelf: 'flex-start', marginBottom: 8 },
+    vertical: { flexDirection: 'column', alignItems: 'flex-start' },
     goPressable: {
         position: 'absolute',
         top: 18,

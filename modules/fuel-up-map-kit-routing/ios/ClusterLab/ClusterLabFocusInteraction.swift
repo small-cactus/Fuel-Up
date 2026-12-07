@@ -2,7 +2,7 @@ import MapKit
 
 // A single map-level recognizer keeps the glass carrier noninteractive and
 // leaves native pan/pinch/rotate gestures in control. No button overlays.
-final class ClusterLabFocusInteraction: NSObject, UIGestureRecognizerDelegate {
+final class ClusterLabFocusInteraction: NSObject, UIGestureRecognizerDelegate, UILargeContentViewerInteractionDelegate {
   private weak var view: ClusterLabMapView?
 
   init(view: ClusterLabMapView) {
@@ -13,8 +13,24 @@ final class ClusterLabFocusInteraction: NSObject, UIGestureRecognizerDelegate {
     tap.cancelsTouchesInView = false
     // Focus on finger-up; waiting for a possible second tap adds the system's
     // double-tap timeout before any calculation or camera movement can begin.
+    let magnifier = UILargeContentViewerInteraction(delegate: self)
+    view.map.addInteraction(magnifier)
+    tap.require(toFail: magnifier.gestureRecognizerForExclusionRelationship)
     view.map.addGestureRecognizer(tap)
     view.renderer.onFocus = { [weak view] id in view?.selectStation(id) ?? false }
+  }
+
+  func largeContentViewerInteraction(_ interaction: UILargeContentViewerInteraction,
+                                     itemAt point: CGPoint) -> UILargeContentViewerItem? {
+    guard let view else { return nil }
+    return view.renderer.largeContentItem(at: point, in: view.map)
+  }
+
+  func largeContentViewerInteraction(_ interaction: UILargeContentViewerInteraction,
+                                     didEndOn item: UILargeContentViewerItem?, at point: CGPoint) {
+    guard item != nil, let view,
+          let id = view.renderer.station(at: point, in: view.map) else { return }
+    view.selectStation(id)
   }
 
   func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {

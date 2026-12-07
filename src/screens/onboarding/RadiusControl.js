@@ -18,7 +18,7 @@ export default function RadiusControl({ value, onChange, onComplete, isDark, the
     return <Host ignoreSafeArea="all" matchContents={{ vertical: true }} colorScheme={isDark ? 'dark' : 'light'} style={{ width: '100%' }}>
         <VStack spacing={8} modifiers={[fixedSize({ horizontal: false, vertical: true }), padding({ all: 20 }),
             glassEffect({ glass: { variant: 'regular' }, shape: 'roundedRectangle', cornerRadius: 24 })]}>
-            <Text modifiers={[font({ size: 32 * Math.min(fontScale, 2), weight: 'bold' }), foregroundStyle(themeColors.text)]}>{value} mi</Text>
+            <Text modifiers={[font({ size: 32 * fontScale, weight: 'bold' }), foregroundStyle(themeColors.text)]}>{value} mi</Text>
             <Slider testID="onboarding-radius" min={MIN_SEARCH_RADIUS_MILES} max={MAX_SEARCH_RADIUS_MILES} step={1}
                 value={value} onValueChange={change} onEditingChanged={editing => { if (!editing) onComplete(latest.current); }}
                 modifiers={[accessibilityLabel('Search radius in miles'), tint('#007AFF'), frame({ minHeight: 44 })]} />

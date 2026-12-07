@@ -22,7 +22,7 @@ test('a gradient target starts once and superseded/unmounted animation work is s
         '../../src/screens/trends/TrendLeaderboardSkeleton': () => null,
         '../../src/screens/trends/ObservedPriceChart': Chart,
         'react-native': { View: 'View', Text: 'Text', ScrollView: 'ScrollView', RefreshControl: 'RefreshControl',
-            Dimensions: { get: () => ({ width: 440 }) }, StyleSheet: { create: value => value, absoluteFillObject: {}, absoluteFill: {} },
+            useWindowDimensions: () => ({ width: 440, fontScale: 1 }), StyleSheet: { create: value => value, absoluteFillObject: {}, absoluteFill: {} },
             Animated: { View: 'AnimatedView', Value: class { setValue() {} }, timing: () => {
                 const animation = { started: 0, stopped: 0, start(callback) { this.started++; this.callback = callback; },
                     stop() { this.stopped++; this.callback?.({ finished: false }); } };

@@ -17,7 +17,7 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
     return (
         <GlassView style={styles.card} glassEffectStyle="regular" tintColor={isDark ? '#101010ff' : '#FFFFFF'}>
             <View style={[styles.header, (stacked || national) && styles.stacked]}>
-                <Text maxFontSizeMultiplier={2} accessibilityRole="header" style={[styles.title, textColor, { fontWeight: isDark ? '700' : '800' }]}>{national ? t('Cheapest {grade}', { grade: gradeLabel }) : t('{grade} Leaderboard', { grade: gradeLabel })}</Text>
+                <Text accessibilityRole="header" style={[styles.title, textColor, { fontWeight: isDark ? '700' : '800' }]}>{national ? t('Cheapest {grade}', { grade: gradeLabel }) : t('{grade} Leaderboard', { grade: gradeLabel })}</Text>
                 <Text style={[styles.updated, secondaryColor]}>{national ? t("United States · Last 24 hours") : t('Latest report {time}', { time: updatedLabel })}</Text>
             </View>
             {stations.map((station, index) => {
@@ -36,7 +36,7 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
                     ]}>
                         <View style={[styles.details, stacked && styles.fullWidth]}>
                             <View style={styles.nameRow}>
-                                <Text maxFontSizeMultiplier={2} style={styles.rank}>{formatRankLabel(index + 1)}</Text>
+                                <Text style={styles.rank}>{formatRankLabel(index + 1)}</Text>
                                 {source ? <Image source={source} accessibilityLabel={name} accessible resizeMode="contain"
                                     style={{ width: logoWidth * logoScale, height: 36 * logoScale, flexShrink: 1 }} />
                                     : <Text style={[styles.name, textColor, { fontWeight: isDark ? '600' : '700' }]}>{name}</Text>}
@@ -52,7 +52,7 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
                                 )}
                             </View>
                         </View>
-                        <View style={[styles.priceColumn, stacked && styles.priceRow]}>
+                        <View style={[styles.priceColumn, stacked && styles.stacked]}>
                             <Text style={[styles.price, styles.numeric, textColor, { fontWeight: isDark ? '700' : '800' }]}>${station.latestPrice.toFixed(2)}</Text>
                             {(station.paymentType === 'cash' || station.allPrices?._payment?.[station.fuelType]?.selected === 'cash') && <Text style={[styles.updated, secondaryColor]}>{t("Cash")}</Text>}
                             {national ? <Text style={[styles.updated, secondaryColor]}>{relativeTime(station.updatedAt)}</Text> : <View style={styles.shift}>
@@ -87,5 +87,4 @@ const styles = StyleSheet.create({
     numeric: { fontFamily: 'ui-rounded' },
     stacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 8 },
     fullWidth: { flex: 0, width: '100%' },
-    priceRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 16 },
 });

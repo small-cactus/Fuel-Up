@@ -4,10 +4,15 @@ import MapKit
 // Native port of the existing welcome artwork, in the same pager as setup.
 // The map creates its annotations with the view, not a one-shot loading event.
 struct OnboardingWelcomePage: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   var body: some View {
     GeometryReader { geometry in
       ZStack(alignment: .top) {
-        OnboardingMapScrim(topHeight: 330, bottomHeight: 320, bottomOffset: 40)
+        if typeSize.isAccessibilitySize {
+          Color(uiColor: .systemBackground).ignoresSafeArea()
+        } else {
+          OnboardingMapScrim(topHeight: 330, bottomHeight: 320, bottomOffset: 40)
+        }
         ScrollView {
           VStack(spacing: 12) {
             if let icon = OnboardingAssets.image("fuelup-icon.png") {
@@ -15,7 +20,7 @@ struct OnboardingWelcomePage: View {
             }
             OnboardingWordmark()
             Text("Find cheaper gas near you.")
-              .font(.body).foregroundStyle(.primary).multilineTextAlignment(.center).frame(maxWidth: 280)
+              .font(.body).foregroundStyle(.primary).multilineTextAlignment(.center).frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : 280)
           }.padding(.top, 40).padding(.horizontal, 24)
             .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .top)
         }

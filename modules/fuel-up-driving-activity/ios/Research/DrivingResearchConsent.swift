@@ -33,7 +33,8 @@ struct DrivingResearchConsent: View {
 
             VStack(spacing: 10) {
               Text("Help Fuel Up")
-                .font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.6)
+                .font(.largeTitle.bold()).fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
               Text("Make your next fuel stop better.")
                 .font(.body).foregroundStyle(.secondary)

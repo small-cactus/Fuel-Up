@@ -148,10 +148,10 @@ test('scoreAndFilterCorridorStations removes passed/off-route stations, ranks by
     assert.equal(ranked[0].corridorExitLabel, 'Exit 11 · De Anza Blvd');
 
     const card = createStationCardPresentation(ranked[0], 'regular', Date.parse('2026-12-06T12:00:00Z'), {
-        distanceText: (m) => `${m} mi away`,
+        driveTimeText: () => '8 min away',
         relativeTime: () => '10m ago',
     });
-    assert.match(card.details, /mi ahead/);
+    assert.match(card.details, /^8 min away · .*mi ahead/);
     assert.match(card.details, /Exit 11 · De Anza Blvd/);
     assert.match(card.details, /\+1 min/);
     assert.match(card.details, /10m ago/);

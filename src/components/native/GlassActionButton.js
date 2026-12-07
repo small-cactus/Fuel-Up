@@ -18,14 +18,14 @@ export default function GlassActionButton({ title, icon, onPress, isDark, promin
         <Button testID={testID} onPress={onPress} label={fullWidth ? undefined : title}
             systemImage={fullWidth ? undefined : icon} modifiers={[
             buttonStyle(prominent ? 'glassProminent' : 'glass'), controlSize('large'), tint(tintColor),
-            fixedSize({ horizontal: !fullWidth, vertical: true }), font({ size: (prominent ? 18 : 14) * Math.min(fontScale, 2), weight: 'semibold' }), foregroundStyle(color),
+            fixedSize({ horizontal: !fullWidth, vertical: true }), font({ size: (prominent ? 18 : 14) * fontScale, weight: 'semibold' }), foregroundStyle(color),
             disabled(inactive), accessibilityLabel(label), ...(hint ? [accessibilityHint(hint)] : []),
             ...(value ? [accessibilityValue(value)] : []),
         ]}>
             {fullWidth && <HStack spacing={8} modifiers={[fixedSize({ horizontal: !fullWidth, vertical: true }), frame({ minHeight: prominent ? 38 : 24 })]}>
                 {fullWidth && <Spacer />}
                 {!prominent && icon && <Image systemName={icon} size={14} color={color} />}
-                <Text modifiers={[font({ size: (prominent ? 18 : 14) * Math.min(fontScale, 2), weight: 'semibold' }), foregroundStyle(color)]}>{title}</Text>
+                <Text modifiers={[font({ size: (prominent ? 18 : 14) * fontScale, weight: 'semibold' }), foregroundStyle(color)]}>{title}</Text>
                 {prominent && icon && <Image systemName={icon} size={18} color={color} />}
                 {fullWidth && <Spacer />}
             </HStack>}

@@ -194,6 +194,7 @@ export function scoreAndFilterCorridorStations(
 
         projected.push({
             ...station,
+            expectedTravelTimeSeconds: access?.expectedTravelTimeSeconds ?? station.expectedTravelTimeSeconds,
             corridorAheadMiles: proj.alongMiles,
             corridorOffRouteMiles: proj.offRouteMiles,
             corridorExitLabel: access?.exitLabel || null,

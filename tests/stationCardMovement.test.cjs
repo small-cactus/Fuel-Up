@@ -8,7 +8,9 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 const root = process.env.FUELUP_CARD_TEST_ROOT || process.cwd();
 const file = name => path.join(root, name);
 const formatters = {
-    distanceText: miles => miles < 0.1 ? 'Right here' : `${miles.toFixed(1)} mi away`,
+    driveTimeText: load('src/localization/index.js', {
+        'react-native': { Platform: { OS: 'web' } }, expo: {},
+    }).driveTimeText,
     relativeTime: (time, now) => `${Math.floor((now - time) / 60000)}m ago`,
 };
 const sample = { id: 'a', name: 'Station', latitude: 28, longitude: -82, price: 3.19,
@@ -24,8 +26,11 @@ test('rounded movement and identical refreshes reuse presentation; visible updat
     const initial = present(sample, 'regular', 120000, formatters);
     assert.equal(reuse(initial, present({ ...sample, distanceMiles: 1.12 }, 'regular', 120000, formatters)), initial);
     assert.equal(reuse(initial, present({ ...sample }, 'regular', 120000, formatters)), initial);
-    for (const changes of [{ price: 3.29 }, { rating: 4.5 }, { distanceMiles: 1.2 }, { name: 'New name' },
-        { address: 'Side St' }, { latitude: NaN }, { dualPrices: { primaryLabel: '87', primaryPrice: '$3.19', e85Price: '$2.39' } }]) {
+    assert.equal(initial.detailsPrefix, '≈ 3 min away');
+    assert.equal(reuse(initial, present({ ...sample, address: 'Side St' }, 'regular', 120000, formatters)), initial);
+    assert.equal(present(sample, 'regular', 120000, formatters, 302).detailsPrefix, '5 min away');
+    for (const changes of [{ price: 3.29 }, { rating: 4.5 }, { distanceMiles: 2.2 }, { name: 'New name' },
+        { latitude: NaN }, { dualPrices: { primaryLabel: '87', primaryPrice: '$3.19', e85Price: '$2.39' } }]) {
         assert.notEqual(reuse(initial, present({ ...sample, ...changes }, 'regular', 120000, formatters)), initial);
     }
     assert.notEqual(reuse(initial, present(sample, 'regular', 180000, formatters)), initial, 'age label updates');
@@ -77,6 +82,7 @@ test('ranking correction cannot interrupt a drag or its momentum; explicit navig
         'expo-modules-core': { requireNativeViewManager: () => 'NativePages' },
         '../../components/native/GlassActionButton': 'GlassActionButton',
         './StationPriceCard': 'StationPriceCard',
+        './useStationDriveTime': () => null,
         './stationCardModel': { pageFromOffset: (offset, width) => Math.round(offset / width) },
     }).default;
     const ref = React.createRef();
@@ -116,6 +122,7 @@ test('reordering during a swipe selects its actual landing card without a delaye
         'expo-modules-core': { requireNativeViewManager: () => 'NativePages' },
         '../../components/native/GlassActionButton': 'GlassActionButton',
         './StationPriceCard': 'StationPriceCard',
+        './useStationDriveTime': () => null,
         './stationCardModel': { pageFromOffset: (offset, width) => Math.round(offset / width) },
     }).default;
     let replaceStations, selectedID;
@@ -143,5 +150,41 @@ test('reordering during a swipe selects its actual landing card without a delaye
     assert.equal(scrolls.length, 0, 'swipe landing is authoritative; no old index correction remains');
     await act(async () => replaceStations([{ id: 'b' }, { id: 'a' }, { id: 'c' }]));
     assert.equal(scrolls.length, 0, 'same-order refresh stays at the landing card');
+    await act(async () => view.unmount());
+});
+
+test('only the settled station receives its own ETA and a recent result is reused', async context => {
+    context.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 10000 });
+    const requests = [];
+    const useDriveTime = load(file('src/screens/cluster-lab/useStationDriveTime.js'), {
+        '../../lib/FuelUpMapKitRouting': { getDrivingTimeAsync: (_origin, destination) => new Promise(resolve => {
+            requests.push({ destination, resolve });
+        }) },
+    }).default;
+    const origin = { latitude: 28.5, longitude: -81.3 };
+    const first = { latitude: 28.51, longitude: -81.31 };
+    const second = { latitude: 28.52, longitude: -81.32 };
+    function Card({ station }) {
+        const seconds = useDriveTime(origin, station, 10000);
+        return React.createElement('ETA', { seconds });
+    }
+    let view;
+    await act(async () => { view = create(React.createElement(Card, { station: first })); });
+    const select = station => act(async () => view.update(React.createElement(Card, { station })));
+    const settle = () => act(async () => context.mock.timers.tick(350));
+    const eta = () => view.root.findByType('ETA').props.seconds;
+    await settle();
+    await select(second);
+    await settle();
+    assert.deepEqual(requests.map(r => r.destination), [first, second]);
+    await act(async () => requests[1].resolve(480));
+    await act(async () => requests[0].resolve(130));
+    assert.equal(eta(), 480);
+    await select(first);
+    assert.equal(eta(), null);
+    await select(second);
+    await settle();
+    assert.equal(eta(), 480);
+    assert.equal(requests.length, 2);
     await act(async () => view.unmount());
 });

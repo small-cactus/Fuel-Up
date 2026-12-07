@@ -1,6 +1,6 @@
 import { t, language, relativeTime } from '../../src/localization';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { Animated, StyleSheet, Text, View, ScrollView, Dimensions, RefreshControl } from 'react-native';
+import { Animated, StyleSheet, Text, View, ScrollView, useWindowDimensions, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../src/ThemeContext';
 import { LinearGradient as ExpoLinearGradient } from 'expo-linear-gradient';
@@ -23,7 +23,6 @@ import { buildResolvedFuelSearchContext } from '../../src/lib/fuelSearchState';
 import { trackInstallationEvent } from '../../src/lib/installationTelemetry';
 import { firstSessionTracker } from '../../src/lib/productTelemetry';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CHART_HEIGHT = 220;
 const TOP_CANOPY_HEIGHT = 44;
 const TREND_BACKGROUND_GRADIENT_STRENGTH = 10; // 0 = off, 1 = default, >1 = stronger
@@ -133,6 +132,11 @@ function areGradientColorSetsEqual(left, right) {
 }
 
 export default function TrendsScreen() {
+    const { width, fontScale } = useWindowDimensions();
+    // Explicit sizes keep Fabric's text measurement and drawing in sync when
+    // the user changes Dynamic Type while this tab is already mounted.
+    const scaledText = size => ({ fontSize: size * fontScale });
+    const stackSummary = fontScale > 1 && width / fontScale < 330;
     const insets = useSafeAreaInsets();
     const [priceScope, setPriceScope] = useState('local');
     const trendsMountedAtRef = useRef(Date.now());
@@ -362,6 +366,10 @@ export default function TrendsScreen() {
     const canopyEdgeLine = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)';
     const topCanopyHeight = insets.top + TOP_CANOPY_HEIGHT;
     const gradientSpread = clamp01(TREND_BACKGROUND_GRADIENT_SPREAD);
+    const accessibleTrendColors = { higher: '#9F2833', lower: '#166238' };
+    const deltaTextColor = stackSummary && !isDark
+        ? accessibleTrendColors[heroTrendDirection] || primaryTrendColor
+        : primaryTrendColor;
     const numericTextStyle = styles.numericRounded;
     const leaderboardUpdatedLabel = useMemo(
         () => formatRelativeTime(displayTrendData?.leaderboardLatestReportedAt),
@@ -436,20 +444,20 @@ export default function TrendsScreen() {
                 >
                     <View style={styles.contentWrap}>
                         <View style={styles.heroGraphPad}>
-                            <Text style={[styles.heroSub, darkModeWeightStyle.heroSub, { color: themeColors.textOpacity }]}>{t('Reported {grade} {scope} Average', { grade: t(selectedFuelGradeMeta.label), scope: priceScope === 'national' ? t('National') : t('Local') })}</Text>
-                            <View style={styles.heroPriceRow}>
-                                <View style={styles.heroPriceValues}>
+                            <Text allowFontScaling={false} style={[styles.heroSub, scaledText(15), darkModeWeightStyle.heroSub, { color: themeColors.textOpacity }]}>{t('Reported {grade} {scope} Average', { grade: t(selectedFuelGradeMeta.label), scope: priceScope === 'national' ? t('National') : t('Local') })}</Text>
+                            <View style={[styles.heroPriceRow, stackSummary && styles.stackedSummary]}>
+                                <View style={stackSummary ? styles.stackedSummary : styles.heroPriceValues}>
                                     {hasHeroTrendData ? <>
-                                        <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={2} style={[styles.heroPrice, numericTextStyle, darkModeWeightStyle.heroPrice, { color: themeColors.text }]}>
+                                        <Text numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false} style={[styles.heroPrice, scaledText(42), numericTextStyle, darkModeWeightStyle.heroPrice, { color: themeColors.text }]}>
                                             ${chartPoints.at(-1).price.toFixed(2)}
                                         </Text>
-                                        {heroDeltaLabel ? <Text maxFontSizeMultiplier={2} style={[styles.heroDelta, numericTextStyle, darkModeWeightStyle.heroDelta, { color: primaryTrendColor }]}>
+                                        {heroDeltaLabel ? <Text allowFontScaling={false} style={[styles.heroDelta, scaledText(20), numericTextStyle, darkModeWeightStyle.heroDelta, { color: deltaTextColor }]}>
                                             {heroDeltaLabel}
                                         </Text> : null}
                                     </> : chartLoading ? <>
                                         <View style={[styles.heroPricePlaceholder, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)' }]} />
                                         <View style={[styles.heroDeltaPlaceholder, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)' }]} />
-                                    </> : <Text style={[styles.heroPrice, numericTextStyle, { color: themeColors.textOpacity }]}>—</Text>}
+                                    </> : <Text allowFontScaling={false} style={[styles.heroPrice, scaledText(42), numericTextStyle, { color: themeColors.textOpacity }]}>—</Text>}
                                 </View>
                                 <TrendScopeControl value={priceScope} onChange={handleScopeChange} isDark={isDark} themeColors={themeColors} />
                             </View>
@@ -459,22 +467,22 @@ export default function TrendsScreen() {
                                 <View style={styles.heroGraphSection}>
                                     <ObservedPriceChart
                                         data={chartPoints}
-                                        width={SCREEN_WIDTH}
+                                        width={width}
                                         height={CHART_HEIGHT}
                                         isDark={isDark}
                                         trendColor={primaryTrendColor}
                                         topBleed={40}
                                     />
 
-                                    <View style={styles.heroAxis}>
-                                        <Text style={[styles.axisText, numericTextStyle, darkModeWeightStyle.axisText, { color: themeColors.textOpacity }]}>
+                                    <View style={[styles.heroAxis, stackSummary && styles.stackedSummary]}>
+                                        <Text allowFontScaling={false} style={[styles.axisText, scaledText(13), numericTextStyle, darkModeWeightStyle.axisText, { color: themeColors.textOpacity }]}>
                                             {formatTrendAxisLabel(
                                                 chartPoints[0].date,
                                                 chartPoints[0].date,
                                                 chartPoints.at(-1).date
                                             )}
                                         </Text>
-                                        <Text style={[styles.axisText, numericTextStyle, darkModeWeightStyle.axisText, { color: themeColors.textOpacity }]}>
+                                        <Text allowFontScaling={false} style={[styles.axisText, scaledText(13), numericTextStyle, darkModeWeightStyle.axisText, { color: themeColors.textOpacity }]}>
                                             {formatTrendAxisLabel(
                                                 chartPoints.at(-1).date,
                                                 chartPoints[0].date,
@@ -488,7 +496,7 @@ export default function TrendsScreen() {
                                     <View style={styles.heroChartPlaceholderWrap}>
                                         <View style={[styles.heroChartPlaceholder, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)' }]} />
                                     </View>
-                                    <View style={styles.heroAxis}>
+                                    <View style={[styles.heroAxis, stackSummary && styles.stackedSummary]}>
                                         <View style={[styles.axisPlaceholder, { backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)' }]} />
                                         <View style={[styles.axisPlaceholder, { backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)' }]} />
                                     </View>
@@ -496,7 +504,7 @@ export default function TrendsScreen() {
                             ) : null}
 
                             {priceScope === 'national' ? <>
-                                {!chartLoading && !hasHeroTrendData && <Text style={[styles.emptyText, { color: themeColors.textOpacity }]}>{national.historyError || t("National price history will appear as reports arrive.")}</Text>}
+                                {!chartLoading && !hasHeroTrendData && <Text allowFontScaling={false} style={[styles.emptyText, scaledText(15), { color: themeColors.textOpacity }]}>{national.historyError || t("National price history will appear as reports arrive.")}</Text>}
                                 <NationalTrendPrices {...national} loading={national.loading} gradeLabel={t(selectedFuelGradeMeta.label)} isDark={isDark} themeColors={themeColors} />
                             </> : <View style={styles.contentPad}>
                                 {/* 2. Leaderboard */}
@@ -513,7 +521,7 @@ export default function TrendsScreen() {
                                 {/* Empty/No Data Fallback */}
                                 {!chartLoading && !displayTrendData?.averagePricesByDay?.length && !displayTrendData?.leaderboard?.length && (
                                     <View style={styles.emptyState}>
-                                        <Text style={[styles.emptyText, darkModeWeightStyle.emptyText, { color: themeColors.textOpacity }]}>{trendError || t("Not enough local price history yet. Check back soon.")}</Text>
+                                        <Text allowFontScaling={false} style={[styles.emptyText, scaledText(15), darkModeWeightStyle.emptyText, { color: themeColors.textOpacity }]}>{trendError || t("Not enough local price history yet. Check back soon.")}</Text>
                                     </View>
                                 )}
                             </View>}
@@ -586,6 +594,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         gap: 12,
     },
+    stackedSummary: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
     heroPriceValues: {
         flex: 1,
         flexDirection: 'row',

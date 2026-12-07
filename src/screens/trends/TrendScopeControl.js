@@ -1,6 +1,6 @@
 import { t } from '../../localization';
 import React from 'react';
-import { Platform, View, Pressable, Text, StyleSheet } from 'react-native';
+import { Platform, View, Pressable, Text, StyleSheet, useWindowDimensions } from 'react-native';
 import { Host, Menu, Picker, HStack, Image, Text as NativeText } from '@expo/ui/swift-ui';
 import { pickerStyle, tag, buttonStyle, controlSize, font, foregroundStyle, fixedSize, frame } from '@expo/ui/swift-ui/modifiers';
 export default function TrendScopeControl({
@@ -9,13 +9,14 @@ export default function TrendScopeControl({
   isDark,
   themeColors
 }) {
+  const { fontScale } = useWindowDimensions();
   if (Platform.OS === 'ios') return <Host style={styles.control} matchContents colorScheme={isDark ? 'dark' : 'light'}>
       <Menu modifiers={[buttonStyle('glass'), controlSize('small'), frame({ minHeight: 44 })]} label={
         <HStack spacing={6} modifiers={[fixedSize({ horizontal: true, vertical: true })]}>
-          <NativeText modifiers={[font({ size: 14, weight: 'semibold' }), foregroundStyle(themeColors.text)]}>
+          <NativeText modifiers={[font({ size: 14 * fontScale, weight: 'semibold' }), foregroundStyle(themeColors.text)]}>
             {value === 'local' ? t("Local") : t("National")}
           </NativeText>
-          <Image systemName="chevron.down" size={10} color={themeColors.text} />
+          <Image systemName="chevron.down" size={10 * fontScale} color={themeColors.text} />
         </HStack>
       }>
         <Picker label={t("Price region")} selection={value} onSelectionChange={onChange} modifiers={[pickerStyle('inline')]}>

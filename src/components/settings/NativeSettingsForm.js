@@ -17,13 +17,14 @@ import { t, languageName } from '../../localization';
 
 import { GlassForm as Form, GlassSection as Section } from '../../../modules/fuel-up-glass';
 import React from 'react';
-import { Linking } from 'react-native';
+import { Linking, useWindowDimensions } from 'react-native';
 import { getRemoteConfig } from '../../lib/remoteConfig';
 import { nativeResearchOwnsTracking } from '../../lib/drivingResearchPolicy';
 import {
     Button,
     Host,
     HStack,
+    VStack,
     Image,
     Label,
     LabeledContent,
@@ -90,6 +91,7 @@ export default function NativeSettingsForm({
     // Header info shown in the first section
     trackingFooterCopy,
 }) {
+    const { fontScale } = useWindowDimensions();
     return (
         <Host
             style={{ flex: 1 }}
@@ -106,7 +108,7 @@ export default function NativeSettingsForm({
                     >
                         <Text
                             modifiers={[
-                                font({ size: 17, weight: 'semibold', design: 'rounded' }),
+                                font({ size: 17 * fontScale, weight: 'semibold', design: 'rounded' }),
                                 foregroundStyle({ type: 'hierarchical', style: 'secondary' }),
                             ]}
                         >
@@ -122,7 +124,7 @@ export default function NativeSettingsForm({
                         minimumValueLabel={(
                             <Text
                                 modifiers={[
-                                    font({ size: 12, design: 'rounded' }),
+                                    font({ size: 12 * fontScale, design: 'rounded' }),
                                     foregroundStyle({ type: 'hierarchical', style: 'secondary' }),
                                 ]}
                             >
@@ -132,7 +134,7 @@ export default function NativeSettingsForm({
                         maximumValueLabel={(
                             <Text
                                 modifiers={[
-                                    font({ size: 12, design: 'rounded' }),
+                                    font({ size: 12 * fontScale, design: 'rounded' }),
                                     foregroundStyle({ type: 'hierarchical', style: 'secondary' }),
                                 ]}
                             >
@@ -212,7 +214,7 @@ export default function NativeSettingsForm({
                     footer={
                         <Text
                             modifiers={[
-                                font({ size: 12 }),
+                                font({ size: 12 * fontScale }),
                                 foregroundStyle({ type: 'hierarchical', style: 'secondary' }),
                             ]}
                         >
@@ -272,6 +274,13 @@ export default function NativeSettingsForm({
 
 // A native row opens an Expo Router native-stack page.
 function SettingsLink({ title, systemImage, value, onPress, testID }) {
+    const { fontScale } = useWindowDimensions();
+    if (value && fontScale > 1.3) return <Button onPress={onPress} testID={testID}>
+        <VStack alignment="leading" spacing={4}>
+            <Label title={title} systemImage={systemImage} />
+            <Text modifiers={[foregroundStyle({ type: 'hierarchical', style: 'secondary' })]}>{value}</Text>
+        </VStack>
+    </Button>;
     return <Button onPress={onPress} testID={testID}>
         <LabeledContent label={<Label title={title} systemImage={systemImage} />}>
             <HStack spacing={8}>

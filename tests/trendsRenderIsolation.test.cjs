@@ -44,7 +44,7 @@ test('GPS renders keep unchanged Trends leaves stable while displayed data, them
         'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
         'expo-linear-gradient': { LinearGradient: 'Gradient' },
         'react-native': { View: 'View', Text: 'Text', ScrollView: 'ScrollView', RefreshControl: 'RefreshControl',
-            Dimensions: { get: () => ({ width: 440 }) }, StyleSheet: { create: value => value, absoluteFillObject: {}, absoluteFill: {} },
+            useWindowDimensions: () => ({ width: 440, fontScale: 1 }), StyleSheet: { create: value => value, absoluteFillObject: {}, absoluteFill: {} },
             Animated: { View: 'AnimatedView', Value: class { setValue() {} }, timing: () => ({ start() {}, stop() {} }) } },
     }).default;
     let renderer;

@@ -2,12 +2,13 @@ import SwiftUI
 
 @available(iOS 16.0, *)
 struct OnboardingFlow: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   @ObservedObject var model: OnboardingModel
 
   var body: some View {
     ZStack(alignment: .bottom) {
       OnboardingMapBackdrop(presentation: model.mapPresentation, onMapReady: { model.emit?(["type": "mapReady"]) })
-        .ignoresSafeArea()
+        .ignoresSafeArea().accessibilityHidden(typeSize.isAccessibilitySize)
       OnboardingPager(model: model)
         .allowsHitTesting(!model.completing && !model.requestingAlerts)
         .ignoresSafeArea(.container, edges: .vertical)

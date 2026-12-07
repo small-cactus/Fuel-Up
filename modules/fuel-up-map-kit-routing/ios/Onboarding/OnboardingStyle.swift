@@ -29,13 +29,14 @@ struct OnboardingPrimaryButton: View {
   }
   private var button: some View {
     Button(action: action) {
-      Text(LocalizedStringKey(title)).font(.headline).frame(maxWidth: .infinity).frame(minHeight: 36)
+      Text(LocalizedStringKey(title)).font(.headline).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).frame(minHeight: 36)
     }.buttonBorderShape(.capsule).controlSize(.large).tint(.blue)
       .accessibilityIdentifier("onboarding-next")
   }
 }
 
 struct OnboardingSelectionRow: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   let title: String
   var subtitle: String? = nil
   var fuelIcon: String? = nil
@@ -45,11 +46,13 @@ struct OnboardingSelectionRow: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: 14) {
-        if fuelIcon != nil || brandIcon != nil { OnboardingRowIcon(fuel: fuelIcon, brand: brandIcon) }
+        if !typeSize.isAccessibilitySize && (fuelIcon != nil || brandIcon != nil) { OnboardingRowIcon(fuel: fuelIcon, brand: brandIcon) }
         VStack(alignment: .leading, spacing: 3) {
           Text(LocalizedStringKey(title)).font(.body.weight(.medium)).foregroundStyle(.primary)
           if let subtitle { Text(LocalizedStringKey(subtitle)).font(.subheadline).foregroundStyle(.secondary) }
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .multilineTextAlignment(.leading)
         Spacer(minLength: 8)
         Image(systemName: selected ? "checkmark.circle.fill" : "circle")
           .font(.title3).foregroundStyle(selected ? Color.blue : Color.secondary.opacity(0.5))

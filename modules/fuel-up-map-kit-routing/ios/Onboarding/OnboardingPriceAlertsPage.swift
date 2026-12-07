@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The prices are an example, never a live quote.
 struct OnboardingPriceAlertsPage: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   @ScaledMetric(relativeTo: .largeTitle) private var priceSize: CGFloat = 40
 
   var body: some View {
@@ -12,10 +13,11 @@ struct OnboardingPriceAlertsPage: View {
           .font(.system(.largeTitle, design: .rounded, weight: .bold))
           .accessibilityAddTraits(.isHeader)
         VStack(alignment: .leading, spacing: 18) {
-          HStack {
+          let header = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+          header {
             Label("Regular gas nearby", systemImage: "fuelpump.fill")
               .font(.subheadline.weight(.semibold))
-            Spacer()
+            if !typeSize.isAccessibilitySize { Spacer() }
             Text("Example").font(.caption).foregroundStyle(.secondary)
           }
           ViewThatFits(in: .horizontal) {

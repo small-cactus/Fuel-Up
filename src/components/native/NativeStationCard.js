@@ -1,7 +1,7 @@
-import { t, formatRankLabel, relativeTime, distanceText } from '../../localization';
+import { t, formatRankLabel, relativeTime, driveTimeText } from '../../localization';
 import React from 'react';
 import { recordResearchInteraction } from '../../lib/researchInteractions';
-import { StationRankSticker, StationWordmark } from './StationStickers';
+import { StationPriceSticker, StationRankSticker, StationWordmark } from './StationStickers';
 import { useWindowDimensions } from 'react-native';
 import { Host, VStack, HStack, Text, Image, Spacer, Button, ProgressView } from '@expo/ui/swift-ui';
 import {
@@ -22,36 +22,34 @@ import {
 import { getFuelGradeMeta, resolveQuotePriceForFuelGrade } from '../../lib/fuelGrade';
 import { createStationCardPresentation } from '../../lib/stationCardPresentation';
 
-const PRICE_BLUE_LIGHT = '#007AFF';
-const PRICE_BLUE_DARK = '#0A84FF';
 const GO_BUTTON_GREEN = '#34C759';
 
 export default function NativeStationCard({ station, rank, fuelGrade, isDark, themeColors, now,
     compact, wordmark, onNavigate, onGoTelemetry, onLayout, isRefreshing = false, errorMsg, emptyTitle, presentation, getStation }) {
     const { fontScale, width } = useWindowDimensions();
-    const scale = Math.min(fontScale, 2);
+    const scale = fontScale;
     const wordmarkScale = 1.15 * fontScale;
     // Carousel insets and card padding take 68pt. Stack the controls when a
     // single line would compress the logo differently depending on the rating.
     const titleWidth = width - 68;
     const stacked = fontScale > 1.3 || (Boolean(wordmark) && titleWidth < 290 * scale);
     const grade = getFuelGradeMeta(fuelGrade);
-    const card = presentation || createStationCardPresentation(station, fuelGrade, now, { distanceText, relativeTime });
+    const card = presentation || createStationCardPresentation(station, fuelGrade, now, { driveTimeText, relativeTime });
     const { price, rating, details, detailsPrefix, ageText } = card;
     const name = card.name || emptyTitle || t('Cheapest Nearby');
     const canNavigate = typeof onNavigate === 'function' && card.canNavigate;
-    const priceColor = isDark ? PRICE_BLUE_DARK : PRICE_BLUE_LIGHT;
     const text = (size, weight = 'medium', color = themeColors.text) => [
         font({ size: size * scale, weight }),
         foregroundStyle(color),
         fixedSize({ horizontal: false, vertical: true }),
     ];
     const Header = stacked ? VStack : HStack;
+    const showFooter = !compact || stacked;
     const PriceRow = stacked ? VStack : HStack;
     const TitleRow = stacked ? VStack : HStack;
     const dualPrices = card.hasDualPrices ? { primaryLabel: card.dualPrimaryLabel, primaryPrice: card.dualPrimaryPrice, e85Price: card.dualE85Price } : null;
-    const dualPriceSize = stacked ? (compact ? 28 : 36) * scale : Math.min(30 * scale, (width - 84) / 9);
-    const priceSize = Math.min((compact ? 26 : 32) * scale, (width - 148) / 3.8);
+    const dualPriceSize = stacked ? Math.min((compact ? 28 : 36) * scale, titleWidth / 3.8) : Math.min(30 * scale, (width - 84) / 9);
+    const priceSize = Math.min((compact ? 26 : 32) * scale, (stacked ? titleWidth - 38 * scale : width - 148) / 3.8);
     const showRankBadge = Number.isFinite(price) && Boolean(rank);
     const hasSplitFooter = Boolean(detailsPrefix || ageText);
     const wrapFooter = stacked || (typeof detailsPrefix === 'string' && detailsPrefix.length > 36);
@@ -74,12 +72,11 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
     };
 
     const singlePriceView = Number.isFinite(price) ? (
-        <PriceRow alignment={stacked ? 'leading' : 'firstTextBaseline'} spacing={5}>
-            <Text modifiers={[font({ size: priceSize, weight: 'heavy' }), foregroundStyle(priceColor), lineLimit(1)]}>
-                ${price.toFixed(2)}
-            </Text>
+        <HStack alignment="center" spacing={5}>
+            <StationPriceSticker label={`$${price.toFixed(2)}`} fontSize={priceSize}
+                spokenLabel={t('{price} per gallon', { price: `$${price.toFixed(2)}` })} />
             <Text modifiers={text(14, 'medium', themeColors.textOpacity)}>/ gal</Text>
-        </PriceRow>
+        </HStack>
     ) : (
         <Text modifiers={text(12, 'medium', themeColors.textOpacity)}>
             {card.hasStation ? t('E85 available · Price unavailable') : isRefreshing ? t('Checking nearby prices…') : t('Price unavailable')}
@@ -187,27 +184,18 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
                             {[[dualPrices.primaryLabel, dualPrices.primaryPrice], ['E85', dualPrices.e85Price]].map(([label, value]) => (
                                 <VStack key={label} alignment="leading" spacing={2}>
                                     <Text modifiers={text(12, 'semibold', themeColors.textOpacity)}>{label}</Text>
-                                    <HStack alignment="firstTextBaseline" spacing={3}>
-                                        <Text modifiers={[
-                                            font({ size: dualPriceSize, weight: 'heavy' }),
-                                            foregroundStyle(priceColor),
-                                            lineLimit(1),
-                                            accessibilityLabel(`${label}: ${t('{price} per gallon', { price: value === '—' ? t('Price unavailable') : value })}`),
-                                        ]}>
-                                            {value}
-                                        </Text>
+                                    <PriceRow alignment={stacked ? 'leading' : 'center'} spacing={3}>
+                                        <StationPriceSticker label={value} fontSize={dualPriceSize} spokenLabel={value === '—'
+                                            ? `${label}: ${t('Price unavailable')}`
+                                            : `${label}: ${t('{price} per gallon', { price: value })}`} />
                                         {value !== '—' && <Text modifiers={text(12, 'medium', themeColors.textOpacity)}>/ gal</Text>}
-                                    </HStack>
+                                    </PriceRow>
                                 </VStack>
                             ))}
                         </PriceRow>
                     )}
 
-                    {!compact && card.address ? (
-                        <Text modifiers={text(13.5, 'medium', themeColors.textOpacity)}>{card.address}</Text>
-                    ) : null}
-
-                    {!compact && hasSplitFooter ? (
+                    {showFooter && hasSplitFooter ? (
                         <FooterRow alignment={wrapFooter ? 'leading' : 'center'} spacing={wrapFooter ? 3 : 5}>
                             {detailsPrefix ? (
                                 <Text modifiers={text(12, 'medium', themeColors.textOpacity)}>{detailsPrefix}</Text>
@@ -222,19 +210,19 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
                                 </Text>
                             ) : null}
                             {ageText ? (
-                                <HStack alignment="center" spacing={4} modifiers={[fixedSize({ horizontal: true, vertical: true })]}>
+                                <HStack alignment="center" spacing={4} modifiers={[fixedSize({ horizontal: !stacked, vertical: true })]}>
                                     <Image systemName="clock.fill" size={11 * scale} color={themeColors.textOpacity} />
                                     <Text modifiers={[
                                         font({ size: 12 * scale, weight: 'medium' }),
                                         foregroundStyle(themeColors.textOpacity),
-                                        fixedSize({ horizontal: true, vertical: true }),
+                                        fixedSize({ horizontal: !stacked, vertical: true }),
                                     ]}>
                                         {ageText}
                                     </Text>
                                 </HStack>
                             ) : null}
                         </FooterRow>
-                    ) : !compact && details ? (
+                    ) : showFooter && details ? (
                         <Text modifiers={text(12, 'medium', themeColors.textOpacity)}>{details}</Text>
                     ) : null}
 

@@ -22,7 +22,7 @@ export default function HighwayCorridorPill({
     isDark,
     onToggle,
 }) {
-    const { fontScale } = useWindowDimensions();
+    const { width, fontScale } = useWindowDimensions();
     const cleanedRoad = typeof roadName === 'string' ? roadName.trim() : '';
     const hasSpecificRoad = cleanedRoad.length > 0 && cleanedRoad.toLowerCase() !== 'highway';
 
@@ -60,7 +60,7 @@ export default function HighwayCorridorPill({
 
     return (
         <View pointerEvents="box-none" style={styles.wrap}>
-            <Host ignoreSafeArea="all" matchContents colorScheme={isDark ? 'dark' : 'light'}>
+            <Host ignoreSafeArea="all" matchContents={fontScale > 1.3 ? { vertical: true } : true} style={fontScale > 1.3 ? { width: width - 32 } : undefined} colorScheme={isDark ? 'dark' : 'light'}>
                 <Button
                     testID="highway-corridor-pill"
                     onPress={onToggle}
@@ -70,8 +70,8 @@ export default function HighwayCorridorPill({
                         buttonStyle('glass'),
                         controlSize('small'),
                         tint(accentColor),
-                        fixedSize({ horizontal: true, vertical: true }),
-                        font({ size: 13 * Math.min(fontScale, 1.5), weight: 'semibold' }),
+                        fixedSize({ horizontal: fontScale <= 1.3, vertical: true }),
+                        font({ size: 13 * fontScale, weight: 'semibold' }),
                         foregroundStyle(textColor),
                         accessibilityLabel(a11yLabel),
                         accessibilityHint(a11yHint),
