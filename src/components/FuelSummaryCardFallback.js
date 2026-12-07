@@ -128,8 +128,8 @@ function FuelSummaryCard({
                         <View style={styles.headerContent}>
                             <View style={[styles.titleRow, stacked && styles.vertical]}>
                                 {rank ? (
-                                    <View style={[styles.rankBadge, { backgroundColor: themeColors.text }]}>
-                                        <Text style={[styles.rankText, { color: themeColors.background }]}>#{rank}</Text>
+                                    <View style={[styles.rankBadge, { backgroundColor: isDark ? themeColors.background : themeColors.text }]}>
+                                        <Text style={[styles.rankText, { color: isDark ? themeColors.text : themeColors.background }]}>#{rank}</Text>
                                     </View>
                                 ) : null}
                                 <Text

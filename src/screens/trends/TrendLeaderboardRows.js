@@ -55,7 +55,7 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
                             <View style={[styles.nameRow, stacked && styles.stacked]}>
                                 <View style={styles.rankRow}>
                                     {laurelColor && <Laurel color={laurelColor} scale={fontScale} />}
-                                    <Text style={styles.rank}>{formatRankLabel(rank)}</Text>
+                                    <Text style={[styles.rank, isDark && styles.darkRank]}>{formatRankLabel(rank)}</Text>
                                     {laurelColor && <Laurel color={laurelColor} scale={fontScale} trailing />}
                                 </View>
                                 {source ? <Image source={source} accessibilityLabel={name} accessible resizeMode="contain"
@@ -100,6 +100,7 @@ const styles = StyleSheet.create({
     rankRow: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
     rank: { fontSize: 23, fontWeight: '900', fontStyle: 'italic', color: '#152638', backgroundColor: '#FFF',
         paddingHorizontal: 4, borderRadius: 5, overflow: 'hidden' },
+    darkRank: { color: '#FFF', backgroundColor: '#152638' },
     addressRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     address: { fontSize: 14, fontWeight: '500', flexShrink: 1 },
     distance: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 },

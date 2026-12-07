@@ -9,6 +9,7 @@ final class StationRankStickerProps: ExpoSwiftUI.ViewProps {
 }
 
 struct StationRankSticker: ExpoSwiftUI.View {
+  @Environment(\.colorScheme) private var colorScheme
   @ObservedObject var props: StationRankStickerProps
 
   init(props: StationRankStickerProps) { self.props = props }
@@ -17,9 +18,12 @@ struct StationRankSticker: ExpoSwiftUI.View {
     let scale = props.scale
     let font = UIFont(name: "AvenirNextCondensed-HeavyItalic", size: 25 * scale)
       ?? .systemFont(ofSize: 25 * scale, weight: .black)
+    let darkInk = UIColor(red: 0.08, green: 0.15, blue: 0.22, alpha: 1)
+    let fill = colorScheme == .dark ? UIColor.white : darkInk
+    let stroke = colorScheme == .dark ? darkInk : UIColor.white
     let text = NSMutableAttributedString(string: props.label, attributes: [
       .font: font,
-      .foregroundColor: UIColor(red: 0.08, green: 0.15, blue: 0.22, alpha: 1)
+      .foregroundColor: fill
     ])
     // Keep the localized ordinal intact, with the digits carrying the visual weight.
     let suffix = props.label.drop(while: { $0.isNumber })
@@ -31,7 +35,7 @@ struct StationRankSticker: ExpoSwiftUI.View {
     let bounds = CTLineGetBoundsWithOptions(lettering, .useGlyphPathBounds)
     let cut = 1.5 * scale
     // Stroke the glyphs, then print the fill over them to preserve narrow counters.
-    text.addAttributes([.strokeColor: UIColor.white, .strokeWidth: -14],
+    text.addAttributes([.strokeColor: stroke, .strokeWidth: -14],
                        range: NSRange(location: 0, length: text.length))
     let outline = CTLineCreateWithAttributedString(text)
     let width = min(42 * scale, ceil(bounds.width + 2 * cut + 2))
