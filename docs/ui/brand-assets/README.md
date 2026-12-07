@@ -87,11 +87,15 @@ Inspect the lettering itself at full resolution, especially when an SVG embeds
 a bitmap. Isolate the lettering from any sign or plate and export a transparent PNG.
 Use a legible positive-color version for reversed white lettering. Use
 `python3 scripts/brand-assets/prepareWordmark.py input.png wordmark-ID.png`
-with Pillow installed. Place the result in
+with Pillow installed and add `--dark-output dark-wordmark-ID.webp` to export
+the dark appearance in lossless WebP. Place the light PNG in
 `modules/fuel-up-map-kit-routing/ios/Resources/StationWordmarks/`.
+Place the dark WebP in the sibling `StationWordmarksDark/` directory.
 Run `pod install` in `ios/` when adding or renaming resources. The card loads
 the artwork locally and preserves its proportions inside a common title area.
-The preparation script adds a 1.5-point white outline around the visible ink.
+The preparation script adds a 1.5-point white outline in light appearance
+and a 0.75-point white outline in dark appearance. Both versions use the
+same optical fit and canvas so the lettering and adjacent rating stay put.
 It measures the center of the colored lettering and emblem, weighting by opacity
 and ignoring the white outline. It places that center at the middle of a shared
 92 × 36 point canvas. Apparent size is estimated from colored area, occupied

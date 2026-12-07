@@ -11,6 +11,8 @@ import { trendLaurelColor } from './trendLaurelColor';
 // Metro includes the existing sticker files only on platforms without the native iOS bundle.
 const wordmarks = require.context('../../../modules/fuel-up-map-kit-routing/ios/Resources/StationWordmarks', false, /\.png$/);
 
+const darkWordmarks = require.context('../../../modules/fuel-up-map-kit-routing/ios/Resources/StationWordmarksDark', false, /\.webp$/);
+
 // SF Symbols are iOS-only. Mirror one branch to frame the rank on Android and web.
 function Laurel({ color, scale, trailing }) {
     return (
@@ -40,7 +42,9 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
                 const artwork = stationWordmark(station);
                 const rank = index + 1;
                 const laurelColor = trendLaurelColor(rank, themeColors.text);
-                const source = artwork && wordmarks(`./wordmark-${artwork}.png`);
+                const source = artwork && (isDark
+                    ? darkWordmarks(`./dark-wordmark-${artwork}.webp`)
+                    : wordmarks(`./wordmark-${artwork}.png`));
                 const size = source && Image.resolveAssetSource?.(source);
                 const logoWidth = size?.height ? Math.min(92, 36 * size.width / size.height) : 92;
                 const shift = Number(station.rankShift) || 0;

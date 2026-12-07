@@ -82,12 +82,14 @@ def trim_horizontal_padding(sticker):
     return sticker.crop((left - 1, 0, right + 1, sticker.height))
 
 
-def align_sticker(sticker, pixels_per_point=OUTPUT_SCALE):
+def align_sticker(sticker, pixels_per_point=OUTPUT_SCALE, *, variant=None):
     """Balance visible size and center of the lettering while retaining the whole sticker."""
     bounds = sticker.getchannel("A").getbbox()
     if bounds is None:
         raise ValueError("Empty wordmark sticker")
     sticker = sticker.crop(bounds)
+    if variant is not None:
+        variant = variant.crop(bounds)
     x, y, optical_size = ink_measurements(sticker, pixels_per_point)
     width, height = SLOT_WIDTH * OUTPUT_SCALE, SLOT_HEIGHT * OUTPUT_SCALE
     # Limit optical corrections to protect fine type and compact emblems. The
@@ -99,8 +101,10 @@ def align_sticker(sticker, pixels_per_point=OUTPUT_SCALE):
                    (height / 2 - 2) / max(cy, image.height - cy))
 
     scale = min(desired * OUTPUT_SCALE / pixels_per_point, fit_scale(sticker, x, y))
+    sizes = []
     size = tuple(max(1, round(d * scale)) for d in sticker.size)
     if size != sticker.size:
+        sizes.append(size)
         sticker = sticker.resize(size, Image.Resampling.LANCZOS)
     # Use output pixels when placing the optically fitted lettering.
     x, y, _ = ink_measurements(sticker)
@@ -110,13 +114,24 @@ def align_sticker(sticker, pixels_per_point=OUTPUT_SCALE):
         correction = fit_scale(sticker, x, y)
         sticker = sticker.resize(tuple(max(1, math.floor(d * correction)) for d in sticker.size),
                                  Image.Resampling.LANCZOS)
+        sizes.append(sticker.size)
         x, y, _ = ink_measurements(sticker)
     canvas = Image.new("RGBA", (width, height))
-    canvas.paste(sticker, (round(width / 2 - x), round(height / 2 - y)))
-    return trim_horizontal_padding(canvas)
+    origin = (round(width / 2 - x), round(height / 2 - y))
+    canvas.paste(sticker, origin)
+    if variant is None:
+        return trim_horizontal_padding(canvas)
+    # Use the light sticker's fit, origin and crop for both appearances so that
+    # switching themes changes only the outline, including spacing to the rating.
+    left, _, right, _ = canvas.getchannel("A").getbbox()
+    for size in sizes:
+        variant = variant.resize(size, Image.Resampling.LANCZOS)
+    canvas = Image.new("RGBA", (width, height))
+    canvas.paste(variant, origin)
+    return canvas.crop((left - 1, 0, right + 1, height))
 
 
-def prepare(image, *, white_matte=False):
+def prepare(image, *, white_matte=False, dark=False):
     image = image.convert("RGBA")
     if white_matte or image.getchannel("A").getextrema()[0] == 255:
         clear_white_matte(image)
@@ -131,12 +146,16 @@ def prepare(image, *, white_matte=False):
     radius = round(OUTLINE * SCALE)
     # Two points of inset leave transparent pixels outside the antialiased outline.
     ink = ImageOps.expand(image, border=2 * SCALE, fill=(0, 0, 0, 0))
-    sticker = Image.new("RGBA", ink.size, "white")
     silhouette = ink.getchannel("A").point(lambda v: 255 if v >= 96 else 0)
-    sticker.putalpha(expand_silhouette(silhouette, radius))
-    sticker.alpha_composite(ink)
-    sticker.info.clear()
-    return align_sticker(sticker, pixels_per_point=SCALE)
+
+    def outlined(edge_radius):
+        sticker = Image.new("RGBA", ink.size, "white")
+        sticker.putalpha(expand_silhouette(silhouette, edge_radius))
+        sticker.alpha_composite(ink)
+        return sticker
+
+    return align_sticker(outlined(radius), pixels_per_point=SCALE,
+                         variant=outlined(radius // 2) if dark else None)
 
 
 if __name__ == "__main__":
@@ -144,6 +163,9 @@ if __name__ == "__main__":
     parser.add_argument("input")
     parser.add_argument("output")
     parser.add_argument("--white-matte", action="store_true", help="Remove exterior white padding in partially transparent artwork")
+    parser.add_argument("--dark-output", help="Also export a matching sticker with a half-width white outline")
     args = parser.parse_args()
     with Image.open(args.input) as original:
         prepare(original, white_matte=args.white_matte).save(args.output, optimize=True)
+        if args.dark_output:
+            prepare(original, white_matte=args.white_matte, dark=True).save(args.dark_output, format="WEBP", lossless=True)

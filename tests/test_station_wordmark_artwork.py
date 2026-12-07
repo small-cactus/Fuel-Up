@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 import unittest
 
-from PIL import Image, ImageChops, ImageFilter, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -49,6 +49,50 @@ class StationWordmarkArtworkTest(unittest.TestCase):
                 self.assertIsNotNone(ink.getbbox())
                 # One source pixel equals a sixth of a point at the default card size.
                 self.assertAlmostEqual(vertical_center(ink), sticker.height / 2, delta=1)
+
+    def test_dark_stickers_share_light_geometry_and_have_less_white_edging(self):
+        dark_dir = BUNDLE.with_name("StationWordmarksDark")
+        expected = {"dark-" + p.stem + ".webp" for p in BUNDLE.glob("wordmark-*.png")}
+        self.assertEqual({p.name for p in dark_dir.glob("*.webp")}, expected)
+        for path in BUNDLE.glob("wordmark-*.png"):
+            with self.subTest(asset=path.name), Image.open(path) as light, \
+                    Image.open(dark_dir / ("dark-" + path.stem + ".webp")) as dark:
+                self.assertEqual(dark.size, light.size)
+                light_coverage = sum(light.getchannel("A").tobytes())
+                self.assertLess(sum(dark.getchannel("A").tobytes()), light_coverage)
+                # Over white, removing a white outline should preserve the lettering.
+                def on_white(sticker):
+                    paper = Image.new("RGB", sticker.size, "white")
+                    paper.paste(sticker, mask=sticker.getchannel("A"))
+                    return paper
+
+                diff = ImageChops.difference(on_white(light), on_white(dark))
+                self.assertLess(sum(diff.tobytes()) / (light.width * light.height * 3), 0.25)
+
+    def test_dark_outline_is_half_width_and_keeps_original_white_inside_the_logo(self):
+        sys.path.insert(0, str(REPO / "scripts/brand-assets"))
+        try:
+            from prepareWordmark import prepare
+        finally:
+            sys.path.pop(0)
+
+        mark = Image.new("RGBA", (400, 200))
+        draw = ImageDraw.Draw(mark)
+        draw.rounded_rectangle((30, 30, 370, 170), radius=12, fill="#226699")
+        draw.ellipse((85, 75, 135, 125), fill="white")
+        light, dark = prepare(mark), prepare(mark, dark=True)
+
+        def top_edge(image):
+            pixels = [image.getpixel((image.width // 2, y)) for y in range(image.height)]
+            outer = next(y for y, (_, _, _, a) in enumerate(pixels) if a >= 128)
+            ink = next(y for y, (r, _, _, a) in enumerate(pixels) if a >= 128 and r < 155)
+            return ink, ink - outer
+
+        light_ink, light_edge = top_edge(light)
+        dark_ink, dark_edge = top_edge(dark)
+        self.assertEqual(dark_ink, light_ink)
+        self.assertAlmostEqual(dark_edge, light_edge / 2, delta=0.5)
+        self.assertEqual(dark.getpixel((dark.width // 4, dark.height // 2)), (255, 255, 255, 255))
 
     def test_lettering_has_sharp_edges_at_maximum_card_size(self):
         for path in BUNDLE.glob("wordmark-*.png"):

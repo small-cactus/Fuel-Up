@@ -9,12 +9,16 @@ final class StationWordmarkProps: ExpoSwiftUI.ViewProps {
 }
 
 struct StationWordmark: ExpoSwiftUI.View {
+  @Environment(\.colorScheme) private var colorScheme
   @ObservedObject var props: StationWordmarkProps
 
   init(props: StationWordmarkProps) { self.props = props }
 
   var body: some View {
-    if let image = OnboardingAssets.image("wordmark-" + props.artwork + ".png") {
+    let filename = colorScheme == .dark
+      ? "dark-wordmark-" + props.artwork + ".webp"
+      : "wordmark-" + props.artwork + ".png"
+    if let image = OnboardingAssets.image(filename) {
       let height = 36 * props.scale
       let width = min(props.slotWidth, height * image.size.width / image.size.height)
       Image(uiImage: image)
