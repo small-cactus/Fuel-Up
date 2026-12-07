@@ -17,7 +17,7 @@ import useTrendData from '../../src/screens/trends/useTrendData';
 import { useAppState } from '../../src/AppStateContext';
 import { usePreferences } from '../../src/PreferencesContext';
 import TopCanopy from '../../src/components/TopCanopy';
-import PriceSticker from '../../src/components/PriceSticker';
+import PriceText from '../../src/components/PriceText';
 import FuelUpHeaderLogo from '../../src/components/FuelUpHeaderLogo';
 import { getFuelGradeMeta, normalizeFuelGrade } from '../../src/lib/fuelGrade';
 import { buildResolvedFuelSearchContext } from '../../src/lib/fuelSearchState';
@@ -448,7 +448,7 @@ export default function TrendsScreen() {
                             <View style={[styles.heroPriceRow, stackSummary && styles.stackedSummary]}>
                                 <View style={stackSummary ? styles.stackedSummary : styles.heroPriceValues}>
                                     {hasHeroTrendData ? <>
-                                        <PriceSticker label={`$${chartPoints.at(-1).price.toFixed(2)}`} fontSize={42} maxWidth={width - 48} />
+                                        <PriceText color={themeColors.text} label={`$${chartPoints.at(-1).price.toFixed(2)}`} fontSize={42} maxWidth={width - 48} />
                                         {heroDeltaLabel ? <Text allowFontScaling={false} style={[styles.heroDelta, scaledText(20), numericTextStyle, darkModeWeightStyle.heroDelta, { color: deltaTextColor }]}>
                                             {heroDeltaLabel}
                                         </Text> : null}

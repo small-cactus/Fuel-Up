@@ -1,7 +1,7 @@
 import { t, formatRankLabel, relativeTime } from '../../localization';
 import React from 'react';
 import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import PriceSticker from '../../components/PriceSticker';
+import PriceText from '../../components/PriceText';
 import { GlassView } from 'expo-glass-effect';
 import { SymbolView } from 'expo-symbols';
 import Svg, { G, Path } from 'react-native-svg';
@@ -74,7 +74,7 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
                             </View>
                         </View>
                         <View style={[styles.priceColumn, stacked && styles.stacked]}>
-                            <PriceSticker label={`$${station.latestPrice.toFixed(2)}`} fontSize={17} />
+                            <PriceText color={themeColors.text} label={`$${station.latestPrice.toFixed(2)}`} fontSize={17} />
                             {(station.paymentType === 'cash' || station.allPrices?._payment?.[station.fuelType]?.selected === 'cash') && <Text style={[styles.updated, secondaryColor]}>{t("Cash")}</Text>}
                             {national ? <Text style={[styles.updated, secondaryColor]}>{relativeTime(station.updatedAt)}</Text> : <View style={styles.shift}>
                                 {shift !== 0 && <SymbolView name={shift > 0 ? 'arrow.up' : 'arrow.down'} tintColor={shiftColor} size={13} weight="bold" />}

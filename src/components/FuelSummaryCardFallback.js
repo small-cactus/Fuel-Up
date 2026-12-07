@@ -4,7 +4,7 @@ import { GlassContainer, GlassView } from 'expo-glass-effect';
 import { SymbolView } from 'expo-symbols';
 
 import { driveTimeText } from '../localization';
-import PriceSticker from './PriceSticker';
+import PriceText from './PriceText';
 import { stationStreetName } from '../lib/stationCardPresentation';
 import PredictedPriceFlag from './PredictedPriceFlag';
 import {
@@ -189,7 +189,7 @@ function FuelSummaryCard({
                                 style={[styles.street, { color: themeColors.textOpacity }]}>· {streetName}</Text>}
                         </View>
                         <View style={[styles.priceRow, stacked && styles.vertical]}>
-                            <PriceSticker label={priceLabel} />
+                            <PriceText color={themeColors.text} label={priceLabel} />
                             <Text style={[styles.perGallon, { color: themeColors.text }]}>/ gal</Text>
                         </View>
                     </View>

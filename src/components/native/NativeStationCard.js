@@ -1,7 +1,8 @@
 import { t, formatRankLabel, relativeTime, driveTimeText } from '../../localization';
 import React from 'react';
 import { recordResearchInteraction } from '../../lib/researchInteractions';
-import { StationPriceSticker, StationRankSticker, StationWordmark } from './StationStickers';
+import NativePriceText from './NativePriceText';
+import { StationRankSticker, StationWordmark } from './StationStickers';
 import { useWindowDimensions } from 'react-native';
 import { Host, VStack, HStack, Text, Image, Spacer, Button, ProgressView } from '@expo/ui/swift-ui';
 import {
@@ -73,7 +74,7 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
 
     const singlePriceView = Number.isFinite(price) ? (
         <HStack alignment="center" spacing={5}>
-            <StationPriceSticker label={`$${price.toFixed(2)}`} fontSize={priceSize}
+            <NativePriceText color={themeColors.text} label={`$${price.toFixed(2)}`} fontSize={priceSize}
                 spokenLabel={t('{price} per gallon', { price: `$${price.toFixed(2)}` })} />
             <Text modifiers={text(14, 'medium', themeColors.textOpacity)}>/ gal</Text>
         </HStack>
@@ -185,7 +186,7 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
                                 <VStack key={label} alignment="leading" spacing={2}>
                                     <Text modifiers={text(12, 'semibold', themeColors.textOpacity)}>{label}</Text>
                                     <PriceRow alignment={stacked ? 'leading' : 'center'} spacing={3}>
-                                        <StationPriceSticker label={value} fontSize={dualPriceSize} spokenLabel={value === '—'
+                                        <NativePriceText color={themeColors.text} label={value} fontSize={dualPriceSize} spokenLabel={value === '—'
                                             ? `${label}: ${t('Price unavailable')}`
                                             : `${label}: ${t('{price} per gallon', { price: value })}`} />
                                         {value !== '—' && <Text modifiers={text(12, 'medium', themeColors.textOpacity)}>/ gal</Text>}

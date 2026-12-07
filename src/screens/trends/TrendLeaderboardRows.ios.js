@@ -2,7 +2,8 @@ import { t, formatRankLabel, relativeTime } from '../../localization';
 import React from 'react';
 import { stationWordmark } from '../../lib/stationWordmark.cjs';
 import { trendLaurelColor } from './trendLaurelColor';
-import { StationPriceSticker, StationRankSticker, StationWordmark } from '../../components/native/StationStickers';
+import NativePriceText from '../../components/native/NativePriceText';
+import { StationRankSticker, StationWordmark } from '../../components/native/StationStickers';
 import { useWindowDimensions } from 'react-native';
 import { Host, VStack, HStack, Text, Image, Spacer, Divider } from '@expo/ui/swift-ui';
 import { font, foregroundStyle, frame, padding, glassEffect, fixedSize, layoutPriority } from '@expo/ui/swift-ui/modifiers';
@@ -80,7 +81,7 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
                                 </VStack>
                                 {!stacked && <Spacer />}
                                 <VStack alignment={stacked ? 'leading' : 'trailing'} spacing={4} modifiers={[layoutPriority(1)]}>
-                                    <StationPriceSticker label={price} fontSize={17 * scale}
+                                    <NativePriceText color={themeColors.text} label={price} fontSize={17 * scale}
                                         spokenLabel={t('{price} per gallon', { price })} />
                                     {(station.paymentType === 'cash' || station.allPrices?._payment?.[station.fuelType]?.selected === 'cash') && <Text modifiers={text(13, 'medium', secondary)}>{t("Cash")}</Text>}
                                     {national ? <Text modifiers={text(13, 'medium', secondary)}>{relativeTime(station.updatedAt)}</Text> : (

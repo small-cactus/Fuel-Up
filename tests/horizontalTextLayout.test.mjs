@@ -31,7 +31,7 @@ import assert from 'node:assert/strict';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FUEL_SUMMARY_CARD_PATH = path.join(REPO_ROOT, 'src', 'components', 'FuelSummaryCardFallback.js');
-const PRICE_STICKER_PATH = path.join(REPO_ROOT, 'src', 'components', 'PriceSticker.js');
+const PRICE_TEXT_PATH = path.join(REPO_ROOT, 'src', 'components', 'PriceText.js');
 const HOME_SCREEN_PATH = path.join(REPO_ROOT, 'src', 'screens', 'LegacyHomeScreen.js');
 const ONBOARDING_PATH = path.join(REPO_ROOT, 'src', 'screens', 'OnboardingScreen.js');
 const SETTINGS_PATH = path.join(REPO_ROOT, 'app', '(tabs)', 'settings.js');
@@ -181,7 +181,7 @@ function buildFuelSummaryCardLayout() {
         'contentBlock',
         'paddingHorizontal'
     );
-    const cardPriceFontSize = extractNumericStyle(readSource(PRICE_STICKER_PATH), 'cardPrice', 'fontSize');
+    const cardPriceFontSize = extractNumericStyle(readSource(PRICE_TEXT_PATH), 'cardPrice', 'fontSize');
     const sideMargin = extractNumericConstant(readSource(path.join(REPO_ROOT, 'src/screens/home/constants.js')), 'SIDE_MARGIN');
 
     const cardOuterWidth = IPHONE_17_PRO_WIDTH - sideMargin * 2;
@@ -242,9 +242,9 @@ test('FuelSummaryCard hero price stays single-line for realistic prices', () => 
 });
 
 test('FuelSummaryCard cardPrice Text blocks carry shrink-to-fit props', () => {
-    const source = readSource(PRICE_STICKER_PATH);
+    const source = readSource(PRICE_TEXT_PATH);
     const blocks = findTextBlocksWithStyle(source, 'styles.cardPrice');
-    assert.equal(blocks.length, 2, 'both the outline and fill scale to fit');
+    assert.equal(blocks.length, 1, 'one visible price scales to fit');
     assertTextBlockHasShrinkToFitProps({ blocks, label: 'FuelSummaryCard cardPrice' });
 });
 
