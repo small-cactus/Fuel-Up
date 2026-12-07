@@ -160,17 +160,15 @@ export default function SettingsScreen() {
         setThemeMode(nextValue);
     };
 
-    const handleSatelliteViewChange = (enabled) => {
-        const next = Boolean(enabled);
+    const handleMapStyleChange = (next) => {
         firstSessionTracker.markSettings();
         void trackInstallationEvent('ui_action', {
-            action: 'handleSatelliteViewChange',
+            action: 'handleMapStyleChange',
             surface: 'settings',
-            enabled: next,
-            status: next ? 'satellite' : 'standard',
+            status: next,
         });
         fireTapHaptic();
-        updatePreference('satelliteView', next);
+        updatePreference('mapStyle', next);
     };
 
     const handleNavigationAppChange = (nextValue) => {
@@ -348,8 +346,8 @@ export default function SettingsScreen() {
                         onNavigationAppChange={handleNavigationAppChange}
                         themeMode={themeMode}
                         onThemeModeChange={handleThemeModeChange}
-                        satelliteView={Boolean(preferences.satelliteView)}
-                        onSatelliteViewChange={handleSatelliteViewChange}
+                        mapStyle={preferences.mapStyle}
+                        onMapStyleChange={handleMapStyleChange}
                         trackingReady={trackingReady}
                         onReviewTracking={handleReviewTrackingPermissions}
                         onDrivingResearch={() => {

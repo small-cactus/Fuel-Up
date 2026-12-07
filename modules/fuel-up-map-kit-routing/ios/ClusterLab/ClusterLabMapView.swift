@@ -47,7 +47,7 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
   private var fittedSize = CGSize.zero
   private var fittedInsets = UIEdgeInsets.zero
   private var isFittingCamera = false
-  private var satelliteView = false
+  private var mapStyle: String?
   private var lastProgrammaticCameraAt: CFTimeInterval = 0
   private var lastCameraMode = "initial_overview"
   private var focusedStartedAt: CFTimeInterval = 0
@@ -70,7 +70,7 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     map.showsScale = false
     map.showsUserLocation = false
     map.isPitchEnabled = false
-    map.pointOfInterestFilter = .excludingAll
+    setMapStyle("standard")
     map.setRegion(MKCoordinateRegion(center: .init(latitude: 37.3346, longitude: -122.009),
                                     span: .init(latitudeDelta: 0.06, longitudeDelta: 0.06)), animated: false)
     addSubview(map)
@@ -255,15 +255,19 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     }
   }
 
-  func setSatelliteView(_ value: Bool) {
-    guard value != satelliteView else { return }
-    satelliteView = value
-    if value {
+  func setMapStyle(_ value: String) {
+    guard value != mapStyle else { return }
+    mapStyle = value
+    switch value {
+    case "satellite":
+      map.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .flat)
+    case "hybrid":
       let config = MKHybridMapConfiguration(elevationStyle: .flat)
       config.pointOfInterestFilter = .excludingAll
       map.preferredConfiguration = config
-    } else {
-      let config = MKStandardMapConfiguration(elevationStyle: .flat)
+    default:
+      let config = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: value == "muted" ? .muted : .default)
+      config.showsTraffic = value == "driving"
       config.pointOfInterestFilter = .excludingAll
       map.preferredConfiguration = config
     }

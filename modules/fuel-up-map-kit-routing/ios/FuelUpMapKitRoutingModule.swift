@@ -37,7 +37,7 @@ public final class FuelUpMapKitRoutingModule: Module {
       Prop("stations") { (view, stations: [[String: Any]]) in view.setStations(stations) }
       Prop("origin") { (view, origin: [String: Double]) in view.setOrigin(origin) }
       Prop("isDark") { (view, isDark: Bool) in view.setDark(isDark) }
-      Prop("satelliteView") { (view, satellite: Bool) in view.setSatelliteView(satellite) }
+      Prop("mapStyle") { (view, style: String) in view.setMapStyle(style) }
       Prop("active") { (view, active: Bool) in view.setActive(active) }
       Prop("probeToken") { (view, token: String?) in view.requestProbe(token) }
       Prop("overlayBottomInset") { (view, inset: Double) in view.setOverlayBottomInset(CGFloat(inset)) }

@@ -259,7 +259,7 @@ export default function HomeScreen() {
             origin={origin || EMPTY_ORIGIN}
             stations={stations}
             isDark={isDark}
-            satelliteView={Boolean(preferences.satelliteView)}
+            mapStyle={preferences.mapStyle}
             active={active}
             highwayModeEnabled={highway.highwayModeEnabled && !manualLocationOverride}
             highwayDisplayMiles={highway.effectiveHorizonMiles}

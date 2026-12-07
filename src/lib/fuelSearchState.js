@@ -39,10 +39,7 @@ function stationDistanceMiles(station, origin) {
     return haversineMiles(oLat, oLon, sLat, sLon);
 }
 
-// Empirically-tuned density-based default radius for onboarding (bounded 6–14 mi):
-// Counts stations matching the user's selected fuel grade within 5 mi & 10 mi so
-// dense metros open with a crisp 6 mi map (~70-150 stations) while sparse/rural
-// areas and rarer fuels (Diesel/E85) automatically widen to 10-14 mi.
+// Count matching stations within 5 and 10 miles to choose the initial search radius.
 export function recommendedSearchRadiusForDensity({
     stations = null,
     origin = null,
@@ -67,11 +64,11 @@ export function recommendedSearchRadiusForDensity({
     }
     if (!hasInventory && measured === 0) return fallback;
 
-    if (within5 >= 45) return 6;
-    if (within5 >= 20) return 8;
-    if (within5 >= 8) return 10;
-    if (within10 < 3) return 14;
-    return 12;
+    if (within5 >= 45) return 4;
+    if (within5 >= 20) return 6;
+    if (within5 >= 8) return 8;
+    if (within10 < 3) return 12;
+    return 10;
 }
 export const DEFAULT_PREFERRED_PROVIDER = 'gasbuddy';
 export const DEFAULT_MINIMUM_RATING = 0;

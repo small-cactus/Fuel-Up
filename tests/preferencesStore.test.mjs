@@ -7,6 +7,21 @@ function memoryStorage(initial = null) {
     return { getItem: async () => value, setItem: async (_, next) => { value = next; }, value: () => JSON.parse(value) };
 }
 
+test('legacy satellite settings migrate to labeled imagery and map choices survive relaunch', async () => {
+    for (const [legacy, expected] of [[true, 'hybrid'], [false, 'standard']]) {
+        const storage = memoryStorage(JSON.stringify({ satelliteView: legacy }));
+        const store = createPreferencesStore(storage);
+        await store.load();
+        assert.equal(store.getSnapshot().preferences.mapStyle, expected);
+        for (const mapStyle of ['satellite', 'muted', 'driving', 'hybrid', 'standard']) {
+            await store.update({ mapStyle });
+            const restored = createPreferencesStore(storage);
+            await restored.load();
+            assert.equal(restored.getSnapshot().preferences.mapStyle, mapStyle);
+        }
+    }
+});
+
 for (const grade of ['regular', 'midgrade', 'premium', 'diesel']) {
     for (const radius of [2, 7, 15]) {
         test(`clean setup persists ${grade} and ${radius} miles together across relaunch`, async () => {

@@ -9,7 +9,7 @@ import Darwin
   private static let previousAppVersionKey = "installation.previousAppVersion"
   private static let latestPreferencesKey = "installation.latestPreferences"
   private static let allowedPreferenceKeys: Set<String> = [
-    "fuelGrade", "radiusMiles", "requiresE85", "navigationApp", "themeMode", "satelliteView",
+    "fuelGrade", "radiusMiles", "requiresE85", "navigationApp", "themeMode", "mapStyle", "satelliteView",
     "priceAlertsEnabled", "brandCount", "membershipCount", "hasCompletedOnboarding", "experiments"
   ]
 

@@ -23,7 +23,7 @@ const StationCardCarousel = forwardRef(function StationCardCarousel({ stations, 
     const [resetHeight, setResetHeight] = useState(0);
     // Reserve space for map interaction and the page controls even when a
     // single station's intrinsic height exceeds the available screen.
-    const scrollCards = fontScale > 1.3;
+    const scrollCards = compact || fontScale > 1.3;
     const availableHeight = height - topInset - bottom - resetHeight - 44;
     const visibleHeight = scrollCards
         ? Math.min(cardHeight, Math.max(96, availableHeight - Math.min(160, availableHeight * 0.3)))

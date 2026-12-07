@@ -44,6 +44,8 @@ import {
     MIN_SEARCH_RADIUS_MILES,
 } from '../../lib/fuelSearchState';
 
+import { MAP_STYLE_LABELS } from '../../lib/preferencesStore';
+
 const APPEARANCE_OPTIONS = [
     { key: 'light', label: 'Light' },
     { key: 'system', label: 'System' },
@@ -76,11 +78,11 @@ export default function NativeSettingsForm({
     // Navigation
     navigationApp,
     onNavigationAppChange,
+    mapStyle,
+    onMapStyleChange,
     // Appearance
     themeMode,
     onThemeModeChange,
-    satelliteView = false,
-    onSatelliteViewChange,
     // Tracking
     trackingReady,
     onReviewTracking,
@@ -176,6 +178,11 @@ export default function NativeSettingsForm({
                             </Text>
                         ))}
                     </Picker>
+                    <Picker label={t("Map Style")} systemImage="map" selection={mapStyle} onSelectionChange={onMapStyleChange}>
+                        {Object.entries(MAP_STYLE_LABELS).map(([key, label]) => (
+                            <Text key={key} modifiers={[tag(key)]}>{t(label)}</Text>
+                        ))}
+                    </Picker>
                 </Section>
 
                 <Section title={t("Appearance")}>
@@ -197,16 +204,6 @@ export default function NativeSettingsForm({
                             </Text>
                         ))}
                     </Picker>
-                    <Toggle
-                        label={t("Satellite View")}
-                        systemImage="globe.americas.fill"
-                        isOn={Boolean(satelliteView)}
-                        onIsOnChange={enabled => {
-                            if (typeof onSatelliteViewChange === 'function') {
-                                onSatelliteViewChange(Boolean(enabled));
-                            }
-                        }}
-                    />
                 </Section>
 
                 {!nativeResearchOwnsTracking() && <Section

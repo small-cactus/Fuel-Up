@@ -1,6 +1,14 @@
 import { normalizeFuelSearchPreferences } from './fuelSearchState.js';
 
 export const PREFERENCES_STORAGE_KEY = '@fuelup/preferences';
+export const MAP_STYLE_LABELS = Object.freeze({
+    standard: 'Standard',
+    muted: 'Muted',
+    driving: 'Driving',
+    satellite: 'Satellite',
+    hybrid: 'Satellite with Labels',
+});
+
 export const DEFAULT_PREFERENCES = {
     searchRadiusMiles: 10,
     preferredOctane: 'regular',
@@ -12,18 +20,21 @@ export const DEFAULT_PREFERENCES = {
     preferredBrands: [],
     fuelMemberships: [],
     requiresE85: false,
-    satelliteView: false,
+    mapStyle: 'standard',
     hasCompletedOnboarding: false,
 };
 
 export function normalizePreferences(value) {
     const preferences = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    const { satelliteView, ...current } = preferences;
+    const mapStyle = Object.hasOwn(MAP_STYLE_LABELS, current.mapStyle)
+        ? current.mapStyle : satelliteView === true ? 'hybrid' : 'standard';
     return {
         ...DEFAULT_PREFERENCES,
-        ...preferences,
+        ...current,
         ...normalizeFuelSearchPreferences(preferences),
         excludedBrands: Array.isArray(preferences.excludedBrands) ? preferences.excludedBrands : [],
-        satelliteView: preferences.satelliteView === true,
+        mapStyle,
         hasCompletedOnboarding: preferences.hasCompletedOnboarding === true,
     };
 }
