@@ -5,7 +5,7 @@ import { freshReportedStation, visibleReportedQuote, isFreshReportedPrice } from
 import { ServiceError, validateInput } from '../../../supabase/functions/_shared/gasPrices.mjs';
 import {
   FUEL_PRODUCT_BY_TYPE,
-  gunzipJson,
+  gunzipText,
   gzipJson,
   nationalKey,
   normalizeIsoTimestamp,
@@ -27,7 +27,7 @@ const DEFAULT_PRICE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 // Bounded in-isolate parsed tile LRU cache avoids repeated multi-MB JSON.parse CPU spikes
 // in dense metros (Bay Area / LA / NYC), keeping Worker invocations well under the 10ms free-tier CPU limit.
 const ISOLATE_TILE_CACHE = new Map();
-const MAX_ISOLATE_TILES = 6;
+const MAX_ISOLATE_TILES = 12;
 const ISOLATE_TILE_TTL_MS = TILE_EDGE_CACHE_SECONDS * 1000;
 
 function getIsolateTile(key, now = Date.now()) {
@@ -97,14 +97,16 @@ export async function loadTile(key, { env, cache = null, bypassCache = false }) 
   const obj = await env.FUEL_TILES.get(key);
   if (!obj) return null;
   const buf = await obj.arrayBuffer();
-  const tile = key.endsWith('.gz')
-    ? await gunzipJson(buf)
-    : JSON.parse(new TextDecoder().decode(buf));
-  if (cache) {
+  const text = key.endsWith('.gz')
+    ? await gunzipText(buf)
+    : new TextDecoder().decode(buf);
+  const tile = JSON.parse(text);
+  // Never waste CPU serializing or populating edge/isolate cache when bypassing cache (e.g. ingest).
+  if (cache && !bypassCache) {
     setIsolateTile(key, tile);
     await cache.put(
       cacheUrl,
-      new Response(JSON.stringify(tile), {
+      new Response(text, {
         headers: {
           'Content-Type': 'application/json',
           'Cache-Control': `public, max-age=${TILE_EDGE_CACHE_SECONDS}`,
@@ -656,10 +658,32 @@ export async function handleNational({ input, env, cache = null }) {
   return payload;
 }
 
+function samePackedPrices(a, b) {
+  const arrA = Array.isArray(a) ? a : [];
+  const arrB = Array.isArray(b) ? b : [];
+  if (arrA.length !== arrB.length) return false;
+  for (let i = 0; i < arrA.length; i++) {
+    const x = arrA[i];
+    const y = arrB[i];
+    if (!Array.isArray(x) || !Array.isArray(y) || x.length !== y.length) return false;
+    for (let j = 0; j < x.length; j++) {
+      if (x[j] !== y[j]) return false;
+    }
+  }
+  return true;
+}
+
+function sameDailyPoint(a, b) {
+  if (a === b) return true;
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length < 3 || b.length < 3) return false;
+  return a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+}
+
 export async function handleIngestBatch({ body, env, cache = null }) {
   const stations = body?.stations;
   const dailySnapshots = body?.dailySnapshots;
   const observedAt = normalizeIsoTimestamp(body?.observedAt) || new Date().toISOString();
+  const observedMs = Date.parse(observedAt);
   const skipUnchanged = body?.skipUnchanged !== false;
 
   const hasStations = Array.isArray(stations) && stations.length > 0;
@@ -709,22 +733,33 @@ export async function handleIngestBatch({ body, env, cache = null }) {
       stations: [],
     };
     const days = Array.isArray(existing.days) ? [...existing.days] : [];
-    const stationMap = new Map();
-    for (const raw of existing.stations) {
-      const entry = unpackStationRow(raw);
-      stationMap.set(String(entry.station.id), entry);
+
+    // Keep unchanged stations as raw compact v2 tuple arrays — NEVER unpack/repack all
+    // ~2,800 stations in a dense metro tile when only ~20-50 stations changed.
+    const rawRows = Array.isArray(existing.stations) ? [...existing.stations] : [];
+    const indexById = new Map();
+    for (let i = 0; i < rawRows.length; i++) {
+      const raw = rawRows[i];
+      const id = Array.isArray(raw) ? raw[0] : String(raw?.station?.id || '');
+      if (id) indexById.set(id, i);
     }
+
+    let tileDirty = rawRows.length === 0;
 
     const ensureDayIndex = (dayStr) => {
       let idx = days.indexOf(dayStr);
       if (idx !== -1) return idx;
       days.push(dayStr);
       days.sort();
+      tileDirty = true;
       while (days.length > 8) {
         days.shift();
-        for (const entry of stationMap.values()) {
-          if (!entry.daily) continue;
-          for (const series of Object.values(entry.daily)) {
+        // Shift old day-0 slot directly in-place on raw tuple daily maps (zero unpack/repack).
+        for (let i = 0; i < rawRows.length; i++) {
+          const raw = rawRows[i];
+          const dailyObj = Array.isArray(raw) ? raw[14] : raw?.daily;
+          if (!dailyObj || typeof dailyObj !== 'object') continue;
+          for (const series of Object.values(dailyObj)) {
             if (Array.isArray(series)) series.shift();
           }
         }
@@ -732,20 +767,23 @@ export async function handleIngestBatch({ body, env, cache = null }) {
       return days.indexOf(dayStr);
     };
 
-    let tileDirty = stationMap.size === 0;
-
     if (bucket.stations.length > 0) {
       const dayIndex = ensureDayIndex(todayUtc);
       for (const s of bucket.stations) {
         const id = String(s.id);
-        const prev = stationMap.get(id);
-        const prevPricesSig = prev ? JSON.stringify(packStationEntry({ station: prev.station })[13]) : null;
+        const existingIdx = indexById.get(id);
+        const prevRaw = existingIdx !== undefined ? rawRows[existingIdx] : null;
+        const prev = prevRaw ? unpackStationRow(prevRaw) : null;
+        const prevPackedPrices = Array.isArray(prevRaw)
+          ? prevRaw[13]
+          : prev
+            ? packStationEntry({ station: prev.station })[13]
+            : null;
+
         const mergedStation = prev ? { ...prev.station, ...s } : s;
         mergedStation.offersE85 =
           mergedStation.offersE85 === true ||
           (Array.isArray(mergedStation.prices) && mergedStation.prices.some((p) => p?.fuelProduct === 'e85'));
-        const nextPricesSig = JSON.stringify(packStationEntry({ station: mergedStation })[13]);
-        const pricesChanged = prevPricesSig !== nextPricesSig || !prev || prev.station?.offersE85 !== mergedStation.offersE85;
 
         const daily = prev?.daily ? { ...prev.daily } : {};
         let dailyChanged = false;
@@ -754,20 +792,31 @@ export async function handleIngestBatch({ body, env, cache = null }) {
             const prod = entry?.fuelProduct;
             if (!prod) continue;
             const payment = entry.credit?.price > 0 ? entry.credit : entry.cash?.price > 0 ? entry.cash : null;
-            if (!payment || !isFreshReportedPrice(payment.price, payment.postedTime, Date.parse(observedAt))) continue;
+            if (!payment || !isFreshReportedPrice(payment.price, payment.postedTime, observedMs)) continue;
             const series = Array.isArray(daily[prod]) ? [...daily[prod]] : new Array(days.length).fill(null);
             while (series.length < days.length) series.push(null);
             if (series[dayIndex] == null) {
-              series[dayIndex] = [Number(payment.price), observedAt, payment.postedTime];
+              series[dayIndex] = [Number(payment.price), observedAt, normalizeIsoTimestamp(payment.postedTime)];
               dailyChanged = true;
             }
             daily[prod] = series;
           }
         }
 
+        const nextPacked = packStationEntry({ station: mergedStation, observedAt, daily });
+        const pricesChanged =
+          !prevRaw ||
+          !samePackedPrices(prevPackedPrices, nextPacked[13]) ||
+          (prev?.station?.offersE85 === true) !== (mergedStation.offersE85 === true);
+
         if (pricesChanged || dailyChanged) {
           tileDirty = true;
-          stationMap.set(id, { station: mergedStation, observedAt, daily });
+          if (existingIdx !== undefined) {
+            rawRows[existingIdx] = nextPacked;
+          } else {
+            indexById.set(id, rawRows.length);
+            rawRows.push(nextPacked);
+          }
           stationsMerged += 1;
         }
       }
@@ -776,19 +825,21 @@ export async function handleIngestBatch({ body, env, cache = null }) {
     if (bucket.daily.length > 0) {
       for (const snap of bucket.daily) {
         const id = String(snap.station_id || snap.stationId);
-        const prev = stationMap.get(id);
-        if (!prev) continue;
+        const existingIdx = indexById.get(id);
+        if (existingIdx === undefined) continue;
         const dIdx = ensureDayIndex(String(snap.day).slice(0, 10));
+        const prev = unpackStationRow(rawRows[existingIdx]);
         const daily = prev.daily ? { ...prev.daily } : {};
         let changed = false;
+        const snapObs = normalizeIsoTimestamp(snap.observed_at || snap.observedAt || observedAt);
         for (const [prod, quote] of Object.entries(snap.prices)) {
           const price = Number(quote?.price);
-          const posted = quote?.postedTime;
+          const posted = normalizeIsoTimestamp(quote?.postedTime);
           if (!Number.isFinite(price) || price <= 0 || !posted) continue;
           const series = Array.isArray(daily[prod]) ? [...daily[prod]] : new Array(days.length).fill(null);
           while (series.length < days.length) series.push(null);
-          const nextPt = [price, snap.observed_at || snap.observedAt || observedAt, posted];
-          if (JSON.stringify(series[dIdx]) !== JSON.stringify(nextPt)) {
+          const nextPt = [price, snapObs, posted];
+          if (!sameDailyPoint(series[dIdx], nextPt)) {
             series[dIdx] = nextPt;
             daily[prod] = series;
             changed = true;
@@ -796,7 +847,7 @@ export async function handleIngestBatch({ body, env, cache = null }) {
         }
         if (changed) {
           tileDirty = true;
-          stationMap.set(id, { ...prev, daily });
+          rawRows[existingIdx] = packStationEntry({ ...prev, daily });
           stationsMerged += 1;
         }
       }
@@ -813,7 +864,7 @@ export async function handleIngestBatch({ body, env, cache = null }) {
       updatedAt: observedAt,
       liveRefreshedAt: observedAt,
       days,
-      stations: [...stationMap.values()].map(packStationEntry),
+      stations: rawRows.map((row) => (Array.isArray(row) ? row : packStationEntry(row))),
     };
     const compressed = await gzipJson(nextTile);
     await env.FUEL_TILES.put(key, compressed, {
@@ -862,11 +913,18 @@ export async function handleSyncComplete({ body, env }) {
   };
 
   const nextLog = [entry, ...(Array.isArray(log) ? log : [])].slice(0, MAX_SYNC_LOG_ENTRIES);
-  const cutoff24h = Date.now() - 24 * 60 * 60 * 1000;
+  const nowMs = Date.now();
+  const cutoff24h = nowMs - 24 * 60 * 60 * 1000;
   const last24h = nextLog.filter((e) => Date.parse(e.syncedAt) >= cutoff24h);
   const writesLast24h = last24h.reduce((sum, e) => sum + Number(e.r2Writes || 0), 0);
   const avgWritesPerRun = last24h.length ? Math.round(writesLast24h / last24h.length) : r2WritesThisRun;
-  const projectedMonthlyWrites = avgWritesPerRun * 24 * 30;
+  // Scale actual 24h writes (including any rollover + retries) to a 30-day month so
+  // retry runs never under-report true R2 write burn.
+  const oldestInWindowMs = last24h.length ? Math.min(...last24h.map((e) => Date.parse(e.syncedAt))) : nowMs;
+  const coveredHours = Math.max(1, (nowMs - oldestInWindowMs) / 3600000);
+  const projectedMonthlyWrites = coveredHours >= 20
+    ? Math.round(writesLast24h * 30)
+    : Math.round((writesLast24h / coveredHours) * 24 * 30);
 
   const hasErrors = entry.errors > 0 || body?.failed === true;
   const days = new Set(Array.isArray(prevManifest.days) ? prevManifest.days : []);

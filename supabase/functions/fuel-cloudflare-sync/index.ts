@@ -75,7 +75,7 @@ Deno.serve(async (request: Request) => {
     let stationsChanged = 0;
     let latestObservedAt = run.completed_at || new Date().toISOString();
 
-    for (let page = 0; page < 40; page++) {
+    for (let page = 0; page < 80; page++) {
       const { data: rows, error } = await db.rpc('cloudflare_sync_run_changes', {
         p_run_id: run.id,
         p_after_station: afterStation,
@@ -111,72 +111,22 @@ Deno.serve(async (request: Request) => {
       if (rows.length < 1000) break;
     }
 
-    // 3. Pack tile groups into chunks (max 10 tiles & max 200 stations per Worker call)
-    // so each Cloudflare Free-tier invocation stays well inside 10ms CPU and 50 subrequests,
-    // while cutting Deno outbound HTTP calls by ~10x.
-    function chunkTileMap(map: Map<string, Record<string, unknown>[]>, maxTiles = 10, maxItems = 200) {
-      const chunks: Record<string, unknown>[][] = [];
-      let cur: Record<string, unknown>[] = [];
-      let curTiles = 0;
-      for (const list of map.values()) {
-        if (cur.length > 0 && (curTiles >= maxTiles || cur.length + list.length > maxItems)) {
-          chunks.push(cur);
-          cur = [];
-          curTiles = 0;
-        }
-        cur.push(...list);
-        curTiles += 1;
-        if (curTiles >= maxTiles || cur.length >= maxItems) {
-          chunks.push(cur);
-          cur = [];
-          curTiles = 0;
-        }
-      }
-      if (cur.length > 0) chunks.push(cur);
-      return chunks;
-    }
-
     let tilesUpdated = 0;
     let tilesSkipped = 0;
     let stationsMerged = 0;
     let errors = 0;
 
-    // 1 tile per Worker call keeps every Cloudflare Free-tier invocation well under the 10ms CPU limit.
-    const stationChunks = chunkTileMap(tileGroups, 1, 2500);
-    await runPool(stationChunks, 16, async (stations) => {
-      try {
-        const res = await fetch(`${cfUrl}/internal/ingest-batch`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-fuel-ingest-key': ingestSecret,
-          },
-          body: JSON.stringify({ observedAt: latestObservedAt, stations, skipUnchanged: true }),
-          signal: AbortSignal.timeout(15000),
-        });
-        if (!res.ok) {
-          errors += 1;
-          return;
-        }
-        const out = await res.json();
-        tilesUpdated += Number(out.tilesUpdated || 0);
-        tilesSkipped += Number(out.tilesSkipped || 0);
-        stationsMerged += Number(out.stationsMerged || 0);
-      } catch {
-        errors += 1;
-      }
-    });
-
-    // 4. Once per UTC day (when slot_at's UTC day is not yet in manifest.days),
-    // also roll forward today's first-observation daily snapshots into tiles.
+    // 3. Once per UTC day (when slot_at's UTC day is not yet in manifest.days),
+    // fetch today's first-observation daily snapshots and combine them into the SAME
+    // per-tile Worker payload as changed stations (1 R2 read + 1 R2 write per tile instead of 2).
     const slotDay = String(run.slot_at).slice(0, 10);
     const knownDays: string[] = Array.isArray(manifest?.days) ? manifest.days : [];
     const needsDailyRollover = Boolean(body.dailyRollover) || (knownDays.length > 0 && !knownDays.includes(slotDay));
+    const dailyByTile = new Map<string, Record<string, unknown>[]>();
 
     if (needsDailyRollover) {
-      const dailyByTile = new Map<string, Record<string, unknown>[]>();
       let afterDaily = '';
-      for (let page = 0; page < 120; page++) {
+      for (let page = 0; page < 140; page++) {
         const { data: rows, error } = await db.rpc('cloudflare_sync_daily_page', {
           p_day: slotDay,
           p_after_station: afterDaily,
@@ -209,32 +159,80 @@ Deno.serve(async (request: Request) => {
         }
         if (rows.length < 1000) break;
       }
-
-      const dailyChunks = chunkTileMap(dailyByTile, 1, 5000);
-      await runPool(dailyChunks, 16, async (dailySnapshots) => {
-        try {
-          const res = await fetch(`${cfUrl}/internal/ingest-batch`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-fuel-ingest-key': ingestSecret,
-            },
-            body: JSON.stringify({ observedAt: latestObservedAt, dailySnapshots, skipUnchanged: true }),
-            signal: AbortSignal.timeout(15000),
-          });
-          if (!res.ok) {
-            errors += 1;
-            return;
-          }
-          const out = await res.json();
-          tilesUpdated += Number(out.tilesUpdated || 0);
-          tilesSkipped += Number(out.tilesSkipped || 0);
-          stationsMerged += Number(out.stationsMerged || 0);
-        } catch {
-          errors += 1;
-        }
-      });
     }
+
+    // 4. Build 1 combined payload per dirty tile (1 tile per Worker call stays safely inside
+    // Workers Free CPU limits) and immediately retry any transient tile failures at lower
+    // concurrency instead of waiting 20 minutes for the :40 safety cron.
+    type TilePayload = {
+      key: string;
+      stations?: Record<string, unknown>[];
+      dailySnapshots?: Record<string, unknown>[];
+    };
+    const allTileKeys = new Set<string>([...tileGroups.keys(), ...dailyByTile.keys()]);
+    const tilePayloads: TilePayload[] = [];
+    for (const key of allTileKeys) {
+      const stList = tileGroups.get(key);
+      const dailyList = dailyByTile.get(key);
+      if ((!stList || stList.length === 0) && (!dailyList || dailyList.length === 0)) continue;
+      // Respect Worker per-request caps (2500 stations, 5000 dailySnapshots).
+      if (stList && stList.length > 2500) {
+        for (let i = 0; i < stList.length; i += 2500) {
+          tilePayloads.push({ key, stations: stList.slice(i, i + 2500) });
+        }
+        if (dailyList && dailyList.length > 0) {
+          tilePayloads.push({ key, dailySnapshots: dailyList.slice(0, 5000) });
+        }
+      } else {
+        tilePayloads.push({
+          key,
+          ...(stList && stList.length > 0 ? { stations: stList } : {}),
+          ...(dailyList && dailyList.length > 0 ? { dailySnapshots: dailyList.slice(0, 5000) } : {}),
+        });
+      }
+    }
+
+    const postTile = async (payload: TilePayload): Promise<boolean> => {
+      try {
+        const res = await fetch(`${cfUrl}/internal/ingest-batch`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-fuel-ingest-key': ingestSecret,
+          },
+          body: JSON.stringify({
+            observedAt: latestObservedAt,
+            ...(payload.stations ? { stations: payload.stations } : {}),
+            ...(payload.dailySnapshots ? { dailySnapshots: payload.dailySnapshots } : {}),
+            skipUnchanged: true,
+          }),
+          signal: AbortSignal.timeout(15000),
+        });
+        if (!res.ok) return false;
+        const out = await res.json();
+        tilesUpdated += Number(out.tilesUpdated || 0);
+        tilesSkipped += Number(out.tilesSkipped || 0);
+        stationsMerged += Number(out.stationsMerged || 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    let pending: TilePayload[] = tilePayloads;
+    const waveConcurrencies = [12, 4, 2];
+    for (let wave = 0; wave < waveConcurrencies.length && pending.length > 0; wave++) {
+      if (wave > 0) {
+        await new Promise((r) => setTimeout(r, wave * 600));
+      }
+      const nextFailed: TilePayload[] = [];
+      await runPool(pending, waveConcurrencies[wave], async (payload) => {
+        const ok = await postTile(payload);
+        if (!ok) nextFailed.push(payload);
+      });
+      pending = nextFailed;
+    }
+    errors += pending.length;
 
     // 5. Mirror all 10 national Trends scopes to R2.
     let nationalScopesUpdated = 0;

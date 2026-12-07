@@ -15,7 +15,7 @@ import {
   handleMemberships,
   handlePushToken,
 } from './appEndpoints.mjs';
-import { handleConfig, handleUnifiedHealth } from './config.mjs';
+import { clearRuntimeConfigCache, handleConfig, handleUnifiedHealth } from './config.mjs';
 
 const BASE_HEADERS = {
   'Content-Type': 'application/json',
@@ -159,6 +159,9 @@ export default {
         });
         if (cache) {
           await cache.delete(`https://fuel-up-tiles.local/${key}`);
+        }
+        if (key === 'config/v1.json') {
+          clearRuntimeConfigCache();
         }
         return jsonResponse({ ok: true, key, bytes: bytes.byteLength });
       }

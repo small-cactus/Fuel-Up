@@ -3,7 +3,14 @@
 
 const CONFIG_KEY = 'config/v1.json';
 const CONFIG_EDGE_CACHE_SECONDS = 300;
+const ISOLATE_CONFIG_TTL_MS = 60 * 1000;
 const CACHE_PREFIX = 'https://fuel-up-tiles.local/';
+
+let isolateConfigEntry = null;
+
+export function clearRuntimeConfigCache() {
+  isolateConfigEntry = null;
+}
 
 export const DEFAULT_RUNTIME_CONFIG = {
   version: 1,
@@ -75,6 +82,9 @@ function mergeConfig(base, override) {
 }
 
 export async function loadRuntimeConfig({ env, cache = null }) {
+  if (cache && isolateConfigEntry && Date.now() - isolateConfigEntry.storedAt <= ISOLATE_CONFIG_TTL_MS) {
+    return isolateConfigEntry.config;
+  }
   const cacheUrl = `${CACHE_PREFIX}${CONFIG_KEY}`;
   let override = null;
   if (cache) {
@@ -95,13 +105,25 @@ export async function loadRuntimeConfig({ env, cache = null }) {
       );
     }
   }
-  return mergeConfig(DEFAULT_RUNTIME_CONFIG, override);
+  const merged = mergeConfig(DEFAULT_RUNTIME_CONFIG, override);
+  if (cache) {
+    isolateConfigEntry = { config: merged, storedAt: Date.now() };
+  }
+  return merged;
 }
 
 export async function handleConfig({ env, cache = null }) {
   const cfg = await loadRuntimeConfig({ env, cache });
   const { healthOverrides: _ignored, ...publicConfig } = cfg;
   return publicConfig;
+}
+
+async function r2KeyExists(bucket, key) {
+  if (!bucket) return false;
+  if (typeof bucket.head === 'function') {
+    return Boolean(await bucket.head(key));
+  }
+  return Boolean(await bucket.get(key));
 }
 
 export async function handleUnifiedHealth({ env, cache = null }) {
@@ -111,12 +133,10 @@ export async function handleUnifiedHealth({ env, cache = null }) {
   let manifestOk = false;
   let membershipsOk = false;
   try {
-    const [manifestObj, membershipsObj] = await Promise.all([
-      env?.FUEL_TILES ? env.FUEL_TILES.get('manifest.json') : null,
-      env?.FUEL_TILES ? env.FUEL_TILES.get('memberships/v1/by-state.json') : null,
+    [manifestOk, membershipsOk] = await Promise.all([
+      r2KeyExists(env?.FUEL_TILES, 'manifest.json'),
+      r2KeyExists(env?.FUEL_TILES, 'memberships/v1/by-state.json'),
     ]);
-    manifestOk = Boolean(manifestObj);
-    membershipsOk = Boolean(membershipsObj);
   } catch {
     manifestOk = false;
     membershipsOk = false;

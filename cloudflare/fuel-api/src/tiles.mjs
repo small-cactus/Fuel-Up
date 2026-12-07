@@ -199,8 +199,11 @@ export async function gzipJson(value) {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-export async function gunzipJson(arrayBuffer) {
+export async function gunzipText(arrayBuffer) {
   const stream = new Blob([arrayBuffer]).stream().pipeThrough(new DecompressionStream('gzip'));
-  const text = await new Response(stream).text();
-  return JSON.parse(text);
+  return await new Response(stream).text();
+}
+
+export async function gunzipJson(arrayBuffer) {
+  return JSON.parse(await gunzipText(arrayBuffer));
 }

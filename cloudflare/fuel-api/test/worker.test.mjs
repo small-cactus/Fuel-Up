@@ -744,7 +744,10 @@ test('Blocker #4 & #5: forceRefresh honors provider kill switch, and live refres
 });
 
 test('corridor scope returns stations along a curved highway polyline with alongMiles and offRouteMiles', async () => {
-  const now = Date.parse('2026-12-06T07:00:00Z');
+  const now = Date.now();
+  const obsIso = new Date(now - 5 * 60 * 1000).toISOString();
+  const postedIso = new Date(now - 50 * 60 * 1000).toISOString();
+  const dayStr = obsIso.slice(0, 10);
   const r2 = makeMemoryR2();
   const coords = tileCoordsForPoint(37.33, -122.03);
   const key = tileKey(coords.latIdx, coords.lonIdx);
@@ -760,43 +763,43 @@ test('corridor scope returns stations along a curved highway polyline with along
   const tile = {
     v: 2,
     key,
-    updatedAt: '2026-12-06T06:55:00Z',
-    liveRefreshedAt: '2026-12-06T06:55:00Z',
-    days: ['2026-12-06'],
+    updatedAt: obsIso,
+    liveRefreshedAt: obsIso,
+    days: [dayStr],
     stations: [
       packStationEntry({
-        observedAt: '2026-12-06T06:50:00Z',
+        observedAt: obsIso,
         station: {
           id: 'hwy-1',
           name: 'Chevron De Anza',
           latitude: 37.330,
           longitude: -122.01, // ~0.14 mi off route, ~2.2 mi along
           address: { line1: '100 De Anza Blvd', locality: 'Cupertino', region: 'CA', postalCode: '95014' },
-          prices: [{ fuelProduct: 'regular_gas', credit: { price: 4.59, postedTime: '2026-12-06T06:10:00Z' } }],
+          prices: [{ fuelProduct: 'regular_gas', credit: { price: 4.59, postedTime: postedIso } }],
         },
         daily: {},
       }),
       packStationEntry({
-        observedAt: '2026-12-06T06:50:00Z',
+        observedAt: obsIso,
         station: {
           id: 'hwy-2',
           name: 'Costco Stevens Creek',
           latitude: 37.324,
           longitude: -121.95, // ~0.14 mi off route, ~5.5 mi along
           address: { line1: '500 Stevens Creek', locality: 'San Jose', region: 'CA', postalCode: '95129' },
-          prices: [{ fuelProduct: 'regular_gas', credit: { price: 4.19, postedTime: '2026-12-06T06:10:00Z' } }],
+          prices: [{ fuelProduct: 'regular_gas', credit: { price: 4.19, postedTime: postedIso } }],
         },
         daily: {},
       }),
       packStationEntry({
-        observedAt: '2026-12-06T06:50:00Z',
+        observedAt: obsIso,
         station: {
           id: 'off-route',
           name: 'Far North Station',
           latitude: 37.41, // ~5.5 mi north of corridor (outside 2.0 mi buffer)
           longitude: -122.01,
           address: { line1: '999 Far Rd', locality: 'Mountain View', region: 'CA', postalCode: '94040' },
-          prices: [{ fuelProduct: 'regular_gas', credit: { price: 3.99, postedTime: '2026-12-06T06:10:00Z' } }],
+          prices: [{ fuelProduct: 'regular_gas', credit: { price: 3.99, postedTime: postedIso } }],
         },
         daily: {},
       }),
@@ -835,4 +838,106 @@ test('corridor scope returns stations along a curved highway polyline with along
   const body = await httpRes.json();
   assert.equal(body.scope, 'corridor');
   assert.equal(body.quotes.length, 2);
+});
+
+test('ingestBatch skips edge cache.put on bypassCache, preserves untouched raw rows, and rolls 8-day window cleanly in combined mode', async () => {
+  const r2 = makeMemoryR2();
+  const coords = tileCoordsForPoint(29.76, -95.36);
+  const key = tileKey(coords.latIdx, coords.lonIdx);
+  const initialDays = [
+    '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03',
+    '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07',
+  ];
+  const initialTile = {
+    v: 2,
+    key,
+    updatedAt: '2026-12-07T23:00:00Z',
+    liveRefreshedAt: '2026-12-07T23:00:00Z',
+    days: initialDays,
+    stations: [
+      packStationEntry({
+        observedAt: '2026-12-07T23:00:00Z',
+        station: {
+          id: 'st-untouched',
+          name: 'Untouched Shell',
+          latitude: 29.76,
+          longitude: -95.36,
+          address: { line1: '1 Main', locality: 'Houston', region: 'TX', postalCode: '77001' },
+          prices: [{ fuelProduct: 'regular_gas', credit: { price: 2.79, postedTime: '2026-12-07T22:00:00Z' } }],
+        },
+        daily: {
+          regular_gas: initialDays.map((d, i) => [2.7 + i * 0.01, `${d}T01:00:00Z`, `${d}T00:30:00Z`]),
+        },
+      }),
+      packStationEntry({
+        observedAt: '2026-12-07T23:00:00Z',
+        station: {
+          id: 'st-changed',
+          name: 'Changed Exxon',
+          latitude: 29.77,
+          longitude: -95.37,
+          address: { line1: '2 Main', locality: 'Houston', region: 'TX', postalCode: '77001' },
+          prices: [{ fuelProduct: 'regular_gas', credit: { price: 2.89, postedTime: '2026-12-07T22:00:00Z' } }],
+        },
+        daily: {
+          regular_gas: initialDays.map((d, i) => [2.8 + i * 0.01, `${d}T01:00:00Z`, `${d}T00:30:00Z`]),
+        },
+      }),
+    ],
+  };
+  await r2.put(key, await gzipJson(initialTile));
+
+  let cachePuts = 0;
+  let cacheDeletes = 0;
+  const fakeCache = {
+    async match() { return null; },
+    async put() { cachePuts += 1; },
+    async delete() { cacheDeletes += 1; },
+  };
+  const env = { FUEL_TILES: r2, LIVE_REFRESH_ENABLED: 'false' };
+
+  // Combined stations + dailySnapshots rollover to 2026-12-08 in ONE call!
+  const res = await handleIngestBatch({
+    body: {
+      observedAt: '2026-12-08T00:20:00Z',
+      stations: [
+        {
+          id: 'st-changed',
+          name: 'Changed Exxon',
+          latitude: 29.77,
+          longitude: -95.37,
+          prices: [{ fuelProduct: 'regular_gas', credit: { price: 2.65, postedTime: '2026-12-08T00:10:00Z' } }],
+        },
+      ],
+      dailySnapshots: [
+        {
+          station_id: 'st-untouched',
+          latitude: 29.76,
+          longitude: -95.36,
+          day: '2026-12-08',
+          observed_at: '2026-12-08T00:15:00Z',
+          prices: { regular_gas: { price: 2.79, postedTime: '2026-12-07T22:00:00Z' } },
+        },
+      ],
+    },
+    env,
+    cache: fakeCache,
+  });
+
+  assert.equal(res.tilesUpdated, 1);
+  assert.equal(cachePuts, 0, 'bypassCache ingest must NEVER call cache.put on old tile');
+  assert.equal(cacheDeletes, 1, 'updated tile must invalidate edge cache');
+
+  const nearby = await handleNearby({
+    input: { latitude: 29.76, longitude: -95.36, radiusMiles: 5, fuelType: 'regular' },
+    env,
+    now: Date.parse('2026-12-08T00:25:00Z'),
+  });
+  assert.equal(nearby.quotes.length, 2);
+  const qChanged = nearby.quotes.find((q) => q.stationId === 'st-changed');
+  const qUntouched = nearby.quotes.find((q) => q.stationId === 'st-untouched');
+  assert.equal(qChanged.price, 2.65);
+  assert.equal(qUntouched.price, 2.79);
+  assert.equal(nearby.localTrends.averagePricesByDay[0].day, '2026-12-01', 'oldest day 2026-11-30 shifted off');
+  assert.equal(nearby.localTrends.averagePricesByDay.at(-1).day, '2026-12-08', 'new rollover day added');
 });
