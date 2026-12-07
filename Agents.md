@@ -189,6 +189,10 @@ remove only verified obsolete, regenerable outputs, not source or QA evidence.
 
 The App Store Connect CLI (`asc`) is installed and configured. Prefer `asc` for all App Store Connect changes, updates, and modifications.
 
+After every completed Fuel Up change, publish a signed iOS build to the **Fuel Up Internal Testing** group on TestFlight as part of the same task, unless the user explicitly asks to skip or defer it. This standing authorization covers the upload and internal distribution.
+
+Check the latest build number in App Store Connect, increment it for the app and its extensions, and include the build-number update in the release commit. Run the relevant checks and include concise tester notes describing the change. Before reporting delivery, verify that Apple shows the specific build in internal beta testing and that the group has access.
+
 ---
 
 # Commit and Push Changes
