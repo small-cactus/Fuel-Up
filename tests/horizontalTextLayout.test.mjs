@@ -242,9 +242,8 @@ test('FuelSummaryCard hero price stays single-line for realistic prices', () => 
 });
 
 test('FuelSummaryCard cardPrice Text blocks carry shrink-to-fit props', () => {
-    assert.match(readSource(PRICE_STICKER_PATH), /<OutlinedStickerText\b/);
-    const source = readSource(path.join(REPO_ROOT, 'src/components/OutlinedStickerText.js'));
-    const blocks = findTextBlocksWithStyle(source, 'style=');
+    const source = readSource(PRICE_STICKER_PATH);
+    const blocks = findTextBlocksWithStyle(source, 'styles.cardPrice');
     assert.equal(blocks.length, 2, 'both the outline and fill scale to fit');
     assertTextBlockHasShrinkToFitProps({ blocks, label: 'FuelSummaryCard cardPrice' });
 });

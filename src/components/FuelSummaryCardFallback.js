@@ -5,7 +5,6 @@ import { SymbolView } from 'expo-symbols';
 
 import { driveTimeText } from '../localization';
 import PriceSticker from './PriceSticker';
-import OutlinedStickerText from './OutlinedStickerText';
 import { stationStreetName } from '../lib/stationCardPresentation';
 import PredictedPriceFlag from './PredictedPriceFlag';
 import {
@@ -129,7 +128,9 @@ function FuelSummaryCard({
                         <View style={styles.headerContent}>
                             <View style={[styles.titleRow, stacked && styles.vertical]}>
                                 {rank ? (
-                                    <OutlinedStickerText label={`#${rank}`} style={styles.rankText} />
+                                    <View style={[styles.rankBadge, { backgroundColor: themeColors.text }]}>
+                                        <Text style={[styles.rankText, { color: themeColors.background }]}>#{rank}</Text>
+                                    </View>
                                 ) : null}
                                 <Text
                                     style={[styles.cardTitle, { color: themeColors.text }]}
@@ -289,6 +290,11 @@ const styles = StyleSheet.create({
     ratingText: {
         fontSize: 13,
         fontWeight: '600',
+    },
+    rankBadge: {
+        paddingHorizontal: 7,
+        paddingVertical: 3,
+        borderRadius: 9,
     },
     rankText: {
         fontSize: 12,

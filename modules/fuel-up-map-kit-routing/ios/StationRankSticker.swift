@@ -44,14 +44,22 @@ private struct StationStickerLettering: View {
   let isRank: Bool
   var maxWidth: CGFloat? = nil
 
+  private var letteringFont: UIFont {
+    if isRank {
+      return UIFont(name: "AvenirNextCondensed-HeavyItalic", size: size)
+        ?? .systemFont(ofSize: size, weight: .black)
+    }
+    let systemFont = UIFont.systemFont(ofSize: size, weight: .heavy)
+    let descriptor = systemFont.fontDescriptor.withDesign(.rounded) ?? systemFont.fontDescriptor
+    return UIFont(descriptor: descriptor, size: size)
+  }
+
   var body: some View {
     let scale = size / 25
-    let face = isRank ? "AvenirNextCondensed-HeavyItalic" : "AvenirNextCondensed-Heavy"
-    let font = UIFont(name: face, size: size)
-      ?? .systemFont(ofSize: 25 * scale, weight: .black)
+    let font = letteringFont
     let text = NSMutableAttributedString(string: label, attributes: [
       .font: font,
-      .foregroundColor: UIColor.white
+      .foregroundColor: isRank ? UIColor(red: 0.08, green: 0.15, blue: 0.22, alpha: 1) : UIColor.black
     ])
     // Keep the localized ordinal intact, with the digits carrying the visual weight.
     let suffix = label.drop(while: { $0.isNumber })
@@ -63,7 +71,7 @@ private struct StationStickerLettering: View {
     let bounds = CTLineGetBoundsWithOptions(lettering, .useGlyphPathBounds)
     let cut = 1.5 * scale
     // Stroke the glyphs, then print the fill over them to preserve narrow counters.
-    text.addAttributes([.strokeColor: UIColor.black, .strokeWidth: -14],
+    text.addAttributes([.strokeColor: UIColor.white, .strokeWidth: -14],
                        range: NSRange(location: 0, length: text.length))
     let outline = CTLineCreateWithAttributedString(text)
     let inkWidth = ceil(bounds.width + 2 * cut + 2)
