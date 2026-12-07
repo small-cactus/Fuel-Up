@@ -29,6 +29,7 @@ test('GPS renders keep unchanged Trends leaves stable while displayed data, them
         '../../src/screens/trends/ObservedPriceChart': Chart,
         '../../src/screens/trends/TrendLeaderboard': Leaderboard,
         '../../src/screens/trends/TrendLeaderboardSkeleton': () => null,
+        '../../src/components/PriceSticker': 'PriceSticker',
         '../../src/screens/trends/TrendScopeControl': 'ScopeControl',
         '../../src/screens/trends/NationalTrendPrices': () => null,
         '../../src/screens/trends/useNationalLeaderboard': () => ({ quotes: [], refreshing: false, loading: false }),

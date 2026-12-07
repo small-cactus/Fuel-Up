@@ -23,6 +23,7 @@ final class StationPriceStickerProps: ExpoSwiftUI.ViewProps {
   @Field var label = ""
   @Field var spokenLabel = ""
   @Field var fontSize = 32.0
+  @Field var maxWidth: Double?
 }
 
 struct StationPriceSticker: ExpoSwiftUI.View {
@@ -31,7 +32,8 @@ struct StationPriceSticker: ExpoSwiftUI.View {
   init(props: StationPriceStickerProps) { self.props = props }
 
   var body: some View {
-    StationStickerLettering(label: props.label, size: props.fontSize, isRank: false)
+    StationStickerLettering(label: props.label, size: props.fontSize, isRank: false,
+                           maxWidth: props.maxWidth.map { CGFloat($0) })
       .accessibilityLabel(Text(props.spokenLabel))
   }
 }
@@ -40,10 +42,12 @@ private struct StationStickerLettering: View {
   let label: String
   let size: CGFloat
   let isRank: Bool
+  var maxWidth: CGFloat? = nil
 
   var body: some View {
     let scale = size / 25
-    let font = UIFont(name: "AvenirNextCondensed-HeavyItalic", size: 25 * scale)
+    let face = isRank ? "AvenirNextCondensed-HeavyItalic" : "AvenirNextCondensed-Heavy"
+    let font = UIFont(name: face, size: size)
       ?? .systemFont(ofSize: 25 * scale, weight: .black)
     let text = NSMutableAttributedString(string: label, attributes: [
       .font: font,
@@ -63,7 +67,8 @@ private struct StationStickerLettering: View {
                        range: NSRange(location: 0, length: text.length))
     let outline = CTLineCreateWithAttributedString(text)
     let inkWidth = ceil(bounds.width + 2 * cut + 2)
-    let width = isRank ? min(42 * scale, inkWidth) : inkWidth
+    let width = min(inkWidth, isRank ? 42 * scale : maxWidth ?? inkWidth)
+    let height = 32 * scale * (isRank ? 1 : width / inkWidth)
     return Canvas { context, size in
       guard bounds.width > 0, bounds.height > 0 else { return }
       let fit = min(1, (size.width - 2 * cut - 2) / bounds.width,
@@ -80,7 +85,7 @@ private struct StationStickerLettering: View {
         CTLineDraw(lettering, cg)
       }
     }
-    .frame(width: width, height: 32 * scale)
+    .frame(width: width, height: height)
     .shadow(color: .black.opacity(0.24), radius: 0.7 * scale, y: 0.8 * scale)
     .accessibilityElement(children: .ignore)
   }

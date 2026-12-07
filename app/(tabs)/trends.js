@@ -17,6 +17,7 @@ import useTrendData from '../../src/screens/trends/useTrendData';
 import { useAppState } from '../../src/AppStateContext';
 import { usePreferences } from '../../src/PreferencesContext';
 import TopCanopy from '../../src/components/TopCanopy';
+import PriceSticker from '../../src/components/PriceSticker';
 import FuelUpHeaderLogo from '../../src/components/FuelUpHeaderLogo';
 import { getFuelGradeMeta, normalizeFuelGrade } from '../../src/lib/fuelGrade';
 import { buildResolvedFuelSearchContext } from '../../src/lib/fuelSearchState';
@@ -387,7 +388,6 @@ export default function TrendsScreen() {
     }, [heroTrendData]);
     const darkModeWeightStyle = useMemo(() => ({
         heroSub: { fontWeight: isDark ? '600' : '700' },
-        heroPrice: { fontWeight: isDark ? '700' : '800' },
         heroDelta: { fontWeight: isDark ? '600' : '700' },
         axisText: { fontWeight: isDark ? '500' : '600' },
         cardTitle: { fontWeight: isDark ? '700' : '800' },
@@ -448,9 +448,7 @@ export default function TrendsScreen() {
                             <View style={[styles.heroPriceRow, stackSummary && styles.stackedSummary]}>
                                 <View style={stackSummary ? styles.stackedSummary : styles.heroPriceValues}>
                                     {hasHeroTrendData ? <>
-                                        <Text numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false} style={[styles.heroPrice, scaledText(42), numericTextStyle, darkModeWeightStyle.heroPrice, { color: themeColors.text }]}>
-                                            ${chartPoints.at(-1).price.toFixed(2)}
-                                        </Text>
+                                        <PriceSticker label={`$${chartPoints.at(-1).price.toFixed(2)}`} fontSize={42} maxWidth={width - 48} />
                                         {heroDeltaLabel ? <Text allowFontScaling={false} style={[styles.heroDelta, scaledText(20), numericTextStyle, darkModeWeightStyle.heroDelta, { color: deltaTextColor }]}>
                                             {heroDeltaLabel}
                                         </Text> : null}
@@ -599,7 +597,8 @@ const styles = StyleSheet.create({
         flex: 1,
         flexDirection: 'row',
         flexWrap: 'wrap',
-        alignItems: 'baseline',
+        alignItems: 'center',
+        columnGap: 10,
     },
     heroPrice: {
         flexShrink: 1,

@@ -4,6 +4,7 @@ import { GlassContainer, GlassView } from 'expo-glass-effect';
 import { SymbolView } from 'expo-symbols';
 
 import { driveTimeText } from '../localization';
+import PriceSticker from './PriceSticker';
 import PredictedPriceFlag from './PredictedPriceFlag';
 import {
     getFuelGradeMeta,
@@ -11,7 +12,6 @@ import {
     resolveQuotePriceForFuelGrade,
 } from '../lib/fuelGrade';
 
-const outlineOffsets = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
 const GO_BUTTON_GREEN = '#34C759';
 const CARD_GLASS_EFFECT_STYLE = {
     style: 'clear',
@@ -185,18 +185,7 @@ function FuelSummaryCard({
                             />
                         </View>
                         <View style={[styles.priceRow, stacked && styles.vertical]}>
-                            <View style={styles.priceSticker}>
-                                {outlineOffsets.map(([x, y]) => (
-                                    <Text key={`${x},${y}`} accessible={false} accessibilityElementsHidden
-                                        importantForAccessibility="no-hide-descendants" numberOfLines={1}
-                                        adjustsFontSizeToFit minimumFontScale={0.7} allowFontScaling
-                                        style={[styles.cardPrice, styles.outline, { transform: [{ translateX: x }, { translateY: y }] }]}>
-                                        {priceLabel}
-                                    </Text>
-                                ))}
-                                <Text style={styles.cardPrice} numberOfLines={1} adjustsFontSizeToFit
-                                    minimumFontScale={0.7} allowFontScaling>{priceLabel}</Text>
-                            </View>
+                            <PriceSticker label={priceLabel} />
                             <Text style={[styles.perGallon, { color: themeColors.text }]}>/ gal</Text>
                         </View>
                     </View>
@@ -338,14 +327,6 @@ const styles = StyleSheet.create({
         letterSpacing: 0.2,
     },
     priceRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    priceSticker: { flexShrink: 1 },
-    outline: { ...StyleSheet.absoluteFillObject, color: '#FFF' },
-    cardPrice: {
-        color: '#000',
-        fontSize: 28,
-        fontWeight: '800',
-        letterSpacing: -0.7,
-    },
     perGallon: {
         fontSize: 13,
         fontWeight: '500',

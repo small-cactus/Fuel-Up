@@ -35,6 +35,7 @@ test('a gradient target starts once and superseded/unmounted animation work is s
         'react-native-svg': { __esModule: true, default: 'Svg', Path: 'Path', Defs: 'Defs', LinearGradient: 'SvgGradient', Stop: 'Stop', Circle: 'Circle' },
         'd3-shape': await import('d3-shape'), 'd3-scale': await import('d3-scale'),
         '../../src/screens/trends/TrendLeaderboard': () => null,
+        '../../src/components/PriceSticker': 'PriceSticker',
         '../../src/screens/trends/TrendScopeControl': 'ScopeControl',
         '../../src/screens/trends/NationalTrendPrices': () => null,
         '../../src/screens/trends/useNationalLeaderboard': () => ({quotes:[],refreshing:false,loading:false,trendData:nationalData}),
@@ -74,7 +75,7 @@ test('a gradient target starts once and superseded/unmounted animation work is s
     await act(async () => renderer.root.findByType('ScopeControl').props.onChange('local'));
     const flatLine = renderer.root.findAllByType('Path').find(p => p.props.stroke)?.props.d;
     assert(flatLine && !flatLine.includes('NaN'), 'a new local area must render its current raw average');
-    assert(renderer.root.findAllByType('Text').some(p => Array.isArray(p.props.children) && p.props.children.includes('3.25')));
+    assert.equal(renderer.root.findByType('PriceSticker').props.label, '$3.25');
     await act(async () => renderer.unmount());
     assert(animations.every(animation => animation.stopped >= 1));
 });

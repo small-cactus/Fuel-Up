@@ -1,6 +1,7 @@
 import { t, formatRankLabel, relativeTime } from '../../localization';
 import React from 'react';
 import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import PriceSticker from '../../components/PriceSticker';
 import { GlassView } from 'expo-glass-effect';
 import { SymbolView } from 'expo-symbols';
 import { stationWordmark } from '../../lib/stationWordmark.cjs';
@@ -53,7 +54,7 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
                             </View>
                         </View>
                         <View style={[styles.priceColumn, stacked && styles.stacked]}>
-                            <Text style={[styles.price, styles.numeric, textColor, { fontWeight: isDark ? '700' : '800' }]}>${station.latestPrice.toFixed(2)}</Text>
+                            <PriceSticker label={`$${station.latestPrice.toFixed(2)}`} fontSize={17} />
                             {(station.paymentType === 'cash' || station.allPrices?._payment?.[station.fuelType]?.selected === 'cash') && <Text style={[styles.updated, secondaryColor]}>{t("Cash")}</Text>}
                             {national ? <Text style={[styles.updated, secondaryColor]}>{relativeTime(station.updatedAt)}</Text> : <View style={styles.shift}>
                                 {shift !== 0 && <SymbolView name={shift > 0 ? 'arrow.up' : 'arrow.down'} tintColor={shiftColor} size={13} weight="bold" />}
@@ -82,7 +83,6 @@ const styles = StyleSheet.create({
     address: { fontSize: 14, fontWeight: '500', flexShrink: 1 },
     distance: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 },
     priceColumn: { alignItems: 'flex-end', gap: 4 },
-    price: { fontSize: 17, letterSpacing: -0.5 },
     shift: { flexDirection: 'row', alignItems: 'center', gap: 2 },
     numeric: { fontFamily: 'ui-rounded' },
     stacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 8 },

@@ -1,7 +1,7 @@
 import { t, formatRankLabel, relativeTime } from '../../localization';
 import React from 'react';
 import { stationWordmark } from '../../lib/stationWordmark.cjs';
-import { StationRankSticker, StationWordmark } from '../../components/native/StationStickers';
+import { StationPriceSticker, StationRankSticker, StationWordmark } from '../../components/native/StationStickers';
 import { useWindowDimensions } from 'react-native';
 import { Host, VStack, HStack, Text, Image, Spacer, Divider } from '@expo/ui/swift-ui';
 import { font, foregroundStyle, padding, glassEffect, fixedSize, layoutPriority } from '@expo/ui/swift-ui/modifiers';
@@ -44,6 +44,7 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
                 {stations.map((station, index) => {
                     const name = station.name || t("Unknown Station");
                     const artwork = stationWordmark(station);
+                    const price = `$${station.latestPrice.toFixed(2)}`;
                     const shift = Number(station.rankShift) || 0;
                     const shiftColor = shift > 0 ? '#51CF66' : shift < 0 ? '#FF6B6B' : secondary;
 
@@ -71,7 +72,8 @@ export default function TrendLeaderboard({ stations, gradeLabel, updatedLabel, i
                                 </VStack>
                                 {!stacked && <Spacer />}
                                 <VStack alignment={stacked ? 'leading' : 'trailing'} spacing={4} modifiers={[layoutPriority(1)]}>
-                                    <Text modifiers={text(17, isDark ? 'bold' : 'heavy', themeColors.text, true)}>${station.latestPrice.toFixed(2)}</Text>
+                                    <StationPriceSticker label={price} fontSize={17 * scale}
+                                        spokenLabel={t('{price} per gallon', { price })} />
                                     {(station.paymentType === 'cash' || station.allPrices?._payment?.[station.fuelType]?.selected === 'cash') && <Text modifiers={text(13, 'medium', secondary)}>{t("Cash")}</Text>}
                                     {national ? <Text modifiers={text(13, 'medium', secondary)}>{relativeTime(station.updatedAt)}</Text> : (
                                         <HStack spacing={2}>
