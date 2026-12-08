@@ -1,0 +1,111 @@
+{
+  "version": "1.0.6",
+  "locale": "en-US",
+  "verifiedOn": "2026-12-07",
+  "sets": {
+    "APP_IPHONE_67": [
+      {
+        "file": "01-nearby.png",
+        "assetId": "27000019-2ead-877d-8012-d25155659b3a",
+        "md5": "da7ec1ff1078b054ecd6f11dbe51212c",
+        "state": "COMPLETE"
+      },
+      {
+        "file": "02-trends.png",
+        "assetId": "7b400019-2ead-877d-803c-90c9538c036c",
+        "md5": "3f133250f5246c2cb4207a1e7f4116f8",
+        "state": "COMPLETE"
+      },
+      {
+        "file": "03-e85.png",
+        "assetId": "4c400019-2ead-877d-803c-ff980d8161bf",
+        "md5": "69fb44b2e77e53d5a52fd40b68d1299f",
+        "state": "COMPLETE"
+      },
+      {
+        "file": "04-brands.png",
+        "assetId": "9b800019-2ead-877d-8026-2fe83d33118d",
+        "md5": "500a497ec69442feb4d42b650f3d93be",
+        "state": "COMPLETE"
+      }
+    ],
+    "APP_IPHONE_61": [
+      {
+        "file": "01-nearby.png",
+        "assetId": "d5400019-2ead-877d-801e-173b121db41e",
+        "md5": "bcc2137496b754837734289f0b6b5fb4",
+        "state": "COMPLETE"
+      },
+      {
+        "file": "02-trends.png",
+        "assetId": "a7000019-2ead-877d-8013-3655f54eef16",
+        "md5": "0857fc53726331a157fdf8ba603a6999",
+        "state": "COMPLETE"
+      },
+      {
+        "file": "03-e85.png",
+        "assetId": "3f000019-2ead-877d-803f-e8e06b967f6d",
+        "md5": "52edce84bc611362f4d439815930160c",
+        "state": "COMPLETE"
+      },
+      {
+        "file": "04-brands.png",
+        "assetId": "6b800019-2ead-877d-801a-658292ba1409",
+        "md5": "b86482424f6f1cca25b73c8091ac7bf2",
+        "state": "COMPLETE"
+      }
+    ],
+    "APP_IPAD_PRO_3GEN_129": [
+      {
+        "file": "01-nearby.png",
+        "assetId": "2d400019-2ead-877d-8034-5bdc8b0e78cb",
+        "md5": "189cee6314c69072419244bcf0e51017",
+        "state": "COMPLETE"
+      },
+      {
+        "file": "02-trends.png",
+        "assetId": "e5000019-2ead-877d-803f-30510cbfd7ee",
+        "md5": "f992b0c7ac97ae23de72f2f1614e94d7",
+        "state": "COMPLETE"
+      },
+      {
+        "file": "03-e85.png",
+        "assetId": "df000019-2ead-877d-802f-810d11efb9ae",
+        "md5": "de8462afb1153cbfd964043c20b7895b",
+        "state": "COMPLETE"
+      },
+      {
+        "file": "04-brands.png",
+        "assetId": "7d800019-2ead-877d-800c-5ccf1e755836",
+        "md5": "4e13f365c4f1b0bce823bf98ff2e3dae",
+        "state": "COMPLETE"
+      }
+    ],
+    "APP_IPHONE_58": [
+      {
+        "file": "01-nearby.png",
+        "assetId": "73800019-2ead-877d-8027-e16b160d3c54",
+        "md5": "4809239c30cdfb25d97931b830e8ac31",
+        "state": "COMPLETE"
+      },
+      {
+        "file": "02-trends.png",
+        "assetId": "38c00019-2ead-877d-8016-4ee4cf317c23",
+        "md5": "ee78681f1da17c540aef18a2674af4ea",
+        "state": "COMPLETE"
+      },
+      {
+        "file": "03-e85.png",
+        "assetId": "50400019-2ead-877d-802b-6b031e2abb47",
+        "md5": "5583c44996ce44809c0089f3de852c6f",
+        "state": "COMPLETE"
+      },
+      {
+        "file": "04-brands.png",
+        "assetId": "55000019-2ead-877d-803a-75f8a74b9057",
+        "md5": "f43f9a00e17b4f442d98f76690466739",
+        "state": "COMPLETE"
+      }
+    ]
+  }
+}
