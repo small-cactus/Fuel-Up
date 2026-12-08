@@ -183,9 +183,10 @@ export default {
       }
 
       if (url.pathname === '/internal/alert-opens') {
-        const expected = env.INGEST_SECRET;
         const provided = request.headers.get('x-fuel-ingest-key') || '';
-        if (!expected || !timingSafeEqual(provided, expected)) {
+        const okPrimary = Boolean(env.ALERT_OPENS_SECRET) && timingSafeEqual(provided, env.ALERT_OPENS_SECRET);
+        const okFallback = Boolean(env.INGEST_SECRET) && timingSafeEqual(provided, env.INGEST_SECRET);
+        if (!okPrimary && !okFallback) {
           return jsonResponse({ error: 'UNAUTHORIZED' }, { status: 401 });
         }
         const body = await request.json().catch(() => ({}));
