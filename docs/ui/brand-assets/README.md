@@ -85,16 +85,28 @@ for both presentations.
 Start from the original vector, print artwork, or largest available raster.
 Inspect the lettering itself at full resolution, especially when an SVG embeds
 a bitmap. Isolate the lettering from any sign or plate and export a transparent PNG.
-Use a legible positive-color version for reversed white lettering. Use
+For light appearance, use a legible positive-color version. Run
 `python3 scripts/brand-assets/prepareWordmark.py input.png wordmark-ID.png`
-with Pillow, NumPy and SciPy installed and add `--dark-output dark-wordmark-ID.webp` to export
-the dark appearance in lossless WebP. Place the light PNG in
+with Pillow, NumPy and SciPy installed. Place the light PNG in
 `modules/fuel-up-map-kit-routing/ios/Resources/StationWordmarks/`.
 Place the dark WebP in the sibling `StationWordmarksDark/` directory.
 Run `pod install` in `ios/` when adding or renaming resources. The card loads
 the artwork locally and preserves its proportions inside a common title area.
 The light artwork starts with a 1.5-point outline before optical fitting.
-In dark appearance, the script sizes the stroke to 0.625 points on the finished
+For dark appearance, check [the reviewed publisher artwork](dark-wordmark-sources.json)
+before generating a sticker. Each entry identifies the brand's source, including the
+page and crop rectangle in PDF points for shared press sheets. Use the transparent
+reverse artwork with its original colors and open letter counters. When a PDF shows
+white lettering on a solid background, extract transparency from its coverage against
+that background. Fit the isolated mark to its existing light card:
+
+```sh
+python3 scripts/brand-assets/fitDarkWordmark.py reverse-art.png wordmark-ID.png dark-wordmark-ID.webp
+```
+
+Record the final WebP's SHA-256 in the source entry after visual review. Both Home and
+Trends use the same local files. For brands without reviewed reverse artwork, add
+`--dark-output dark-wordmark-ID.webp` to the light sticker command. This sizes the dark stroke to 0.625 points on the finished
 default card, irrespective of the logo’s optical fit. The generator first clears any reviewed
 white matte inside letters. It measures the same distance from the
 half-opacity ink edge around both the outside of a letter and its openings.
@@ -102,7 +114,7 @@ Two Gaussian smoothing scales compensate for the tendency of a single filter
 to widen one side of a curved stroke and narrow the other. Where the full rim
 would close a small hole or pinch a channel shut, the generator reserves a
 transparent center.
-For Costco, Murphy USA, Big D Oil, Stuckey’s, TA and VP Racing Fuels, also pass
+For Costco, Murphy USA, Stuckey’s, TA and VP Racing Fuels, also pass
 `--dark-remove-white-rim` to replace the publisher's white edging alongside transparent areas, including holes.
 This option keeps enclosed white artwork and applies only to the dark export. For a source with white matte trapped
 inside letters, pass one
@@ -111,10 +123,10 @@ The [reviewed counter positions](wordmark-counters.json) refer to the cropped
 source artwork for each listed brand. Check each point again if the source or
 crop changes, to preserve white brand details.
 For Marathon, use the [isolated blue lettering path](sources/marathon-wordmark.svg).
-Rasterize it at 2400 pixels wide on a transparent background and generate
-both appearances from that image.
-Both versions use the same optical fit and canvas so the lettering and adjacent rating stay put.
-It measures the center of the colored lettering and emblem, weighting by opacity
+Rasterize it at 2400 pixels wide on a transparent background for light appearance.
+The published dark lockup uses the same letterforms in white.
+Both appearances share a canvas so the adjacent rating stays put.
+The light sticker generator measures the center of the colored lettering and emblem, weighting by opacity
 and ignoring the white outline. It places that center at the middle of a shared
 92 × 36 point canvas. Apparent size is estimated from colored area, occupied
 width and height, and the height of the main lettering. The central 92% of ink

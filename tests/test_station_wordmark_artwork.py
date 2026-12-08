@@ -1,4 +1,6 @@
 """Run with Pillow, NumPy and SciPy installed when changing the bundled station wordmarks."""
+import hashlib
+import json
 from itertools import groupby
 from pathlib import Path
 import sys
@@ -53,7 +55,9 @@ class StationWordmarkArtworkTest(unittest.TestCase):
                 # One source pixel equals a sixth of a point at the default card size.
                 self.assertAlmostEqual(vertical_center(ink), sticker.height / 2, delta=1)
 
-    def test_dark_stickers_share_light_geometry_and_have_less_white_edging(self):
+    def test_dark_artwork_preserves_layout_and_uses_the_reviewed_variant_or_sticker(self):
+        variants = json.loads((REPO / "docs/ui/brand-assets/dark-wordmark-sources.json").read_text())
+        self.assertLessEqual(set(variants), set(json.loads((REPO / "assets/station-wordmarks.json").read_text())))
         dark_dir = BUNDLE.with_name("StationWordmarksDark")
         expected = {"dark-" + p.stem + ".webp" for p in BUNDLE.glob("wordmark-*.png")}
         self.assertEqual({p.name for p in dark_dir.glob("*.webp")}, expected)
@@ -61,6 +65,14 @@ class StationWordmarkArtworkTest(unittest.TestCase):
             with self.subTest(asset=path.name), Image.open(path) as light, \
                     Image.open(dark_dir / ("dark-" + path.stem + ".webp")) as dark:
                 self.assertEqual(dark.size, light.size)
+                brand = path.stem.removeprefix("wordmark-")
+                if brand in variants:
+                    dark_path = dark_dir / ("dark-" + path.stem + ".webp")
+                    self.assertEqual(hashlib.sha256(dark_path.read_bytes()).hexdigest(), variants[brand]["sha256"])
+                    visible = dark.getchannel("A").point(lambda a: 255 if a >= 128 else 0)
+                    left, top, right, bottom = visible.getbbox()
+                    self.assertGreater(min(left, top, dark.width - right, dark.height - bottom), 0)
+                    continue
                 light_coverage = sum(light.getchannel("A").tobytes())
                 self.assertLess(sum(dark.getchannel("A").tobytes()), light_coverage)
                 # Over white, removing a white outline should preserve the lettering.
@@ -71,6 +83,29 @@ class StationWordmarkArtworkTest(unittest.TestCase):
 
                 diff = ImageChops.difference(on_white(light), on_white(dark))
                 self.assertLess(sum(diff.tobytes()) / (light.width * light.height * 3), 0.25)
+
+    def test_reverse_artwork_fits_the_light_ink_and_keeps_its_palette_and_holes(self):
+        sys.path.insert(0, str(REPO / "scripts/brand-assets"))
+        try:
+            from fitDarkWordmark import fit_dark_wordmark
+        finally:
+            sys.path.pop(0)
+
+        light = Image.new("RGBA", (160, 100))
+        draw = ImageDraw.Draw(light)
+        draw.rectangle((15, 15, 144, 84), fill="white")
+        draw.rectangle((20, 20, 139, 79), fill="navy")
+        reverse = Image.new("RGBA", (44, 24))
+        draw = ImageDraw.Draw(reverse)
+        draw.rectangle((2, 2, 41, 21), fill="white")
+        draw.rectangle((30, 2, 41, 21), fill="red")
+        draw.rectangle((10, 7, 17, 16), fill=(0, 0, 0, 0))
+        fitted = fit_dark_wordmark(reverse, light)
+        self.assertEqual(fitted.size, light.size)
+        self.assertEqual(fitted.getchannel("A").getbbox(), (20, 20, 140, 80))
+        self.assertEqual(fitted.getpixel((30, 50)), (255, 255, 255, 255))
+        self.assertEqual(fitted.getpixel((120, 50)), (255, 0, 0, 255))
+        self.assertEqual(fitted.getpixel((56, 50))[3], 0)
 
     def test_dark_outline_is_half_width_and_keeps_original_white_inside_the_logo(self):
         sys.path.insert(0, str(REPO / "scripts/brand-assets"))
@@ -253,12 +288,14 @@ class StationWordmarkArtworkTest(unittest.TestCase):
                              (0.11, 0.38), (0.07, 0.62), (0.15, 0.62)]:
                     self.assertLess(sticker.getpixel((round(x * sticker.width), round(y * sticker.height)))[3], 16)
 
-                # Cross the right wall of the o from the clear center through
-                # its white rim into the blue letter, in each appearance.
+                # Follow the right wall of the o into the blue or reverse-white letter.
                 rim = [sticker.getpixel((x, 112)) for x in range(425, 445)]
                 self.assertTrue(any(min(pixel[:3]) > 240 and pixel[3] > 200 for pixel in rim))
                 self.assertEqual(rim[0][3], 0)
-                self.assertGreater(rim[-1][2] - rim[-1][0], 120)
+                if path == dark:
+                    self.assertEqual(rim[-1], (255, 255, 255, 255))
+                else:
+                    self.assertGreater(rim[-1][2] - rim[-1][0], 120)
                 # Flooding one glyph must leave the next glyph untouched.
                 visible = sticker.getchannel("A").point(lambda a: 255 if a >= 128 else 0)
                 for x, y in [(24, 115), (120, 120), (180, 110), (225, 120),

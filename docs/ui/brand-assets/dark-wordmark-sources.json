@@ -1,0 +1,389 @@
+{
+  "brand-baker-s": {
+    "source": "https://assets.ctfassets.net/bx4f6dhogdf5/1nF8eh87QBzz4A2ZdiiMrq/e57fe906c62fe7d27d5a20506afca4b5/Vendor_Guidelines_Update_v6.pdf#page=17",
+    "detail": "Published reverse artwork",
+    "clipPoints": [
+      99,
+      455,
+      160,
+      483
+    ],
+    "sha256": "c2998251dfa07096feda2d37ba23544f9c92af02042be1d91e23915a53d7daf0"
+  },
+  "brand-countrymark": {
+    "source": "https://b3824307.assetcdn.net/2.0/3824307/wp-content/uploads/2024/08/CMC_4c_horz_white_letters.png",
+    "page": "https://www.countrymark.com/",
+    "sha256": "e622589c0a5acac65397eef88634a0e928a77e890eb254f70a13b433e89e5d1e"
+  },
+  "brand-food-city": {
+    "source": "https://webassets.foodcity.com/webimages/fc-logo-white.svg",
+    "page": "https://www.foodcity.com/",
+    "sha256": "051a510cdfb5c501a71854f13dca85444a1f51f043642b4f072ee1f4d644316d"
+  },
+  "brand-foods-co": {
+    "source": "https://assets.ctfassets.net/bx4f6dhogdf5/1nF8eh87QBzz4A2ZdiiMrq/e57fe906c62fe7d27d5a20506afca4b5/Vendor_Guidelines_Update_v6.pdf#page=17",
+    "detail": "Published reverse artwork",
+    "clipPoints": [
+      366,
+      455,
+      440,
+      483
+    ],
+    "sha256": "5600a1ae45f2683ac7d78034bf4388979120245b791eebb440b38f07117ef832"
+  },
+  "brand-gerbes": {
+    "source": "https://assets.ctfassets.net/bx4f6dhogdf5/1nF8eh87QBzz4A2ZdiiMrq/e57fe906c62fe7d27d5a20506afca4b5/Vendor_Guidelines_Update_v6.pdf#page=17",
+    "detail": "Published reverse artwork",
+    "clipPoints": [
+      155,
+      491,
+      225,
+      524
+    ],
+    "sha256": "7bb55d6ed165e5750c64750815ee87de4cfb429a5d71bcdc46c582f1fa5ff200"
+  },
+  "brand-hot-spot": {
+    "source": "https://hotspotcstore.com/wp-content/uploads/2023/08/Logo_HotSpot_White_Retina_New-1.png",
+    "page": "https://hotspotcstore.com/",
+    "sha256": "b7d663207bee61cb806d5e60fb99bc78534d72a5ac8f5b91b2a586157b7b86cc"
+  },
+  "brand-jay-c": {
+    "source": "https://assets.ctfassets.net/bx4f6dhogdf5/1nF8eh87QBzz4A2ZdiiMrq/e57fe906c62fe7d27d5a20506afca4b5/Vendor_Guidelines_Update_v6.pdf#page=17",
+    "detail": "Published reverse artwork",
+    "clipPoints": [
+      324,
+      491,
+      385,
+      524
+    ],
+    "sha256": "5961079296054b660ffa1d8a507b8434bcc42170a3ff3b942fcb91889361c39b"
+  },
+  "brand-mariano-s": {
+    "source": "https://assets.ctfassets.net/bx4f6dhogdf5/1nF8eh87QBzz4A2ZdiiMrq/e57fe906c62fe7d27d5a20506afca4b5/Vendor_Guidelines_Update_v6.pdf#page=17",
+    "detail": "Published reverse artwork",
+    "clipPoints": [
+      442,
+      491,
+      511,
+      524
+    ],
+    "sha256": "780fc4f367bd6e1c5e9ec71830209c85103303b753d0983534fa6ad13ad84c3c"
+  },
+  "brand-metro-market": {
+    "source": "https://assets.ctfassets.net/bx4f6dhogdf5/1nF8eh87QBzz4A2ZdiiMrq/e57fe906c62fe7d27d5a20506afca4b5/Vendor_Guidelines_Update_v6.pdf#page=17",
+    "detail": "Published reverse artwork",
+    "clipPoints": [
+      99,
+      532,
+      154,
+      566
+    ],
+    "sha256": "063177e4d603b0578b1aa7b3b705aca9c1d41dcb7fc47fc8e1e7cbe49df2b951"
+  },
+  "brand-mfa": {
+    "source": "https://www.mfaoil.com/wp-content/uploads/MFAOil_newwhiteletters_colorshieldnoback-01.png",
+    "page": "https://www.mfaoil.com/",
+    "sha256": "7fab6625bf05c2a49e450df9ea9fc70757390226aea38189e25474bf6dab7bf5"
+  },
+  "brand-mugg-bopps": {
+    "source": "https://muggandbopps.com/images/logo-white.png",
+    "page": "https://muggandbopps.com/",
+    "sha256": "1006938e30c48b5082bb9e237c37debe15af45811e53c75468c4693884b9213b"
+  },
+  "brand-pay-less-super-markets": {
+    "source": "https://assets.ctfassets.net/bx4f6dhogdf5/1nF8eh87QBzz4A2ZdiiMrq/e57fe906c62fe7d27d5a20506afca4b5/Vendor_Guidelines_Update_v6.pdf#page=17",
+    "detail": "Published reverse artwork",
+    "clipPoints": [
+      154,
+      532,
+      216,
+      566
+    ],
+    "sha256": "a5f640789ecc7e6af1eb7cf6ffb1189a95d92b7beeac9e8bf64ce83182021ede"
+  },
+  "brand-poppy-market": {
+    "source": "https://poppymarket.com/wp-content/uploads/2022/11/Logo-White-min.png",
+    "page": "https://poppymarket.com/",
+    "detail": "Lettering only. Traced the white alpha contour from the separated top line to preserve curves at large card sizes.",
+    "sha256": "e2acd52124bf899afe0e0ced4e45be7f54745013523ba81d8db12d8e319d832f"
+  },
+  "brand-ruler-foods": {
+    "source": "https://assets.ctfassets.net/bx4f6dhogdf5/1nF8eh87QBzz4A2ZdiiMrq/e57fe906c62fe7d27d5a20506afca4b5/Vendor_Guidelines_Update_v6.pdf#page=17",
+    "detail": "Published reverse artwork",
+    "clipPoints": [
+      407,
+      532,
+      457,
+      566
+    ],
+    "sha256": "9a273c2aaad3c56513bdffe907214d0e3175ae434a1f6692c438539a9db1c80b"
+  },
+  "brand-space-age": {
+    "source": "https://spaceagefuel.com/brand/spaceage-primary-white.svg",
+    "page": "https://spaceagefuel.com/",
+    "sha256": "728b53c7f8a3de3c1b56450f5eef392ce61f7b49f39dbf1cf9591e542d39c3d3"
+  },
+  "q100148356": {
+    "source": "https://www.certifiedoil.com/media/d5hofkm4/certifiedoil_white.png",
+    "page": "https://www.certifiedoil.com/",
+    "sha256": "8cd3effe60f391a2f0eae8a8dacbf5326e3fede439db53bc4884709ec04ee0ec"
+  },
+  "q105141709": {
+    "source": "https://www.quikstop.com/media/c31n0tlj/qs_footer-logo.png",
+    "page": "https://www.quikstop.com/",
+    "sha256": "150c2105be2af3490ec075567bc44248654b2308931c155166abea78aadf6ac1"
+  },
+  "q109675651": {
+    "source": "https://fuels.exxonmobilmrc.com/media/8827/americas_bw-co-marketing-guidelines-1.pdf#page=6",
+    "detail": "Published reverse artwork",
+    "clipPoints": [
+      600,
+      137,
+      710,
+      179
+    ],
+    "sha256": "1acd32517eefe3216498c67a5482e23f29d82c74011b7fd9543133ea50445605"
+  },
+  "q109676002": {
+    "source": "https://fuels.exxonmobilmrc.com/media/8827/americas_bw-co-marketing-guidelines-1.pdf#page=7",
+    "detail": "Published reverse artwork",
+    "clipPoints": [
+      600,
+      137,
+      710,
+      179
+    ],
+    "sha256": "0753609fbac5c2ad16ea98047a8bb776395d52f6a4908371c62d3e71de8b68cf"
+  },
+  "q1143685": {
+    "source": "https://www.cumberlandfarms.com/media/dvbagvcn/cumberland-logo-white.png",
+    "page": "https://www.cumberlandfarms.com/",
+    "sha256": "8609b9d37c506968149b9da982516c96393dbb1db2556035116132229bcb9856"
+  },
+  "q117324848": {
+    "source": "https://fastraccafe.com/media/rbibmdjf/fast_cafe-white.png",
+    "page": "https://fastraccafe.com/",
+    "sha256": "4c5f1a8accd116b08b1d7d8b45fe36f0c6f53b081c4f46017141ab2554123df0"
+  },
+  "q123118540": {
+    "source": "https://images.squarespace-cdn.com/content/v1/69b43c4e20248d13d7332c0c/c784af26-45a2-4d10-87cc-81ddb522ca1d/Big-D-Logo-White-Outline.png",
+    "page": "https://www.bigdoil.com/",
+    "sha256": "8dbe629c0f9149d337a7f044f2ea95935861cd7660931afaed2591277b708b93"
+  },
+  "q125941013": {
+    "source": "https://holidayoil.com/__l5e/assets-v1/4f0d411e-0a90-4b99-b107-d39e63d29e2d/holiday-logo-white.png",
+    "page": "https://holidayoil.com/",
+    "sha256": "9dc1876d61045685fa30064948f0fee9c1e7bc15e296fa9d88a25376f76181fa"
+  },
+  "q1283291": {
+    "source": "https://www.valero.com/sites/default/files/valero_footer_logo.svg",
+    "page": "https://www.valero.com/",
+    "detail": "Isolated the lettering from the supplied lockup.",
+    "sha256": "711ff0729cc6c86113de669eae518a56f80a525b07266d69c7be58f1cb2659b7"
+  },
+  "q1423218": {
+    "source": "https://www.sunoco.com/img/sunoco-logo-white.svg",
+    "page": "https://www.sunoco.com/",
+    "sha256": "7557c052f875603d804576f4264d36c855a2d87ab2fa20dc44795c6311b238db"
+  },
+  "q153417": {
+    "source": "https://assets.ctfassets.net/bx4f6dhogdf5/1nF8eh87QBzz4A2ZdiiMrq/e57fe906c62fe7d27d5a20506afca4b5/Vendor_Guidelines_Update_v6.pdf#page=6",
+    "detail": "Published reverse artwork",
+    "clipPoints": [
+      93,
+      384,
+      320,
+      516
+    ],
+    "sha256": "6e138d4a50db4a40dcf12b77780043cc4127b85f71f3a773bd1cbdd2934deea4"
+  },
+  "q18154470": {
+    "source": "https://www.minitmart.com/media/5pmfb0ni/mm_footer-logo.png",
+    "page": "https://www.minitmart.com/",
+    "sha256": "86a7a97e77cea04218e62542a4d0fff97cae6147bc706fd6fd227848b6eac057"
+  },
+  "q2974437": {
+    "source": "https://www.citgo.com/assets/logos/citgo-logo-alt.svg",
+    "page": "https://www.citgo.com/",
+    "detail": "Isolated the lettering from the supplied lockup.",
+    "sha256": "b5eb20be2250fa268b38dcac2b5c0168447c61726154e5990953a2b8280a88ec"
+  },
+  "q3929820": {
+    "source": "https://assets.ctfassets.net/bx4f6dhogdf5/1nF8eh87QBzz4A2ZdiiMrq/e57fe906c62fe7d27d5a20506afca4b5/Vendor_Guidelines_Update_v6.pdf#page=17",
+    "detail": "Published reverse artwork",
+    "clipPoints": [
+      339,
+      532,
+      407,
+      566
+    ],
+    "sha256": "82619063f02360a48e1462e270b6d707fc4edcf82a924f7e147fd3591ebd46d3"
+  },
+  "q458363": {
+    "source": "https://www.marathonrewards.com/images/MarathonRewards_Horizontal_White_Dark%20Back_RGB.png?v=20260624",
+    "page": "https://www.marathonrewards.com/",
+    "detail": "White station lettering from the dark-background lockup, excluding the rewards name and badge. The vector letter shapes in sources/marathon-wordmark.svg match the supplied lettering and were rendered in its published white.",
+    "sha256": "115699787269d74015cf109e9642a0998133acee9f28b87778f94786cf20ae3a"
+  },
+  "q4646934": {
+    "source": "https://www.myaplus.com/img/logo-footer-white.webp",
+    "page": "https://www.myaplus.com/",
+    "sha256": "37457d5a465601c61d74c65205caf713f8e58ade5f0bb7b0dbdae7f31a5132b3"
+  },
+  "q4975084": {
+    "source": "https://www.brookshirebrothers.com/themes/brookshirebrothers/images/BrookshireBrothersLogoWhite%402x.png",
+    "page": "https://www.brookshirebrothers.com/",
+    "sha256": "40d3da0251131f8eb2c7db4d8575a3c4822e7e45832b31836c6c203ef29e7528"
+  },
+  "q5123299": {
+    "source": "https://assets.ctfassets.net/bx4f6dhogdf5/1nF8eh87QBzz4A2ZdiiMrq/e57fe906c62fe7d27d5a20506afca4b5/Vendor_Guidelines_Update_v6.pdf#page=17",
+    "detail": "Published reverse artwork",
+    "clipPoints": [
+      160,
+      455,
+      233,
+      483
+    ],
+    "sha256": "b022c3533dbc7c0802e8a3447ccc75de19b5ce5e5b1b2977b0feedc0c03f227b"
+  },
+  "q5276954": {
+    "source": "https://assets.ctfassets.net/bx4f6dhogdf5/1nF8eh87QBzz4A2ZdiiMrq/e57fe906c62fe7d27d5a20506afca4b5/Vendor_Guidelines_Update_v6.pdf#page=17",
+    "detail": "Published reverse artwork",
+    "clipPoints": [
+      233,
+      455,
+      295,
+      483
+    ],
+    "sha256": "4dcdf0b999165ea4ec026087904769ed5eeac7d93969ed337da7d101d1fb0bc9"
+  },
+  "q5465282": {
+    "source": "https://assets.ctfassets.net/bx4f6dhogdf5/1nF8eh87QBzz4A2ZdiiMrq/e57fe906c62fe7d27d5a20506afca4b5/Vendor_Guidelines_Update_v6.pdf#page=17",
+    "detail": "Published reverse artwork",
+    "clipPoints": [
+      295,
+      455,
+      366,
+      483
+    ],
+    "sha256": "c2e127b9bee85fb2ad82d3e9c58960331e26ca85872cf8b11fddff85c0ca1e73"
+  },
+  "q5495932": {
+    "source": "https://assets.ctfassets.net/bx4f6dhogdf5/1nF8eh87QBzz4A2ZdiiMrq/e57fe906c62fe7d27d5a20506afca4b5/Vendor_Guidelines_Update_v6.pdf#page=17",
+    "detail": "Published reverse artwork",
+    "clipPoints": [
+      440,
+      455,
+      511,
+      483
+    ],
+    "sha256": "0adf37b618376b4ca59ff1798661bf8d4cee64490c9bc8770370ab7aa477977d"
+  },
+  "q5506547": {
+    "source": "https://assets.ctfassets.net/bx4f6dhogdf5/1nF8eh87QBzz4A2ZdiiMrq/e57fe906c62fe7d27d5a20506afca4b5/Vendor_Guidelines_Update_v6.pdf#page=17",
+    "detail": "Published reverse artwork",
+    "clipPoints": [
+      99,
+      491,
+      155,
+      524
+    ],
+    "sha256": "318d3e35722c801e266991324a43a23f5b818bf7dafaeacef7e797f2a80db683"
+  },
+  "q5665067": {
+    "source": "https://assets.ctfassets.net/bx4f6dhogdf5/1nF8eh87QBzz4A2ZdiiMrq/e57fe906c62fe7d27d5a20506afca4b5/Vendor_Guidelines_Update_v6.pdf#page=17",
+    "detail": "Published reverse artwork",
+    "clipPoints": [
+      225,
+      491,
+      324,
+      524
+    ],
+    "sha256": "ae502e46f179bed3a6ca5fe1c48940ec9db9f72e3ee70924a03ddb57509fc8a2"
+  },
+  "q5936320": {
+    "source": "https://s3.amazonaws.com/wawa-kentico/wawa/media/press-releases/Wawa%20Remodel%20Brochure.pdf#page=1",
+    "detail": "White lettering and gold goose from Wawa’s reverse lockup on a red background.",
+    "clipPoints": [
+      636,
+      32,
+      805,
+      113
+    ],
+    "sha256": "65ed40ada7ee7e780783bdd4c6b323eefcfa9241046e04a8caa2dc500eddc22a"
+  },
+  "q61747408": {
+    "source": "https://kangarooexpress.com/wp-content/uploads/2018/10/ke-logo-white-e1542729088274.png",
+    "page": "https://kangarooexpress.com/",
+    "sha256": "5bfec570ab9a8f9775a28229e995308d15effccb696be093df23422d1a12495d"
+  },
+  "q62606411": {
+    "source": "https://brandcenter.walmart.com/content/dam/brand/assets/wordmark-blue-white.zip",
+    "member": "All/Standard/Vector/SVG/WMT-Wordmark-Standard-White-RGB.svg",
+    "sha256": "e713c7847d27943d755f4cb5db9bcc18dd6fb0918135f1a315dc65305ae40d67"
+  },
+  "q6412065": {
+    "source": "https://assets.ctfassets.net/bx4f6dhogdf5/1nF8eh87QBzz4A2ZdiiMrq/e57fe906c62fe7d27d5a20506afca4b5/Vendor_Guidelines_Update_v6.pdf#page=17",
+    "detail": "Published reverse artwork",
+    "clipPoints": [
+      385,
+      491,
+      442,
+      524
+    ],
+    "sha256": "bbadd379d964f714ed7df61f62343a4bc792ae54ad32c5e62bf738fd9280069c"
+  },
+  "q6450417": {
+    "source": "https://www.kwikshop.com/media/tr2pe4ck/ks_footer-logo.png",
+    "page": "https://www.kwikshop.com/",
+    "sha256": "85d9fc978aae7bd9f67dda610ca9d41172d749128866b384445a08e296b9ca30"
+  },
+  "q6663398": {
+    "source": "https://www.loafnjug.com/media/1nal5yvb/lnj_footer-logo.png",
+    "page": "https://www.loafnjug.com/",
+    "sha256": "bfc1e2f3316b4e3873145f662333608020394ddbc904c896948d3a54b73ce1d9"
+  },
+  "q7265425": {
+    "source": "https://assets.ctfassets.net/bx4f6dhogdf5/1nF8eh87QBzz4A2ZdiiMrq/e57fe906c62fe7d27d5a20506afca4b5/Vendor_Guidelines_Update_v6.pdf#page=17",
+    "detail": "Published reverse artwork",
+    "clipPoints": [
+      286,
+      532,
+      339,
+      566
+    ],
+    "sha256": "b989b32c3db5b168a71359527ef44ff0527813e84602e18dcaaaa381cb9b4007"
+  },
+  "q7371288": {
+    "source": "https://assets.ctfassets.net/bx4f6dhogdf5/1nF8eh87QBzz4A2ZdiiMrq/e57fe906c62fe7d27d5a20506afca4b5/Vendor_Guidelines_Update_v6.pdf#page=17",
+    "detail": "Published reverse artwork",
+    "clipPoints": [
+      216,
+      532,
+      286,
+      566
+    ],
+    "sha256": "b059ff0cd25e8705a31e21617c1b183cb6c17296fef84bf797e67eb9a06831c0"
+  },
+  "q7544856": {
+    "source": "https://assets.ctfassets.net/bx4f6dhogdf5/1nF8eh87QBzz4A2ZdiiMrq/e57fe906c62fe7d27d5a20506afca4b5/Vendor_Guidelines_Update_v6.pdf#page=17",
+    "detail": "Published reverse artwork",
+    "clipPoints": [
+      457,
+      532,
+      511,
+      566
+    ],
+    "sha256": "bbe0b993fd45335e357c5353f38c9c545fd946df7158bb9c6a845b39ca677252"
+  },
+  "q85760458": {
+    "source": "https://familyexpress.com/assets/images/logo-white.png",
+    "page": "https://familyexpress.com/",
+    "sha256": "d9cff4b813b5592f9afc55100c77364ca16b93a673f507164c8f8d5822e42c6d"
+  },
+  "q99196505": {
+    "source": "https://images.squarespace-cdn.com/content/v1/6424afb27c39fe1883f0360f/30677c34-10f1-41ed-918b-95349811bfe8/Hele_Wordmark_white.png",
+    "page": "https://www.helegas.com/",
+    "sha256": "35d9eb74260386a5640ce00c67fb998312a71b51fa5b54d5574c6e00680fb485"
+  }
+}
