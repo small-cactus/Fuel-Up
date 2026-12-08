@@ -95,12 +95,13 @@ Run `pod install` in `ios/` when adding or renaming resources. The card loads
 the artwork locally and preserves its proportions inside a common title area.
 The light artwork starts with a 1.5-point outline before optical fitting.
 In dark appearance, the script sizes the stroke to 0.625 points on the finished
-default card, irrespective of the logo’s optical fit. It follows the outside
-and inside contours at the same width wherever there is room, then narrows
-between closely spaced letters to keep the opening visible. A Gaussian filter
-smooths the signed distance to the die-cut edge before the final alpha is
-rasterized. It rounds small bumps in the source while keeping enclosed holes,
-deep notches and the channels between separate letters open.
+default card, irrespective of the logo’s optical fit. The generator first clears any reviewed
+white matte inside letters. It measures the same distance from the
+half-opacity ink edge around both the outside of a letter and its openings.
+Two Gaussian smoothing scales compensate for the tendency of a single filter
+to widen one side of a curved stroke and narrow the other. Where the full rim
+would close a small hole or pinch a channel shut, the generator reserves a
+transparent center.
 For Costco, Murphy USA, Big D Oil, Stuckey’s, TA and VP Racing Fuels, also pass
 `--dark-remove-white-rim` to replace the publisher's white edging alongside transparent areas, including holes.
 This option keeps enclosed white artwork and applies only to the dark export. For a source with white matte trapped

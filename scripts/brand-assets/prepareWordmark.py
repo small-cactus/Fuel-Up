@@ -4,6 +4,7 @@ import math
 
 import numpy as np
 from scipy import ndimage
+from scipy.spatial import cKDTree
 from PIL import Image, ImageChops, ImageDraw, ImageOps
 
 # Supersample the die-cut edge. A 3x display at the maximum 2x card scale
@@ -188,7 +189,7 @@ def gap_outline_limit(silhouette, *, dark_radius=None):
         # a clear channel where the two strokes would nearly meet. The center
         # of an open letter and the space between letters follow the same rule.
         half_gap = distance[tuple(center)] - 0.5
-        clearance = np.minimum(half_gap / 2, dark_radius * 0.65)
+        clearance = np.minimum(half_gap, dark_radius * 0.65)
         width = np.minimum(dark_radius, half_gap - clearance + to_center)
         # Distinguish lettering channels from shallow sawteeth along an exposed
         # edge. A real notch has ink on both sides extending beyond its mouth.
@@ -209,25 +210,68 @@ def gap_outline_limit(silhouette, *, dark_radius=None):
     return distance, np.maximum(width, minimum)
 
 
-def smooth_dark_outline(silhouette, stroke):
-    """Smooth the geometry of the cut before rasterizing a crisp alpha edge."""
-    outside, width, protected = gap_outline_limit(silhouette, dark_radius=stroke)
-    inside = np.asarray(silhouette) > 0
-    depth = ndimage.distance_transform_edt(inside)
-    signed = np.where(inside, 0.5 - depth, outside)
+def subpixel_boundary_distance(alpha, reach):
+    """Measure distance to the half-opacity contour, including antialiased ink."""
+    inside = alpha >= 0.5
+    crossings = []
+    for axis in (0, 1):
+        view = alpha.swapaxes(0, axis)
+        first = view[:-1].swapaxes(0, axis)
+        second = view[1:].swapaxes(0, axis)
+        points = np.argwhere((first >= 0.5) != (second >= 0.5))
+        indices = tuple(points.T)
+        fraction = (0.5 - first[indices]) / (second[indices] - first[indices])
+        coords = points.astype(float)
+        coords[:, axis] += fraction
+        crossings.append(coords)
+    # Only the band used by the antialiasing filter needs an exact distance.
+    band = ndimage.distance_transform_edt(~inside) + ndimage.distance_transform_edt(inside) <= reach + 1
+    query = np.argwhere(band)
+    distance = np.full(alpha.shape, reach, dtype=float)
+    distance[band] = cKDTree(np.concatenate(crossings)).query(query)[0]
+    return np.where(inside, -distance, distance)
+
+
+def smooth_dark_outline(ink_alpha, stroke):
+    """Offset the same subpixel ink contour on the inside and outside."""
+    sigma = stroke * 0.85
+    reach = math.ceil(stroke + 6 * sigma + 2)
+    alpha = np.pad(np.asarray(ink_alpha, dtype=float) / 255, reach)
+    silhouette = Image.fromarray(np.uint8(alpha >= 0.5) * 255)
+    _, width, protected = gap_outline_limit(silhouette, dark_radius=stroke)
+    signed = subpixel_boundary_distance(alpha, reach)
     # Positive values are inside the proposed sticker. Filtering this signed
     # distance field rounds staircase corners and abrupt changes between facing
     # strokes without blurring the output alpha or the colored source artwork.
-    field = width - signed
-    smooth = ndimage.gaussian_filter(field, sigma=stroke * 0.85, mode="nearest")
+    field = stroke - signed
+    smooth = ndimage.gaussian_filter(field, sigma=sigma, mode="nearest")
+    # Curvature shifts a Gaussian-filtered edge in opposite directions on
+    # the two sides of an O. Its leading error scales with sigma squared.
+    # Cancel that bias across two scales before sampling the white contour.
+    broad = ndimage.gaussian_filter(field, sigma=sigma * math.sqrt(2), mode="nearest")
+    smooth += smooth - broad
     # Isotropic smoothing alone can seal narrow gaps from opposite sides.
     # Retain the clear center there, but allow exposed scallops to round off.
-    envelope = field + np.clip(field + 0.5, 0, stroke)
-    smooth = np.where(protected, np.minimum(smooth, envelope), smooth)
-    return Image.fromarray(np.uint8(np.rint(np.clip(smooth + 0.5, 0, 1) * 255)))
+    channel = width - signed
+    envelope = channel + np.clip(channel + 0.5, 0, stroke)
+    # Feather the transition into a narrow channel so a change in the
+    # nearest opposing edge cannot leave an isolated fleck of white.
+    relief = np.where(protected, np.maximum(smooth - envelope, 0), 0)
+    smooth -= ndimage.gaussian_filter(relief, sigma=stroke * 0.2)
+    # Reserve a clear center only where a full-width stroke physically
+    # cannot fit around a counter. Treat native and cleared holes identically.
+    labels, count = ndimage.label(alpha < 0.5)
+    depths = ndimage.maximum(signed, labels, np.arange(count + 1))
+    clearance = np.minimum(depths, stroke * 0.8)
+    tight = depths < stroke + clearance
+    tight[[0, labels[0, 0]]] = False
+    inner_limit = (depths - clearance)[labels] - signed
+    smooth = np.where(tight[labels], np.minimum(smooth, inner_limit), smooth)
+    coverage = np.clip(smooth[reach:-reach, reach:-reach] + 0.5, 0, 1)
+    return Image.fromarray(np.uint8(np.rint(coverage * 255)))
 
 
-def counter_windows(image, points, radius, dark):
+def counter_windows(image, points, radius):
     """Locate reviewed white matte inside letters before drawing the sticker edge."""
     r, g, b, a = image.split()
     white = ImageChops.darker(r, ImageChops.darker(g, b)).point(lambda v: 255 if v >= 210 else 0)
@@ -248,12 +292,14 @@ def counter_windows(image, points, radius, dark):
         region = region.crop(box)
         white.paste(0, box, region)
         windows.paste(region, box)
+        if radius is None:
+            continue
         # The printable minimum must never paint over a reviewed opening.
         # Inset at most halfway through its area, even in tiny lettering.
         inside = np.pad(np.asarray(region) > 0, 1)
         depth = ndimage.distance_transform_edt(inside)[1:-1, 1:-1]
         inset = min(radius, np.median(depth[depth > 0]))
-        core = (depth > 0) & (depth >= inset * (0.5 if dark else 1))
+        core = (depth > 0) & (depth >= inset)
         protected.paste(Image.fromarray(core.astype(np.uint8) * 255), box)
     return windows, protected
 
@@ -289,8 +335,10 @@ def prepare(image, *, white_matte=False, dark=False, counter_points=(), dark_rem
             window = window.crop(bounds).resize(image.size, Image.Resampling.LANCZOS)
             return ImageOps.expand(window, border=2 * SCALE)
 
-        windows, core = counter_windows(source, counter_points, radius / ratio, dark)
-        windows, core = fit_window(windows), fit_window(core)
+        windows, core = counter_windows(source, counter_points, None if dark else radius / ratio)
+        windows = fit_window(windows)
+        if not dark:
+            core = fit_window(core)
         ink.putalpha(ImageChops.subtract(ink.getchannel("A"), windows))
         silhouette = ink.getchannel("A").point(lambda v: 255 if v >= 96 else 0)
 
@@ -299,19 +347,29 @@ def prepare(image, *, white_matte=False, dark=False, counter_points=(), dark_rem
         # Some publishers supply a pre-outlined wordmark. Remove only its
         # white trim, including the rim of any existing transparent openings.
         remove_source_rim(ink)
-        silhouette = ink.getchannel("A").point(lambda v: 255 if v >= 96 else 0)
 
     def outline_alpha(final_scale):
         if dark:
             stroke = DARK_OUTLINE_POINTS * OUTPUT_SCALE / final_scale
-            mask = smooth_dark_outline(silhouette, stroke)
+            mask = smooth_dark_outline(ink.getchannel("A"), stroke)
+            if counter_points:
+                # A reviewed hairline can disappear in the final downsample.
+                # Preserve its source coverage if even its widest point has
+                # less than one output pixel of clearance on either side.
+                opened = np.asarray(windows) >= 128
+                labels, count = ndimage.label(opened)
+                depth = ndimage.distance_transform_edt(opened)
+                maxima = ndimage.maximum(depth, labels, np.arange(count + 1))
+                hairlines = (maxima[labels] * final_scale <= 1) & opened
+                clear = np.where(hairlines, np.asarray(windows), 0).astype(np.uint8)
+                mask = ImageChops.subtract(mask, Image.fromarray(clear))
         else:
             mask = expand_silhouette(silhouette, radius)
             limit = gap_outline_limit(silhouette)
             if limit is not None:
                 distance, width = limit
                 mask = Image.fromarray(np.where(distance <= width, np.asarray(mask), 0).astype(np.uint8))
-        if counter_points:
+        if counter_points and not dark:
             mask = ImageChops.subtract(mask, core)
         return ImageChops.lighter(mask, ink.getchannel("A"))
 

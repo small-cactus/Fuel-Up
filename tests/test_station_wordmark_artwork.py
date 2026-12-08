@@ -5,6 +5,7 @@ import sys
 import statistics
 import unittest
 
+import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 
@@ -142,6 +143,40 @@ class StationWordmarkArtworkTest(unittest.TestCase):
         self.assertLessEqual(max(widths) - min(widths), 1)
         self.assertLess(row.getpixel((row.width // 2, 0))[3], 32)
 
+    def test_outer_and_inner_rims_match_for_clear_and_white_source_holes(self):
+        sys.path.insert(0, str(REPO / "scripts/brand-assets"))
+        try:
+            from prepareWordmark import prepare
+        finally:
+            sys.path.pop(0)
+
+        def half_coverage_crossings(samples):
+            left, right = samples[:-1], samples[1:]
+            edges = np.flatnonzero((left >= 0.5) != (right >= 0.5))
+            return edges + (0.5 - left[edges]) / (right[edges] - left[edges])
+
+        for radius in (8, 12, 24, 34):
+            for white_source in (False, True):
+                with self.subTest(radius=radius, white_source=white_source):
+                    source = Image.new("RGBA", (200, 110))
+                    draw = ImageDraw.Draw(source)
+                    draw.rounded_rectangle((5, 5, 194, 104), 8, fill="#004a85")
+                    draw.ellipse((100 - radius, 55 - radius, 100 + radius, 55 + radius),
+                                 fill="white" if white_source else (0, 0, 0, 0))
+                    points = [(0.5, 0.5)] if white_source else []
+                    sticker = prepare(source, dark=True, counter_points=points)
+                    row = np.asarray(sticker)[sticker.height // 2].astype(float) / 255
+                    alpha = row[:, 3]
+                    # The blue ink has zero red. This recovers its coverage
+                    # separately from the white rim, even at antialiased edges.
+                    ink = alpha * (1 - row[:, 0])
+                    ink_edges = half_coverage_crossings(ink)
+                    cut_edges = half_coverage_crossings(alpha)
+                    self.assertEqual((len(ink_edges), len(cut_edges)), (4, 4))
+                    widths = np.abs(ink_edges - cut_edges)
+                    np.testing.assert_allclose(widths, 0.625 * 6, atol=0.6)
+                    self.assertLess(np.ptp(widths), 0.6)
+
     def test_shallow_source_steps_produce_a_smooth_but_sharp_dark_edge(self):
         sys.path.insert(0, str(REPO / "scripts/brand-assets"))
         try:
@@ -231,6 +266,15 @@ class StationWordmarkArtworkTest(unittest.TestCase):
                     self.assertEqual(visible.getpixel((x, y)), 255)
                     ImageDraw.floodfill(visible, (x, y), 0)
                 self.assertIsNone(visible.getbbox())
+
+    def test_fas_mart_reviewed_hairline_survives_final_card_rasterization(self):
+        path = BUNDLE.with_name("StationWordmarksDark") / "dark-wordmark-brand-fas-mart.webp"
+        with Image.open(path) as sticker:
+            # The slash in the first letter is narrower than a full sticker
+            # stroke. Follow its slant through the middle of the opening.
+            alpha = sticker.getchannel("A")
+            for y in (89, 93, 97, 101):
+                self.assertLess(alpha.crop((54, y, 64, y + 1)).getextrema()[0], 95)
 
     def test_lettering_has_sharp_edges_at_maximum_card_size(self):
         for path in BUNDLE.glob("wordmark-*.png"):
