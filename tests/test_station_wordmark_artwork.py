@@ -94,6 +94,36 @@ class StationWordmarkArtworkTest(unittest.TestCase):
         self.assertAlmostEqual(dark_edge, light_edge / 2, delta=0.5)
         self.assertEqual(dark.getpixel((dark.width // 4, dark.height // 2)), (255, 255, 255, 255))
 
+    def test_selected_counter_opens_and_unselected_white_detail_survives(self):
+        sys.path.insert(0, str(REPO / "scripts/brand-assets"))
+        try:
+            from prepareWordmark import prepare
+        finally:
+            sys.path.pop(0)
+
+        mark = Image.new("RGBA", (200, 100))
+        draw = ImageDraw.Draw(mark)
+        draw.rounded_rectangle((8, 8, 192, 92), radius=8, fill="#246899")
+        for x in (55, 145):
+            draw.ellipse((x - 20, 30, x + 20, 70), fill="white")
+        for dark in (False, True):
+            baseline = prepare(mark, dark=dark)
+            fixed = prepare(mark, dark=dark, counter_points=[(0.275, 0.5)])
+            self.assertEqual(baseline.size, fixed.size)
+            y = fixed.height // 2
+            row = [fixed.getpixel((x, y)) for x in range(fixed.width)]
+            self.assertEqual(row[round(fixed.width * 0.28)][3], 0)
+            self.assertEqual(row[round(fixed.width * 0.72)], (255, 255, 255, 255))
+
+    def test_marathon_letter_counters_are_clear_in_both_appearances(self):
+        # Interior samples in both a's and the o, away from the sticker edge.
+        light = BUNDLE / "wordmark-q458363.png"
+        dark = BUNDLE.with_name("StationWordmarksDark") / "dark-wordmark-q458363.webp"
+        for path in [light, dark]:
+            with self.subTest(asset=path.name), Image.open(path) as sticker:
+                for x, y in [(0.27, 0.57), (0.46, 0.57), (0.80, 0.52)]:
+                    self.assertLess(sticker.getpixel((round(x * sticker.width), round(y * sticker.height)))[3], 16)
+
     def test_lettering_has_sharp_edges_at_maximum_card_size(self):
         for path in BUNDLE.glob("wordmark-*.png"):
             with self.subTest(asset=path.name), Image.open(path) as sticker:

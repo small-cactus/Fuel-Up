@@ -94,8 +94,12 @@ Place the dark WebP in the sibling `StationWordmarksDark/` directory.
 Run `pod install` in `ios/` when adding or renaming resources. The card loads
 the artwork locally and preserves its proportions inside a common title area.
 The preparation script adds a 1.5-point white outline in light appearance
-and a 0.75-point white outline in dark appearance. Both versions use the
-same optical fit and canvas so the lettering and adjacent rating stay put.
+and a 0.75-point white outline in dark appearance. For a source that has white background trapped inside letters, pass one
+`--counter X Y` per opening, using fractional source-image coordinates.
+The [reviewed counter positions](wordmark-counters.json) refer to the cropped
+source artwork for each listed brand. Check each point again if the source or
+crop changes, to preserve white brand details.
+Both versions use the same optical fit and canvas so the lettering and adjacent rating stay put.
 It measures the center of the colored lettering and emblem, weighting by opacity
 and ignoring the white outline. It places that center at the middle of a shared
 92 × 36 point canvas. Apparent size is estimated from colored area, occupied

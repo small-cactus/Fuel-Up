@@ -1,7 +1,7 @@
 """Make the transparent, white-edged PNG used on a map station card. Requires Pillow."""
 import argparse
 import math
-from PIL import Image, ImageChops, ImageDraw, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 # Supersample the die-cut edge. A 3x display at the maximum 2x card scale
 # requires six source pixels per point of the default-size card.
@@ -131,13 +131,54 @@ def align_sticker(sticker, pixels_per_point=OUTPUT_SCALE, *, variant=None):
     return canvas.crop((left - 1, 0, right + 1, height))
 
 
-def prepare(image, *, white_matte=False, dark=False):
+def counter_windows(image, points, outline_radius, dark):
+    """Open only the white source regions identified inside reviewed letters."""
+    r, g, b, a = image.split()
+    white = ImageChops.darker(r, ImageChops.darker(g, b)).point(lambda v: 255 if v >= 210 else 0)
+    white = ImageChops.multiply(white, a.point(lambda v: 255 if v >= 128 else 0))
+    windows = Image.new("L", image.size)
+    for x, y in points:
+        if not (0 <= x < 1 and 0 <= y < 1):
+            raise ValueError("Counter coordinates must be fractions in [0, 1)")
+        seed = (int(x * image.width), int(y * image.height))
+        if white.getpixel(seed) != 255:
+            raise ValueError(f"Counter seed {x}, {y} must lie inside opaque white source artwork")
+        ImageDraw.floodfill(white, seed, 128)
+        region = white.point(lambda v: 255 if v == 128 else 0)
+        box = region.getbbox()
+        if box[0] == 0 or box[1] == 0 or box[2] == image.width or box[3] == image.height:
+            raise ValueError("Counter seed reached the image border")
+        region = region.crop(box)
+        white.paste(0, box, region)
+        # Inset the cutout to leave the sticker edge inside each letter too.
+        # Small counters must keep at least half their original opening.
+        window = ImageOps.expand(region, border=1)
+        min_area = window.histogram()[255] / 2
+        inset_steps = 0
+        for _ in range(round(outline_radius)):
+            inset = window.filter(ImageFilter.MinFilter(3))
+            if inset.histogram()[255] < min_area:
+                break
+            window = inset
+            inset_steps += 1
+        if dark:
+            # The full-width inset above establishes the per-letter limit. Dark
+            # artwork uses half that inset, just as on the exterior silhouette.
+            window = ImageOps.expand(region, border=1)
+            for _ in range(inset_steps // 2):
+                window = window.filter(ImageFilter.MinFilter(3))
+        windows.paste(window.crop((1, 1, window.width - 1, window.height - 1)), box)
+    return windows
+
+
+def prepare(image, *, white_matte=False, dark=False, counter_points=()):
     image = image.convert("RGBA")
     if white_matte or image.getchannel("A").getextrema()[0] == 255:
         clear_white_matte(image)
     bounds = image.getchannel("A").point(lambda v: 255 if v > 16 else 0).getbbox()
     if bounds is None:
         raise ValueError("No visible lettering found")
+    source = image
     image = image.crop(bounds)
     if image.getchannel("A").getextrema()[0] == 255:
         raise ValueError("Remove the source background before outlining the lettering")
@@ -154,8 +195,16 @@ def prepare(image, *, white_matte=False, dark=False):
         sticker.alpha_composite(ink)
         return sticker
 
-    return align_sticker(outlined(radius), pixels_per_point=SCALE,
-                         variant=outlined(radius // 2) if dark else None)
+    reference = outlined(radius)
+    if not dark and not counter_points:
+        return align_sticker(reference, pixels_per_point=SCALE)
+    variant = outlined(radius // 2) if dark else reference.copy()
+    if counter_points:
+        windows = counter_windows(source, counter_points, radius / ratio, dark)
+        windows = windows.crop(bounds).resize(image.size, Image.Resampling.LANCZOS)
+        windows = ImageOps.expand(windows, border=2 * SCALE)
+        variant.putalpha(ImageChops.subtract(variant.getchannel("A"), windows))
+    return align_sticker(reference, pixels_per_point=SCALE, variant=variant)
 
 
 if __name__ == "__main__":
@@ -164,8 +213,10 @@ if __name__ == "__main__":
     parser.add_argument("output")
     parser.add_argument("--white-matte", action="store_true", help="Remove exterior white padding in partially transparent artwork")
     parser.add_argument("--dark-output", help="Also export a matching sticker with a half-width white outline")
+    parser.add_argument("--counter", nargs=2, type=float, action="append", default=[], metavar=("X", "Y"),
+                        help="Clear the white letter counter at this fractional position in the source")
     args = parser.parse_args()
     with Image.open(args.input) as original:
-        prepare(original, white_matte=args.white_matte).save(args.output, optimize=True)
+        prepare(original, white_matte=args.white_matte, counter_points=args.counter).save(args.output, optimize=True)
         if args.dark_output:
-            prepare(original, white_matte=args.white_matte, dark=True).save(args.dark_output, format="WEBP", lossless=True)
+            prepare(original, white_matte=args.white_matte, dark=True, counter_points=args.counter).save(args.dark_output, format="WEBP", lossless=True)
