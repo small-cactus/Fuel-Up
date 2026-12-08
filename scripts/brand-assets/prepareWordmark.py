@@ -12,6 +12,7 @@ SCALE = 12
 INK_WIDTH = 118
 INK_HEIGHT = 24
 OUTLINE = 1.5
+DARK_OUTLINE_POINTS = 0.625  # half the typical fitted light rim, measured on the card
 OUTPUT_SCALE = 6
 SLOT_WIDTH = 92
 SLOT_HEIGHT = 36
@@ -85,14 +86,12 @@ def trim_horizontal_padding(sticker):
     return sticker.crop((left - 1, 0, right + 1, sticker.height))
 
 
-def align_sticker(sticker, pixels_per_point=OUTPUT_SCALE, *, variant=None):
+def align_sticker(sticker, pixels_per_point=OUTPUT_SCALE, *, make_alpha=None):
     """Balance visible size and center of the lettering while retaining the whole sticker."""
     bounds = sticker.getchannel("A").getbbox()
     if bounds is None:
         raise ValueError("Empty wordmark sticker")
     sticker = sticker.crop(bounds)
-    if variant is not None:
-        variant = variant.crop(bounds)
     x, y, optical_size = ink_measurements(sticker, pixels_per_point)
     width, height = SLOT_WIDTH * OUTPUT_SCALE, SLOT_HEIGHT * OUTPUT_SCALE
     # Limit optical corrections to protect fine type and compact emblems. The
@@ -122,7 +121,7 @@ def align_sticker(sticker, pixels_per_point=OUTPUT_SCALE, *, variant=None):
     canvas = Image.new("RGBA", (width, height))
     origin = (round(width / 2 - x), round(height / 2 - y))
     canvas.paste(sticker, origin)
-    if variant is None:
+    if make_alpha is None:
         return trim_horizontal_padding(canvas)
     # Both variants share the same fitted lettering. Resize the alpha separately
     # so Lanczos filtering at a clear edge cannot tint or move the brand ink.
@@ -130,6 +129,10 @@ def align_sticker(sticker, pixels_per_point=OUTPUT_SCALE, *, variant=None):
     crop = (left - 1, 0, right + 1, height)
     paper = Image.new("RGB", canvas.size, "white")
     paper.paste(canvas, mask=canvas.getchannel("A"))
+    # Stroke widths are specified in finished card points. Compute the source
+    # radius only after the shared optical fit and any final size correction.
+    final_scale = sticker.height / (bounds[3] - bounds[1])
+    variant = make_alpha(final_scale).crop(bounds)
     for size in sizes:
         variant = variant.resize(size, Image.Resampling.LANCZOS)
     alpha = Image.new("L", canvas.size)
@@ -143,8 +146,8 @@ def align_sticker(sticker, pixels_per_point=OUTPUT_SCALE, *, variant=None):
     return Image.fromarray(np.dstack((rgb, opacity)).astype(np.uint8))
 
 
-def gap_outline_limit(silhouette):
-    """Find facing ink edges; limit the white rim to a quarter of each gap."""
+def gap_outline_limit(silhouette, *, dark_radius=None):
+    """Find facing ink edges and their local clearance along both sides of a gap."""
     empty = np.asarray(silhouette) == 0
     distance, nearest = ndimage.distance_transform_edt(empty, return_indices=True)
     y, x = np.ogrid[:empty.shape[0], :empty.shape[1]]
@@ -167,8 +170,15 @@ def gap_outline_limit(silhouette):
     if not centerline.any():
         return None
     to_center, center = ndimage.distance_transform_edt(~centerline, return_indices=True)
+    if dark_radius is not None:
+        # Keep both banks parallel whenever the full stroke fits. Only reserve
+        # a clear channel where the two strokes would nearly meet. The center
+        # of an open letter and the space between letters follow the same rule.
+        half_gap = distance[tuple(center)] - 0.5
+        clearance = np.minimum(half_gap / 2, dark_radius * 0.65)
+        return distance - 0.5, np.minimum(dark_radius, half_gap - clearance + to_center)
     # Ink-to-pixel plus pixel-to-center estimates the local half-gap. Each
-    # bank gets at most half that distance in light mode, half as much in dark.
+    # bank gets at most half that distance in the original light artwork.
     width = (distance + to_center) * 0.5
     # Give fine details a printable edge, with a smaller minimum between
     # disconnected shapes so neighboring letters remain distinguishable.
@@ -207,7 +217,7 @@ def counter_windows(image, points, radius, dark):
     return windows, protected
 
 
-def prepare(image, *, white_matte=False, dark=False, counter_points=()):
+def prepare(image, *, white_matte=False, dark=False, counter_points=(), dark_remove_white_rim=False):
     image = image.convert("RGBA")
     if white_matte or image.getchannel("A").getextrema()[0] == 255:
         clear_white_matte(image)
@@ -243,16 +253,36 @@ def prepare(image, *, white_matte=False, dark=False, counter_points=()):
         ink.putalpha(ImageChops.subtract(ink.getchannel("A"), windows))
         silhouette = ink.getchannel("A").point(lambda v: 255 if v >= 96 else 0)
 
-    mask = expand_silhouette(silhouette, radius // 2 if dark else radius)
-    limit = gap_outline_limit(silhouette)
-    if limit is not None:
-        distance, width = limit
-        allowed = distance <= (width / 2 if dark else width)
-        mask = Image.fromarray(np.where(allowed, np.asarray(mask), 0).astype(np.uint8))
-    if counter_points:
-        mask = ImageChops.subtract(mask, core)
-    return align_sticker(outlined(reference_mask), pixels_per_point=SCALE,
-                         variant=ImageChops.lighter(mask, ink.getchannel("A")))
+    reference = outlined(reference_mask)
+    if dark and dark_remove_white_rim:
+        # Some publishers supply a pre-outlined wordmark. Remove only its
+        # exterior white field. Preserve enclosed white lettering and emblems.
+        clear_white_matte(ink)
+        silhouette = ink.getchannel("A").point(lambda v: 255 if v >= 96 else 0)
+
+    def outline_alpha(final_scale):
+        if dark:
+            stroke = DARK_OUTLINE_POINTS * OUTPUT_SCALE / final_scale
+            limit = gap_outline_limit(silhouette, dark_radius=stroke)
+            if limit is None:
+                distance = ndimage.distance_transform_edt(np.asarray(silhouette) == 0) - 0.5
+                width = stroke
+            else:
+                distance, width = limit
+            # Fractional coverage keeps diagonals and shallow curves smooth.
+            coverage = np.clip(width - distance + 0.5, 0, 1)
+            mask = Image.fromarray(np.uint8(np.rint(coverage * 255)))
+        else:
+            mask = expand_silhouette(silhouette, radius)
+            limit = gap_outline_limit(silhouette)
+            if limit is not None:
+                distance, width = limit
+                mask = Image.fromarray(np.where(distance <= width, np.asarray(mask), 0).astype(np.uint8))
+        if counter_points:
+            mask = ImageChops.subtract(mask, core)
+        return ImageChops.lighter(mask, ink.getchannel("A"))
+
+    return align_sticker(reference, pixels_per_point=SCALE, make_alpha=outline_alpha)
 
 
 if __name__ == "__main__":
@@ -261,6 +291,8 @@ if __name__ == "__main__":
     parser.add_argument("output")
     parser.add_argument("--white-matte", action="store_true", help="Remove exterior white padding in partially transparent artwork")
     parser.add_argument("--dark-output", help="Also export a matching sticker with a half-width white outline")
+    parser.add_argument("--dark-remove-white-rim", action="store_true",
+                        help="Replace an existing exterior white border in the dark appearance")
     parser.add_argument("--counter", nargs=2, type=float, action="append", default=[], metavar=("X", "Y"),
                         help="Clear the white letter counter at this fractional position in the source")
     args = parser.parse_args()
@@ -268,4 +300,4 @@ if __name__ == "__main__":
         options = dict(white_matte=args.white_matte, counter_points=args.counter)
         prepare(original, **options).save(args.output, optimize=True)
         if args.dark_output:
-            prepare(original, dark=True, **options).save(args.dark_output, format="WEBP", lossless=True)
+            prepare(original, dark=True, dark_remove_white_rim=args.dark_remove_white_rim, **options).save(args.dark_output, format="WEBP", lossless=True)

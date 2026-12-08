@@ -1,4 +1,5 @@
 """Run with Pillow, NumPy and SciPy installed when changing the bundled station wordmarks."""
+from itertools import groupby
 from pathlib import Path
 import sys
 import unittest
@@ -93,6 +94,52 @@ class StationWordmarkArtworkTest(unittest.TestCase):
         self.assertEqual(dark_ink, light_ink)
         self.assertAlmostEqual(dark_edge, light_edge / 2, delta=0.5)
         self.assertEqual(dark.getpixel((dark.width // 4, dark.height // 2)), (255, 255, 255, 255))
+
+    def test_fitted_dark_rim_is_uniform_across_logo_shapes_and_source_borders(self):
+        sys.path.insert(0, str(REPO / "scripts/brand-assets"))
+        try:
+            from prepareWordmark import prepare
+        finally:
+            sys.path.pop(0)
+
+        for width, border in [(80, 0), (240, 0), (1000, 0), (240, 8)]:
+            with self.subTest(width=width, source_border=border):
+                mark = Image.new("RGBA", (width + 32, 136))
+                draw = ImageDraw.Draw(mark)
+                if border:
+                    draw.rounded_rectangle((16 - border, 16 - border, width + 15 + border, 119 + border),
+                                           radius=10 + border, fill="white")
+                draw.rounded_rectangle((16, 16, width + 15, 119), radius=10, fill="#063197")
+                center = 16 + width // 2
+                draw.ellipse((center - 11, 57, center + 11, 79), fill="white")
+                sticker = prepare(mark, dark=True, dark_remove_white_rim=bool(border))
+                line = [sticker.getpixel((sticker.width // 2, y)) for y in range(sticker.height)]
+                edge = next(y for y, (_, _, _, a) in enumerate(line) if a >= 128)
+                ink = next(y for y, (r, _, _, a) in enumerate(line) if r < 128 and a >= 128)
+                # Six source pixels per card point. Quantization can move either edge.
+                self.assertAlmostEqual(ink - edge, 0.625 * 6, delta=1)
+                if border:
+                    self.assertEqual(sticker.getpixel((sticker.width // 2, sticker.height // 2)),
+                                     (255, 255, 255, 255))
+
+    def test_dark_rim_keeps_full_width_on_both_faces_of_an_open_channel(self):
+        sys.path.insert(0, str(REPO / "scripts/brand-assets"))
+        try:
+            from prepareWordmark import prepare
+        finally:
+            sys.path.pop(0)
+
+        mark = Image.new("RGBA", (226, 110))
+        draw = ImageDraw.Draw(mark)
+        for x in (8, 118):
+            draw.rounded_rectangle((x, 8, x + 99, 101), radius=8, fill="#063197")
+        sticker = prepare(mark, dark=True)
+        row = sticker.crop((0, sticker.height // 2, sticker.width, sticker.height // 2 + 1))
+        rims = [alpha >= 128 and red >= 128 for red, _, _, alpha in (row.getpixel((x, 0)) for x in range(row.width))]
+        widths = [len(list(run)) for white, run in groupby(rims) if white]
+        self.assertEqual(len(widths), 4)
+        self.assertLessEqual(max(widths) - min(widths), 1)
+        self.assertLess(row.getpixel((row.width // 2, 0))[3], 32)
 
     def test_selected_counter_opens_and_unselected_white_detail_survives(self):
         sys.path.insert(0, str(REPO / "scripts/brand-assets"))

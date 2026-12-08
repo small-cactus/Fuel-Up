@@ -93,10 +93,14 @@ the dark appearance in lossless WebP. Place the light PNG in
 Place the dark WebP in the sibling `StationWordmarksDark/` directory.
 Run `pod install` in `ios/` when adding or renaming resources. The card loads
 the artwork locally and preserves its proportions inside a common title area.
-The preparation script adds a 1.5-point white outline in light appearance
-and a 0.75-point white outline in dark appearance. The same edge traces the
-inside of openings. Where two strokes face each other it tapers so the card
-background remains visible between them. For a source with white matte trapped
+The light artwork starts with a 1.5-point outline before optical fitting.
+In dark appearance, the script sizes the stroke to 0.625 points on the finished
+default card, irrespective of the logo’s optical fit. It follows the outside
+and inside contours at the same width wherever there is room, then narrows
+between closely spaced letters to keep the opening visible.
+For Costco, Murphy USA, Big D Oil, Stuckey’s, TA and VP Racing Fuels, also pass
+`--dark-remove-white-rim` to replace the publisher's exterior white edging.
+This option keeps enclosed white artwork and applies only to the dark export. For a source with white matte trapped
 inside letters, pass one
 `--counter X Y` per opening, using fractional source-image coordinates.
 The [reviewed counter positions](wordmark-counters.json) refer to the cropped
