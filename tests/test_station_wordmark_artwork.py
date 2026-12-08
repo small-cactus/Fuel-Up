@@ -1,4 +1,4 @@
-"""Run with Pillow installed when changing the bundled station wordmarks."""
+"""Run with Pillow, NumPy and SciPy installed when changing the bundled station wordmarks."""
 from pathlib import Path
 import sys
 import unittest
@@ -115,14 +115,52 @@ class StationWordmarkArtworkTest(unittest.TestCase):
             self.assertEqual(row[round(fixed.width * 0.28)][3], 0)
             self.assertEqual(row[round(fixed.width * 0.72)], (255, 255, 255, 255))
 
-    def test_marathon_letter_counters_are_clear_in_both_appearances(self):
-        # Interior samples in both a's and the o, away from the sticker edge.
+    def test_inner_edges_have_a_white_rim_on_both_sides_of_a_clear_gap(self):
+        sys.path.insert(0, str(REPO / "scripts/brand-assets"))
+        try:
+            from prepareWordmark import prepare
+        finally:
+            sys.path.pop(0)
+
+        mark = Image.new("RGBA", (260, 110))
+        draw = ImageDraw.Draw(mark)
+        for bounds in [(6, 8, 121, 101), (138, 8, 253, 101)]:
+            draw.rectangle(bounds, fill="#074e96")
+        open_widths = []
+        for dark in [False, True]:
+            sticker = prepare(mark, dark=dark)
+            center = sticker.width // 2
+            row = [sticker.getpixel((x, sticker.height // 2)) for x in range(center - 24, center + 25)]
+            self.assertLess(row[24][3], 16)
+            for bank in [row[:24], row[25:]]:
+                self.assertTrue(any(min(pixel[:3]) > 230 and pixel[3] > 128 for pixel in bank))
+                self.assertTrue(any(pixel[2] - pixel[0] > 100 and pixel[3] > 240 for pixel in bank))
+            open_widths.append(sum(pixel[3] < 32 for pixel in row))
+        self.assertGreater(open_widths[1], open_widths[0])
+
+    def test_marathon_preserves_letter_openings_and_separation(self):
+        # Both a's, the o and all three open notches in the M must show the card.
         light = BUNDLE / "wordmark-q458363.png"
         dark = BUNDLE.with_name("StationWordmarksDark") / "dark-wordmark-q458363.webp"
         for path in [light, dark]:
             with self.subTest(asset=path.name), Image.open(path) as sticker:
-                for x, y in [(0.27, 0.57), (0.46, 0.57), (0.80, 0.52)]:
+                for x, y in [(0.27, 0.57), (0.46, 0.57), (0.80, 0.52),
+                             (0.11, 0.38), (0.07, 0.62), (0.15, 0.62)]:
                     self.assertLess(sticker.getpixel((round(x * sticker.width), round(y * sticker.height)))[3], 16)
+
+                # Cross the right wall of the o from the clear center through
+                # its white rim into the blue letter, in each appearance.
+                rim = [sticker.getpixel((x, 112)) for x in range(425, 445)]
+                self.assertTrue(any(min(pixel[:3]) > 240 and pixel[3] > 200 for pixel in rim))
+                self.assertEqual(rim[0][3], 0)
+                self.assertGreater(rim[-1][2] - rim[-1][0], 120)
+                # Flooding one glyph must leave the next glyph untouched.
+                visible = sticker.getchannel("A").point(lambda a: 255 if a >= 128 else 0)
+                for x, y in [(24, 115), (120, 120), (180, 110), (225, 120),
+                             (290, 116), (335, 114), (397, 110), (473, 110)]:
+                    self.assertEqual(visible.getpixel((x, y)), 255)
+                    ImageDraw.floodfill(visible, (x, y), 0)
+                self.assertIsNone(visible.getbbox())
 
     def test_lettering_has_sharp_edges_at_maximum_card_size(self):
         for path in BUNDLE.glob("wordmark-*.png"):

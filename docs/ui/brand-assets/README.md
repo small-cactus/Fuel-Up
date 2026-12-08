@@ -87,18 +87,24 @@ Inspect the lettering itself at full resolution, especially when an SVG embeds
 a bitmap. Isolate the lettering from any sign or plate and export a transparent PNG.
 Use a legible positive-color version for reversed white lettering. Use
 `python3 scripts/brand-assets/prepareWordmark.py input.png wordmark-ID.png`
-with Pillow installed and add `--dark-output dark-wordmark-ID.webp` to export
+with Pillow, NumPy and SciPy installed and add `--dark-output dark-wordmark-ID.webp` to export
 the dark appearance in lossless WebP. Place the light PNG in
 `modules/fuel-up-map-kit-routing/ios/Resources/StationWordmarks/`.
 Place the dark WebP in the sibling `StationWordmarksDark/` directory.
 Run `pod install` in `ios/` when adding or renaming resources. The card loads
 the artwork locally and preserves its proportions inside a common title area.
 The preparation script adds a 1.5-point white outline in light appearance
-and a 0.75-point white outline in dark appearance. For a source that has white background trapped inside letters, pass one
+and a 0.75-point white outline in dark appearance. The same edge traces the
+inside of openings. Where two strokes face each other it tapers so the card
+background remains visible between them. For a source with white matte trapped
+inside letters, pass one
 `--counter X Y` per opening, using fractional source-image coordinates.
 The [reviewed counter positions](wordmark-counters.json) refer to the cropped
 source artwork for each listed brand. Check each point again if the source or
 crop changes, to preserve white brand details.
+For Marathon, use the [isolated blue lettering path](sources/marathon-wordmark.svg).
+Rasterize it at 2400 pixels wide on a transparent background and generate
+both appearances from that image.
 Both versions use the same optical fit and canvas so the lettering and adjacent rating stay put.
 It measures the center of the colored lettering and emblem, weighting by opacity
 and ignoring the white outline. It places that center at the middle of a shared

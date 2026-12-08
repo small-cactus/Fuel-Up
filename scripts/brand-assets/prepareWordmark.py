@@ -1,7 +1,10 @@
-"""Make the transparent, white-edged PNG used on a map station card. Requires Pillow."""
+"""Make the transparent, white-edged PNG used on a map station card. Requires Pillow, NumPy and SciPy."""
 import argparse
 import math
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
+
+import numpy as np
+from scipy import ndimage
+from PIL import Image, ImageChops, ImageDraw, ImageOps
 
 # Supersample the die-cut edge. A 3x display at the maximum 2x card scale
 # requires six source pixels per point of the default-size card.
@@ -121,22 +124,65 @@ def align_sticker(sticker, pixels_per_point=OUTPUT_SCALE, *, variant=None):
     canvas.paste(sticker, origin)
     if variant is None:
         return trim_horizontal_padding(canvas)
-    # Use the light sticker's fit, origin and crop for both appearances so that
-    # switching themes changes only the outline, including spacing to the rating.
+    # Both variants share the same fitted lettering. Resize the alpha separately
+    # so Lanczos filtering at a clear edge cannot tint or move the brand ink.
     left, _, right, _ = canvas.getchannel("A").getbbox()
+    crop = (left - 1, 0, right + 1, height)
+    paper = Image.new("RGB", canvas.size, "white")
+    paper.paste(canvas, mask=canvas.getchannel("A"))
     for size in sizes:
         variant = variant.resize(size, Image.Resampling.LANCZOS)
-    canvas = Image.new("RGBA", (width, height))
-    canvas.paste(variant, origin)
-    return canvas.crop((left - 1, 0, right + 1, height))
+    alpha = Image.new("L", canvas.size)
+    alpha.paste(variant, origin)
+    # Undo compositing on white with the new alpha. The minimum alpha is the
+    # amount of ink required to reproduce the original color over white.
+    ink = 255 - np.asarray(paper.crop(crop), dtype=np.int32)
+    opacity = np.maximum(np.asarray(alpha.crop(crop)), ink.max(axis=2))
+    divisor = np.maximum(opacity, 1)[:, :, None]
+    rgb = 255 - (ink * 255 + divisor // 2) // divisor
+    return Image.fromarray(np.dstack((rgb, opacity)).astype(np.uint8))
 
 
-def counter_windows(image, points, outline_radius, dark):
-    """Open only the white source regions identified inside reviewed letters."""
+def gap_outline_limit(silhouette):
+    """Find facing ink edges; limit the white rim to a quarter of each gap."""
+    empty = np.asarray(silhouette) == 0
+    distance, nearest = ndimage.distance_transform_edt(empty, return_indices=True)
+    y, x = np.ogrid[:empty.shape[0], :empty.shape[1]]
+    dy, dx = nearest[0] - y, nearest[1] - x
+    components, _ = ndimage.label(~empty)
+    nearest_component = components[tuple(nearest)]
+    centerline = np.zeros(empty.shape, dtype=bool)
+    separates_shapes = np.zeros(empty.shape, dtype=bool)
+    neighbors = [(np.s_[:-1, :], np.s_[1:, :]), (np.s_[:, :-1], np.s_[:, 1:])]
+    for lo, hi in neighbors:
+        # Neighboring background pixels on opposite sides of the gap's center
+        # have nearest ink in opposing directions. Ordinary outside edges don't.
+        dot = dy[lo] * dy[hi] + dx[lo] * dx[hi]
+        facing = (dot < -0.2 * distance[lo] * distance[hi]) & empty[lo] & empty[hi]
+        separate = facing & (nearest_component[lo] != nearest_component[hi])
+        separates_shapes[lo] |= separate
+        separates_shapes[hi] |= separate
+        centerline[lo] |= facing
+        centerline[hi] |= facing
+    if not centerline.any():
+        return None
+    to_center, center = ndimage.distance_transform_edt(~centerline, return_indices=True)
+    # Ink-to-pixel plus pixel-to-center estimates the local half-gap. Each
+    # bank gets at most half that distance in light mode, half as much in dark.
+    width = (distance + to_center) * 0.5
+    # Give fine details a printable edge, with a smaller minimum between
+    # disconnected shapes so neighboring letters remain distinguishable.
+    minimum = np.where(separates_shapes[tuple(center)], SCALE / 3, SCALE / 2)
+    return distance, np.maximum(width, minimum)
+
+
+def counter_windows(image, points, radius, dark):
+    """Locate reviewed white matte inside letters before drawing the sticker edge."""
     r, g, b, a = image.split()
     white = ImageChops.darker(r, ImageChops.darker(g, b)).point(lambda v: 255 if v >= 210 else 0)
     white = ImageChops.multiply(white, a.point(lambda v: 255 if v >= 128 else 0))
     windows = Image.new("L", image.size)
+    protected = Image.new("L", image.size)
     for x, y in points:
         if not (0 <= x < 1 and 0 <= y < 1):
             raise ValueError("Counter coordinates must be fractions in [0, 1)")
@@ -150,25 +196,15 @@ def counter_windows(image, points, outline_radius, dark):
             raise ValueError("Counter seed reached the image border")
         region = region.crop(box)
         white.paste(0, box, region)
-        # Inset the cutout to leave the sticker edge inside each letter too.
-        # Small counters must keep at least half their original opening.
-        window = ImageOps.expand(region, border=1)
-        min_area = window.histogram()[255] / 2
-        inset_steps = 0
-        for _ in range(round(outline_radius)):
-            inset = window.filter(ImageFilter.MinFilter(3))
-            if inset.histogram()[255] < min_area:
-                break
-            window = inset
-            inset_steps += 1
-        if dark:
-            # The full-width inset above establishes the per-letter limit. Dark
-            # artwork uses half that inset, just as on the exterior silhouette.
-            window = ImageOps.expand(region, border=1)
-            for _ in range(inset_steps // 2):
-                window = window.filter(ImageFilter.MinFilter(3))
-        windows.paste(window.crop((1, 1, window.width - 1, window.height - 1)), box)
-    return windows
+        windows.paste(region, box)
+        # The printable minimum must never paint over a reviewed opening.
+        # Inset at most halfway through its area, even in tiny lettering.
+        inside = np.pad(np.asarray(region) > 0, 1)
+        depth = ndimage.distance_transform_edt(inside)[1:-1, 1:-1]
+        inset = min(radius, np.median(depth[depth > 0]))
+        core = (depth > 0) & (depth >= inset * (0.5 if dark else 1))
+        protected.paste(Image.fromarray(core.astype(np.uint8) * 255), box)
+    return windows, protected
 
 
 def prepare(image, *, white_matte=False, dark=False, counter_points=()):
@@ -189,22 +225,34 @@ def prepare(image, *, white_matte=False, dark=False, counter_points=()):
     ink = ImageOps.expand(image, border=2 * SCALE, fill=(0, 0, 0, 0))
     silhouette = ink.getchannel("A").point(lambda v: 255 if v >= 96 else 0)
 
-    def outlined(edge_radius):
+    def outlined(mask):
         sticker = Image.new("RGBA", ink.size, "white")
-        sticker.putalpha(expand_silhouette(silhouette, edge_radius))
+        sticker.putalpha(mask)
         sticker.alpha_composite(ink)
         return sticker
 
-    reference = outlined(radius)
-    if not dark and not counter_points:
-        return align_sticker(reference, pixels_per_point=SCALE)
-    variant = outlined(radius // 2) if dark else reference.copy()
+    # Keep the optical fit independent of theme and interior cutouts.
+    reference_mask = expand_silhouette(silhouette, radius)
     if counter_points:
-        windows = counter_windows(source, counter_points, radius / ratio, dark)
-        windows = windows.crop(bounds).resize(image.size, Image.Resampling.LANCZOS)
-        windows = ImageOps.expand(windows, border=2 * SCALE)
-        variant.putalpha(ImageChops.subtract(variant.getchannel("A"), windows))
-    return align_sticker(reference, pixels_per_point=SCALE, variant=variant)
+        def fit_window(window):
+            window = window.crop(bounds).resize(image.size, Image.Resampling.LANCZOS)
+            return ImageOps.expand(window, border=2 * SCALE)
+
+        windows, core = counter_windows(source, counter_points, radius / ratio, dark)
+        windows, core = fit_window(windows), fit_window(core)
+        ink.putalpha(ImageChops.subtract(ink.getchannel("A"), windows))
+        silhouette = ink.getchannel("A").point(lambda v: 255 if v >= 96 else 0)
+
+    mask = expand_silhouette(silhouette, radius // 2 if dark else radius)
+    limit = gap_outline_limit(silhouette)
+    if limit is not None:
+        distance, width = limit
+        allowed = distance <= (width / 2 if dark else width)
+        mask = Image.fromarray(np.where(allowed, np.asarray(mask), 0).astype(np.uint8))
+    if counter_points:
+        mask = ImageChops.subtract(mask, core)
+    return align_sticker(outlined(reference_mask), pixels_per_point=SCALE,
+                         variant=ImageChops.lighter(mask, ink.getchannel("A")))
 
 
 if __name__ == "__main__":
@@ -217,6 +265,7 @@ if __name__ == "__main__":
                         help="Clear the white letter counter at this fractional position in the source")
     args = parser.parse_args()
     with Image.open(args.input) as original:
-        prepare(original, white_matte=args.white_matte, counter_points=args.counter).save(args.output, optimize=True)
+        options = dict(white_matte=args.white_matte, counter_points=args.counter)
+        prepare(original, **options).save(args.output, optimize=True)
         if args.dark_output:
-            prepare(original, white_matte=args.white_matte, dark=True, counter_points=args.counter).save(args.dark_output, format="WEBP", lossless=True)
+            prepare(original, dark=True, **options).save(args.dark_output, format="WEBP", lossless=True)
