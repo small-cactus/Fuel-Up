@@ -97,9 +97,12 @@ The light artwork starts with a 1.5-point outline before optical fitting.
 In dark appearance, the script sizes the stroke to 0.625 points on the finished
 default card, irrespective of the logo’s optical fit. It follows the outside
 and inside contours at the same width wherever there is room, then narrows
-between closely spaced letters to keep the opening visible.
+between closely spaced letters to keep the opening visible. A Gaussian filter
+smooths the signed distance to the die-cut edge before the final alpha is
+rasterized. It rounds small bumps in the source while keeping enclosed holes,
+deep notches and the channels between separate letters open.
 For Costco, Murphy USA, Big D Oil, Stuckey’s, TA and VP Racing Fuels, also pass
-`--dark-remove-white-rim` to replace the publisher's exterior white edging.
+`--dark-remove-white-rim` to replace the publisher's white edging alongside transparent areas, including holes.
 This option keeps enclosed white artwork and applies only to the dark export. For a source with white matte trapped
 inside letters, pass one
 `--counter X Y` per opening, using fractional source-image coordinates.

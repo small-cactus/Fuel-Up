@@ -32,6 +32,17 @@ def clear_white_matte(image):
     image.putalpha(ImageChops.subtract(alpha, exterior.point(lambda v: 255 if v == 128 else 0)))
 
 
+def remove_source_rim(image):
+    """Clear white trim adjoining transparency, including the inside of letters."""
+    rgba = np.asarray(image)
+    clear = rgba[:, :, 3] < 16
+    white = rgba[:, :, :3].min(axis=2) >= 244
+    # A transparent hole and the exterior are equally valid backgrounds. White
+    # brand details enclosed by opaque color are unreachable from either.
+    trim = ndimage.binary_propagation(clear, mask=clear | white)
+    image.putalpha(Image.fromarray(np.where(trim, 0, rgba[:, :, 3]).astype(np.uint8)))
+
+
 def expand_silhouette(alpha, radius):
     """Dilate alpha with a round brush, including slender or disconnected letters."""
     spans = [alpha]
@@ -168,6 +179,8 @@ def gap_outline_limit(silhouette, *, dark_radius=None):
         centerline[lo] |= facing
         centerline[hi] |= facing
     if not centerline.any():
+        if dark_radius is not None:
+            return distance - 0.5, dark_radius, False
         return None
     to_center, center = ndimage.distance_transform_edt(~centerline, return_indices=True)
     if dark_radius is not None:
@@ -176,7 +189,17 @@ def gap_outline_limit(silhouette, *, dark_radius=None):
         # of an open letter and the space between letters follow the same rule.
         half_gap = distance[tuple(center)] - 0.5
         clearance = np.minimum(half_gap / 2, dark_radius * 0.65)
-        return distance - 0.5, np.minimum(dark_radius, half_gap - clearance + to_center)
+        width = np.minimum(dark_radius, half_gap - clearance + to_center)
+        # Distinguish lettering channels from shallow sawteeth along an exposed
+        # edge. A real notch has ink on both sides extending beyond its mouth.
+        channels, count = ndimage.label(centerline & (distance <= dark_radius * 3),
+                                        structure=np.ones((3, 3), dtype=bool))
+        deep = np.zeros(count + 1, dtype=bool)
+        for label, bounds in enumerate(ndimage.find_objects(channels), 1):
+            deep[label] = max(axis.stop - axis.start for axis in bounds) > 2 * dark_radius
+        enclosed = ndimage.binary_fill_holes(~empty) & empty
+        protected = separates_shapes | enclosed | deep[channels]
+        return distance - 0.5, width, protected[tuple(center)]
     # Ink-to-pixel plus pixel-to-center estimates the local half-gap. Each
     # bank gets at most half that distance in the original light artwork.
     width = (distance + to_center) * 0.5
@@ -184,6 +207,24 @@ def gap_outline_limit(silhouette, *, dark_radius=None):
     # disconnected shapes so neighboring letters remain distinguishable.
     minimum = np.where(separates_shapes[tuple(center)], SCALE / 3, SCALE / 2)
     return distance, np.maximum(width, minimum)
+
+
+def smooth_dark_outline(silhouette, stroke):
+    """Smooth the geometry of the cut before rasterizing a crisp alpha edge."""
+    outside, width, protected = gap_outline_limit(silhouette, dark_radius=stroke)
+    inside = np.asarray(silhouette) > 0
+    depth = ndimage.distance_transform_edt(inside)
+    signed = np.where(inside, 0.5 - depth, outside)
+    # Positive values are inside the proposed sticker. Filtering this signed
+    # distance field rounds staircase corners and abrupt changes between facing
+    # strokes without blurring the output alpha or the colored source artwork.
+    field = width - signed
+    smooth = ndimage.gaussian_filter(field, sigma=stroke * 0.85, mode="nearest")
+    # Isotropic smoothing alone can seal narrow gaps from opposite sides.
+    # Retain the clear center there, but allow exposed scallops to round off.
+    envelope = field + np.clip(field + 0.5, 0, stroke)
+    smooth = np.where(protected, np.minimum(smooth, envelope), smooth)
+    return Image.fromarray(np.uint8(np.rint(np.clip(smooth + 0.5, 0, 1) * 255)))
 
 
 def counter_windows(image, points, radius, dark):
@@ -256,22 +297,14 @@ def prepare(image, *, white_matte=False, dark=False, counter_points=(), dark_rem
     reference = outlined(reference_mask)
     if dark and dark_remove_white_rim:
         # Some publishers supply a pre-outlined wordmark. Remove only its
-        # exterior white field. Preserve enclosed white lettering and emblems.
-        clear_white_matte(ink)
+        # white trim, including the rim of any existing transparent openings.
+        remove_source_rim(ink)
         silhouette = ink.getchannel("A").point(lambda v: 255 if v >= 96 else 0)
 
     def outline_alpha(final_scale):
         if dark:
             stroke = DARK_OUTLINE_POINTS * OUTPUT_SCALE / final_scale
-            limit = gap_outline_limit(silhouette, dark_radius=stroke)
-            if limit is None:
-                distance = ndimage.distance_transform_edt(np.asarray(silhouette) == 0) - 0.5
-                width = stroke
-            else:
-                distance, width = limit
-            # Fractional coverage keeps diagonals and shallow curves smooth.
-            coverage = np.clip(width - distance + 0.5, 0, 1)
-            mask = Image.fromarray(np.uint8(np.rint(coverage * 255)))
+            mask = smooth_dark_outline(silhouette, stroke)
         else:
             mask = expand_silhouette(silhouette, radius)
             limit = gap_outline_limit(silhouette)

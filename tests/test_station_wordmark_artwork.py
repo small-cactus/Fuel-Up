@@ -2,6 +2,7 @@
 from itertools import groupby
 from pathlib import Path
 import sys
+import statistics
 import unittest
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
@@ -140,6 +141,28 @@ class StationWordmarkArtworkTest(unittest.TestCase):
         self.assertEqual(len(widths), 4)
         self.assertLessEqual(max(widths) - min(widths), 1)
         self.assertLess(row.getpixel((row.width // 2, 0))[3], 32)
+
+    def test_shallow_source_steps_produce_a_smooth_but_sharp_dark_edge(self):
+        sys.path.insert(0, str(REPO / "scripts/brand-assets"))
+        try:
+            from prepareWordmark import prepare
+        finally:
+            sys.path.pop(0)
+
+        # Mimic a scanned horizontal stroke with alternating two-pixel steps.
+        mark = Image.new("RGBA", (410, 115))
+        draw = ImageDraw.Draw(mark)
+        for x in range(6, 404):
+            top = 10 + 2 * ((x // 4) % 2)
+            draw.line((x, top, x, 105), fill="#163879")
+        alpha = prepare(mark, dark=True).getchannel("A")
+        positions = []
+        for x in range(alpha.width // 4, 3 * alpha.width // 4):
+            column = [alpha.getpixel((x, y)) for y in range(alpha.height // 2)]
+            # Integrated coverage gives the subpixel location of the edge.
+            positions.append(sum(1 - value / 255 for value in column))
+            self.assertLessEqual(sum(24 < value < 232 for value in column), 2)
+        self.assertLess(statistics.pstdev(positions), 0.25)
 
     def test_selected_counter_opens_and_unselected_white_detail_survives(self):
         sys.path.insert(0, str(REPO / "scripts/brand-assets"))

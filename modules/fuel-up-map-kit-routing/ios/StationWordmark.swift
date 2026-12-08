@@ -21,7 +21,8 @@ struct StationWordmark: ExpoSwiftUI.View {
     if let image = OnboardingAssets.image(filename) {
       let height = 36 * props.scale
       let width = min(props.slotWidth, height * image.size.width / image.size.height)
-      Image(uiImage: image)
+      let artwork = Image(uiImage: image)
+      (colorScheme == .dark ? artwork.interpolation(.high) : artwork)
         .resizable()
         .scaledToFit()
         .frame(width: width, height: height)
