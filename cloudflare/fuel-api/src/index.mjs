@@ -10,6 +10,7 @@ import {
   handleSyncComplete,
 } from './serving.mjs';
 import {
+  handleAlertOpensLookup,
   handleDrivingResearch,
   handleInstallationTelemetry,
   handleMemberships,
@@ -178,6 +179,17 @@ export default {
         }
         const body = await request.json();
         const result = await handleSyncComplete({ body, env });
+        return jsonResponse(result);
+      }
+
+      if (url.pathname === '/internal/alert-opens') {
+        const expected = env.INGEST_SECRET;
+        const provided = request.headers.get('x-fuel-ingest-key') || '';
+        if (!expected || !timingSafeEqual(provided, expected)) {
+          return jsonResponse({ error: 'UNAUTHORIZED' }, { status: 401 });
+        }
+        const body = await request.json().catch(() => ({}));
+        const result = await handleAlertOpensLookup({ body, env });
         return jsonResponse(result);
       }
 

@@ -20,8 +20,11 @@ for name in ('scripts/price-alerts', 'scripts/driving-research', 'supabase/funct
     (root / name).mkdir(mode=0o700, parents=True, exist_ok=True)
 root.chmod(0o700)
 shutil.copy2(source / 'worker.mjs', root / 'scripts/price-alerts')
+shutil.copy2(source / 'spikeWorker.mjs', root / 'scripts/price-alerts')
 shutil.copy2(source.parent / 'driving-research/apns.mjs', root / 'scripts/driving-research')
 shutil.copy2(source.parents[1]/'supabase/functions/_shared/priceAlertPayload.mjs', root/'supabase/functions/_shared')
+shutil.copy2(source.parents[1]/'supabase/functions/_shared/spikeAlertScorer.mjs', root/'supabase/functions/_shared')
+shutil.copy2(source.parents[1]/'supabase/functions/_shared/spikeAreaModel.json', root/'supabase/functions/_shared')
 cli = Path(args.cli).resolve()
 for name in ('supabase', 'supabase-go'):
     shutil.copy2(cli.parent / name, root / 'bin' / name)

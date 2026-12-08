@@ -390,7 +390,47 @@ export async function handleInstallationTelemetry({ request, env, fetchImpl = fe
     }
   }
 
+  // Record direct O(1) alert-open markers so backend spike follow-ups only fire when
+  // the user actually clicked the first notification (zero extra DB load).
+  const seenOpenedIds = new Set();
+  for (const ev of events) {
+    if (String(ev?.kind || '') !== 'price_alert_opened') continue;
+    let parsed = {};
+    try {
+      parsed = typeof ev?.payload === 'string' ? JSON.parse(ev.payload) : ev?.payload || {};
+    } catch {
+      parsed = {};
+    }
+    const deliveryId = String(parsed?.priceDropId || '').trim().toLowerCase();
+    if (!UUID_RE.test(deliveryId) || seenOpenedIds.has(deliveryId)) continue;
+    seenOpenedIds.add(deliveryId);
+    await env.FUEL_TILES.put(
+      `telemetry/alert-opens/${deliveryId}.json`,
+      JSON.stringify({ installationId: id, deliveryId, openedAt: nowIso }),
+      { httpMetadata: { contentType: 'application/json' } }
+    );
+  }
+
   return { ids, metaWritten: true, eventCount: nextMeta.eventCount };
+}
+
+export async function handleAlertOpensLookup({ body, env }) {
+  const rawIds = Array.isArray(body?.deliveryIds) ? body.deliveryIds : [];
+  if (rawIds.length > 50) throw new ServiceError('INVALID_INPUT', 400);
+  const validIds = [...new Set(rawIds.map((x) => String(x || '').trim().toLowerCase()).filter((x) => UUID_RE.test(x)))];
+  const opened = {};
+  await Promise.all(
+    validIds.map(async (deliveryId) => {
+      const obj = await env.FUEL_TILES.get(`telemetry/alert-opens/${deliveryId}.json`);
+      if (!obj) return;
+      try {
+        opened[deliveryId] = await obj.json();
+      } catch {
+        // Ignore corrupt marker
+      }
+    })
+  );
+  return { opened };
 }
 
 export async function handleDrivingResearch({ request, env, cache = null, fetchImpl = fetch }) {

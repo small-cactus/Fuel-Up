@@ -4,6 +4,7 @@ import {pathToFileURL} from 'node:url';
 import {loadCredentials, providerToken, sendPush} from '../driving-research/apns.mjs';
 
 import {applePriceAlert,deliverWithRetry} from '../../supabase/functions/_shared/priceAlertPayload.mjs';
+import {runSpikeAlerts} from './spikeWorker.mjs';
 
 export function alertRequest(claim, credentials, jwt=providerToken(credentials)) {
     const {host,path,headers,payload}=applePriceAlert(claim);
@@ -33,7 +34,13 @@ async function run() {
         query(`update fuel_app_private.price_alert_deliveries set status='${result.status}',reason=${reason} where id='${claim.id}' and status='sending'`);
         attempts++;
     }
-    console.log(JSON.stringify({checkedAt:new Date().toISOString(),attempts}));
+    let spikeSummary=null;
+    try {
+        spikeSummary=await runSpikeAlerts();
+    } catch {
+        spikeSummary={error:'spike_worker_failed'};
+    }
+    console.log(JSON.stringify({checkedAt:new Date().toISOString(),attempts,spike:spikeSummary}));
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
     run().catch(()=>{console.error('Price alert worker failed. Check database access and APNs configuration.');process.exitCode=1});
