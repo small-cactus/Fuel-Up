@@ -22,12 +22,12 @@ export function stationStreetName(address) {
 
 // All station-derived values rendered by the native card are primitive values.
 // Keep action data separate: a Go press always resolves the latest raw station.
-export function createStationCardPresentation(station, fuelGrade, now, { driveTimeText, relativeTime }, driveSeconds) {
+export function createStationCardPresentation(station, fuelGrade, now, { driveTimeText, relativeTime, t }, driveSeconds) {
     const ageText = station?.updatedAt ? relativeTime(station.updatedAt, now) : null;
     const isCorridor = Number.isFinite(station?.corridorAheadMiles);
     const travelTime = driveTimeText(station?.distanceMiles, station?.expectedTravelTimeSeconds ?? driveSeconds);
     const detailsPrefix = isCorridor
-        ? [travelTime, formatCorridorDetails(station, null)].filter(Boolean).join(' · ')
+        ? [travelTime, formatCorridorDetails(station, null, t)].filter(Boolean).join(' · ')
         : travelTime;
     return {
         id: station?.id ?? null,

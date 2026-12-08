@@ -1,5 +1,6 @@
 import React from 'react';
 import { Platform, Pressable, StyleSheet, Text as RNText, View, useWindowDimensions } from 'react-native';
+import { t } from '../../localization';
 import { Host, Button } from '@expo/ui/swift-ui';
 import {
     accessibilityHint,
@@ -27,17 +28,17 @@ export default function HighwayCorridorPill({
     const hasSpecificRoad = cleanedRoad.length > 0 && cleanedRoad.toLowerCase() !== 'highway';
 
     const title = enabled
-        ? (hasSpecificRoad ? `Traveling along ${cleanedRoad}` : 'Traveling along highway')
-        : (hasSpecificRoad ? `Search along ${cleanedRoad}` : 'Search along highway');
+        ? (hasSpecificRoad ? t('Traveling along {road}', { road: cleanedRoad }) : t('Traveling along highway'))
+        : (hasSpecificRoad ? t('Search along {road}', { road: cleanedRoad }) : t('Search along highway'));
     const icon = enabled ? 'road.lanes' : 'location.north.line.fill';
     const accentColor = isDark ? '#4DA3FF' : '#007AFF';
     const textColor = enabled ? (isDark ? '#FFFFFF' : '#000000') : accentColor;
     const a11yLabel = enabled
-        ? `${title}, showing ${stationCount || 0} stations ahead`
-        : `Standard nearby search active while on ${cleanedRoad || 'highway'}`;
+        ? t('{title}, showing {count} stations ahead', { title, count: stationCount || 0 })
+        : t('Standard nearby search active while on {road}', { road: cleanedRoad || t('highway') });
     const a11yHint = enabled
-        ? 'Tap to switch back to standard nearby radius'
-        : 'Tap to search ahead along this highway';
+        ? t('Tap to switch back to standard nearby radius')
+        : t('Tap to search ahead along this highway');
 
     if (Platform.OS !== 'ios') {
         return (

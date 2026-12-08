@@ -62,7 +62,10 @@ struct OnboardingFooter: View {
           if model.step == OnboardingModel.pageCount - 1 { alertActions } else { actions }
         }
           .disabled(model.completing || (model.step == 1 && model.locationRequested && model.hasLocationAccess && !model.locationReady && model.locationError == nil))
-      }.disabled(model.completing || model.requestingAlerts).padding(.horizontal, 24).padding(.top, 12).padding(.bottom, 16)
+      }.disabled(model.completing || model.requestingAlerts)
+        .padding(.horizontal, 24)
+        .padding(.top, 12)
+        .padding(.bottom, isPriceAlerts ? 4 : 16)
     }
   }
 

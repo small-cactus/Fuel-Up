@@ -135,9 +135,9 @@ private struct OnboardingPage: View {
   var body: some View {
     page
       .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .modifier(OnboardingBottomBar(model: model, overlaysMap: index == 0))
+      .modifier(OnboardingBottomBar(model: model, overlaysMap: index == 0 || index == OnboardingModel.pageCount - 1))
       .background {
-        if index >= 2 {
+        if index == 2 || index == 3 {
           PureProgressiveBlur(direction: .uniform)
             .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
         }
@@ -150,7 +150,7 @@ private struct OnboardingPage: View {
     case 1: OnboardingLocationPage(model: model)
     case 2: OnboardingFuelPage(model: model)
     case 3: OnboardingBrandsPage(model: model)
-    default: OnboardingPriceAlertsPage()
+    default: OnboardingPriceAlertsPage(model: model)
     }
   }
 }

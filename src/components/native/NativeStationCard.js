@@ -38,7 +38,7 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
     const titleWidth = width - 32 - 2 * horizontalPadding;
     const stacked = fontScale > 1.3 || (Boolean(wordmark) && titleWidth < 290 * scale);
     const grade = getFuelGradeMeta(fuelGrade);
-    const card = presentation || createStationCardPresentation(station, fuelGrade, now, { driveTimeText, relativeTime });
+    const card = presentation || createStationCardPresentation(station, fuelGrade, now, { driveTimeText, relativeTime, t });
     const { price, rating, details, detailsPrefix, ageText } = card;
     const name = card.name || emptyTitle || t('Cheapest Nearby');
     const canNavigate = typeof onNavigate === 'function' && card.canNavigate;

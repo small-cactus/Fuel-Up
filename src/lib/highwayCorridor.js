@@ -247,16 +247,21 @@ export function scoreAndFilterCorridorStations(
     }));
 }
 
-export function formatCorridorDetails(station, ageText) {
+function defaultCorridorTranslate(template, values = {}) {
+    return String(template).replace(/\{(\w+)\}/g, (_, k) => (values[k] == null ? '' : String(values[k])));
+}
+
+export function formatCorridorDetails(station, ageText, translate = defaultCorridorTranslate) {
     if (!station || !Number.isFinite(station.corridorAheadMiles)) return null;
+    const tr = typeof translate === 'function' ? translate : defaultCorridorTranslate;
     const parts = [];
     const aheadText = station.corridorAheadMiles < 0.15
-        ? 'Next exit'
-        : `${station.corridorAheadMiles.toFixed(1)} mi ahead`;
+        ? tr('Next exit')
+        : tr('{miles} mi ahead', { miles: station.corridorAheadMiles.toFixed(1) });
     parts.push(aheadText);
 
     if (station.corridorReachability === 'approaching') {
-        parts.push('Next exit · tight');
+        parts.push(tr('Next exit · tight'));
     }
 
     if (station.corridorExitLabel) {
@@ -264,13 +269,13 @@ export function formatCorridorDetails(station, ageText) {
     } else if (Number.isFinite(station.corridorOffRouteMiles)) {
         parts.push(
             station.corridorOffRouteMiles <= 0.25
-                ? 'Right off hwy'
-                : `${station.corridorOffRouteMiles.toFixed(1)} mi off hwy`
+                ? tr('Right off hwy')
+                : tr('{miles} mi off hwy', { miles: station.corridorOffRouteMiles.toFixed(1) })
         );
     }
 
     if (Number.isFinite(station.corridorDetourMinutes) && station.corridorDetourMinutes > 0) {
-        parts.push(`+${station.corridorDetourMinutes} min`);
+        parts.push(tr('+{minutes} min', { minutes: station.corridorDetourMinutes }));
     }
 
     if (ageText) parts.push(ageText);
