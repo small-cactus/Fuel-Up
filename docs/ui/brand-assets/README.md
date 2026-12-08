@@ -104,7 +104,7 @@ that background. Fit the isolated mark to its existing light card:
 python3 scripts/brand-assets/fitDarkWordmark.py reverse-art.png wordmark-ID.png dark-wordmark-ID.webp
 ```
 
-Record the final WebP's SHA-256 in the source entry after visual review. Both Home and
+Record the fitted color master's SHA-256 in the source entry after visual review. Both Home and
 Trends use the same local files. For brands without reviewed reverse artwork, add
 `--dark-output dark-wordmark-ID.webp` to the light sticker command. This sizes the dark stroke to 0.625 points on the finished
 default card, irrespective of the logo’s optical fit. The generator first clears any reviewed
@@ -142,3 +142,23 @@ The native card adds a slight shadow in both appearances. Verify the lettering s
 margins, and white edges with `python3 -m unittest discover -s tests -p test_station_wordmark_artwork.py`.
 Check `node --test tests/clusterLabCards.test.mjs` and inspect the card in
 both light and dark appearance on iOS.
+
+### Dark-card contrast
+
+After adding or updating a wordmark, run `python3 scripts/brand-assets/applyDarkWordmarkContrast.py`
+to check the catalog. Add `--write` to export white lettering for marks at or below
+Chevron’s contrast on either dark card. Home and Trends use the same export.
+
+The reference backgrounds are samples beside the lettering in dark iPhone screenshots:
+Home `#1E2938` and Trends `#0F1010`. Glass can vary with the map behind it. The
+generator compares each mark with Chevron on each reference independently. It uses the
+median contrast of solid letter pixels, excluding the generated white trim. For
+multicolor badges, [reviewed letter colors](dark-lettering-colors.json) identify the
+name separately from its sign or emblem. The calculation uses the
+[W3C sRGB relative-luminance and contrast formulas](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html#dfn-contrast-ratio).
+
+The [color masters](dark-color-masters/) hold the original dark WebPs for qualifying
+brands. Edit the master there when one exists. For other brands, edit the bundled
+dark WebP. Regenerate and visually review the white output on both backgrounds,
+especially counters, small lettering and any detail that touches a sign. The app
+bundles only the final assets and performs no contrast calculation while displaying cards.

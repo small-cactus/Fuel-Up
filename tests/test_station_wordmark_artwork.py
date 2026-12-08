@@ -62,13 +62,14 @@ class StationWordmarkArtworkTest(unittest.TestCase):
         expected = {"dark-" + p.stem + ".webp" for p in BUNDLE.glob("wordmark-*.png")}
         self.assertEqual({p.name for p in dark_dir.glob("*.webp")}, expected)
         for path in BUNDLE.glob("wordmark-*.png"):
-            with self.subTest(asset=path.name), Image.open(path) as light, \
-                    Image.open(dark_dir / ("dark-" + path.stem + ".webp")) as dark:
+            dark_path = dark_dir / ("dark-" + path.stem + ".webp")
+            master = REPO / "docs/ui/brand-assets/dark-color-masters" / dark_path.name
+            original = master if master.exists() else dark_path
+            with self.subTest(asset=path.name), Image.open(path) as light, Image.open(original) as dark:
                 self.assertEqual(dark.size, light.size)
                 brand = path.stem.removeprefix("wordmark-")
                 if brand in variants:
-                    dark_path = dark_dir / ("dark-" + path.stem + ".webp")
-                    self.assertEqual(hashlib.sha256(dark_path.read_bytes()).hexdigest(), variants[brand]["sha256"])
+                    self.assertEqual(hashlib.sha256(original.read_bytes()).hexdigest(), variants[brand]["sha256"])
                     visible = dark.getchannel("A").point(lambda a: 255 if a >= 128 else 0)
                     left, top, right, bottom = visible.getbbox()
                     self.assertGreater(min(left, top, dark.width - right, dark.height - bottom), 0)
@@ -83,6 +84,60 @@ class StationWordmarkArtworkTest(unittest.TestCase):
 
                 diff = ImageChops.difference(on_white(light), on_white(dark))
                 self.assertLess(sum(diff.tobytes()) / (light.width * light.height * 3), 0.25)
+
+    def test_shipped_white_lettering_matches_the_chevron_cutoff_on_both_cards(self):
+        sys.path.insert(0, str(REPO / "scripts/brand-assets"))
+        try:
+            from applyDarkWordmarkContrast import (BUNDLE, CHEVRON, DOCS, MASTERS, lettering_contrast,
+                                                   qualifies, white_lettering)
+        finally:
+            sys.path.pop(0)
+        published = json.loads((DOCS / "dark-wordmark-sources.json").read_text())
+        reviews = json.loads((DOCS / "dark-lettering-colors.json").read_text())
+        with Image.open(MASTERS / f"dark-wordmark-{CHEVRON}.webp") as chevron:
+            cutoff = lettering_contrast(chevron, False, {})
+        self.assertAlmostEqual(cutoff[0], 2.00, delta=0.02)
+        self.assertAlmostEqual(cutoff[1], 2.59, delta=0.02)
+        self.assertTrue(qualifies(cutoff, cutoff))
+        self.assertFalse(qualifies((cutoff[0] + 0.01, cutoff[1] + 0.01), cutoff))
+        self.assertTrue(qualifies((cutoff[0] + 0.01, cutoff[1] - 0.01), cutoff))
+
+        for path in BUNDLE.glob("*.webp"):
+            brand = path.stem.removeprefix("dark-wordmark-")
+            master = MASTERS / path.name
+            review = reviews.get(brand, {})
+            with self.subTest(brand=brand), Image.open(master if master.exists() else path) as source:
+                selected = qualifies(lettering_contrast(source, brand in published, review), cutoff)
+                self.assertEqual(selected, master.exists())
+                if selected:
+                    with Image.open(path) as shipped:
+                        expected = white_lettering(source, review)
+                        self.assertEqual(shipped.size, source.size)
+                        self.assertEqual(shipped.getchannel("A").tobytes(), expected.getchannel("A").tobytes())
+                        pixels = np.asarray(shipped)
+                        visible = pixels[:, :, 3] >= 128
+                        self.assertGreater(visible.sum(), 0)
+                        self.assertTrue(np.all(pixels[visible, :3] == 255))
+                        self.assertFalse(visible[0].any() or visible[-1].any())
+                        self.assertFalse(visible[:, 0].any() or visible[:, -1].any())
+
+    def test_white_chevron_keeps_the_openings_and_removes_the_old_rim(self):
+        from scipy import ndimage
+        name = "dark-wordmark-q319642.webp"
+        with Image.open(REPO / "docs/ui/brand-assets/dark-color-masters" / name) as original, \
+                Image.open(BUNDLE.with_name("StationWordmarksDark") / name) as white:
+            colored = np.asarray(original)
+            alpha = np.asarray(white.getchannel("A"))
+            blue = (colored[:, :, 0] < 32) & (colored[:, :, 2] > 128) & (colored[:, :, 3] >= 240)
+            self.assertGreater(blue.sum(), 100)
+            self.assertGreater(np.mean(alpha[blue] >= 240), 0.97)
+            trim = (colored[:, :, :3].min(axis=2) >= 250) & (colored[:, :, 3] >= 240)
+            self.assertGreater(trim.sum(), 100)
+            self.assertGreater(np.mean(alpha[trim] < 32), 0.99)
+            # The e and o each enclose one transparent counter.
+            visible = alpha >= 128
+            self.assertEqual(ndimage.label(visible)[1], 7)
+            self.assertEqual(ndimage.label(ndimage.binary_fill_holes(visible) & ~visible)[1], 2)
 
     def test_reverse_artwork_fits_the_light_ink_and_keeps_its_palette_and_holes(self):
         sys.path.insert(0, str(REPO / "scripts/brand-assets"))

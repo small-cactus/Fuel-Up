@@ -1,0 +1,187 @@
+{
+  "brand-aloha": {
+    "brand": "Aloha",
+    "fillColors": [
+      "21496b",
+      "66b846"
+    ]
+  },
+  "brand-dodge-s-store": {
+    "brand": "Dodge's Store",
+    "fillColors": [
+      "8e191c",
+      "e79b20"
+    ]
+  },
+  "brand-double-quick": {
+    "brand": "Double Quick",
+    "letterColor": "ffffff"
+  },
+  "brand-fastrip": {
+    "brand": "Fastrip",
+    "letterColor": "c71313"
+  },
+  "brand-gm-oil": {
+    "brand": "G&M",
+    "letterColor": "fffd22"
+  },
+  "brand-jetz": {
+    "brand": "Jetz",
+    "letterColor": "231f20",
+    "fillColors": [
+      "231f20"
+    ]
+  },
+  "brand-jiffi-stop": {
+    "brand": "Jiffi Stop",
+    "letterColor": "ffffff"
+  },
+  "brand-lassus-handy-dandy": {
+    "brand": "Lassus Handy Dandy",
+    "letterColor": "ffffff"
+  },
+  "brand-oasis-stop-n-go": {
+    "brand": "Oasis Stop 'N Go",
+    "letterColor": "ffffff"
+  },
+  "brand-roadrunner-markets": {
+    "brand": "Roadrunner Markets",
+    "letterColor": "ffffff"
+  },
+  "brand-stars-stripes-travel-center": {
+    "brand": "Stars & Stripes Travel Center",
+    "letterColor": "ffffff"
+  },
+  "brand-usa-gasoline": {
+    "brand": "USA Gasoline",
+    "letterColor": "ff0000"
+  },
+  "q103882231": {
+    "brand": "Flyers",
+    "letterColor": "231f20"
+  },
+  "q108809024": {
+    "brand": "Dash In",
+    "letterColor": "2b2d2b",
+    "fillColors": [
+      "2b2d2b",
+      "fb8628"
+    ]
+  },
+  "q109338068": {
+    "brand": "Astro",
+    "fillColors": [
+      "3d4697"
+    ]
+  },
+  "q109826132": {
+    "brand": "Good2Go",
+    "letterColor": "202d3c"
+  },
+  "q110209230": {
+    "brand": "CEFCO",
+    "letterColor": "e31f1c"
+  },
+  "q110311797": {
+    "brand": "Alta Convenience",
+    "letterColor": "191516"
+  },
+  "q111698565": {
+    "brand": "Duchess",
+    "letterColor": "30343c"
+  },
+  "q114570150": {
+    "brand": "Rhodes 101",
+    "letterColor": "000000",
+    "fillColors": [
+      "000000",
+      "ed2a26"
+    ]
+  },
+  "q120637476": {
+    "brand": "Nouria",
+    "letterColor": "ffffff"
+  },
+  "q139631383": {
+    "brand": "Duck Thru",
+    "letterColor": "253d48",
+    "fillColors": [
+      "253d48",
+      "e7a538"
+    ]
+  },
+  "q1508234": {
+    "brand": "Safeway",
+    "letterColor": "252422"
+  },
+  "q1656230": {
+    "brand": "Phillips 66",
+    "letterColor": "ffffff"
+  },
+  "q329347": {
+    "brand": "Lukoil",
+    "letterColor": "231f20"
+  },
+  "q5127157": {
+    "brand": "Clark",
+    "letterColor": "ffffff"
+  },
+  "q5617505": {
+    "brand": "Gulf",
+    "letterColor": "002776",
+    "fillColors": [
+      "002776"
+    ]
+  },
+  "q56276328": {
+    "brand": "Huck's",
+    "letterColor": "494848"
+  },
+  "q62127191": {
+    "brand": "Cenex",
+    "letterColor": "ffffff"
+  },
+  "q66134834": {
+    "brand": "Quality Mart",
+    "letterColor": "2b3643",
+    "fillColors": [
+      "2b3643",
+      "d91d26"
+    ]
+  },
+  "q7242560": {
+    "brand": "Price Rite",
+    "letterColor": "00477f"
+  },
+  "q7271953": {
+    "brand": "QuikTrip",
+    "letterColor": "040505"
+  },
+  "q7339377": {
+    "brand": "Road Ranger",
+    "fillColors": [
+      "172e51",
+      "cb0f22"
+    ]
+  },
+  "q735942": {
+    "brand": "RaceTrac",
+    "letterColor": "ffffff"
+  },
+  "q7427972": {
+    "brand": "Save-a-Lot",
+    "letterColor": "ffffff"
+  },
+  "q7615690": {
+    "brand": "Stewart's Shops",
+    "letterColor": "a41e34"
+  },
+  "q7979844": {
+    "brand": "Weigel's",
+    "letterColor": "000000"
+  },
+  "q867662": {
+    "brand": "Esso",
+    "letterColor": "da0013"
+  }
+}
