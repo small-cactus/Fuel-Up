@@ -2,6 +2,7 @@ import AppKit
 import CoreGraphics
 import CoreText
 import Foundation
+import Quartz
 
 struct SlideTheme {
     let key: String
@@ -23,41 +24,43 @@ struct SlideCopy {
     let subtitle: String
 }
 
+// Lighter, brighter, additive-luminous palettes engineered to dominate App Store Search
+// against green/blue/white gas-app competitors while matching Fuel Up's solar-orange icon.
 let themes: [SlideTheme] = [
     SlideTheme(
         key: "01-nearby", rawName: "01-nearby",
-        bgTop: "#042B24", bgBottom: "#125C42", glowHex: "#44E5A0", glowAlpha: 0.24,
-        inkHex: "#FFFFFF", accentHex: "#B8F784", subAlpha: 0.86,
+        bgTop: "#FF6B14", bgBottom: "#FFD15C", glowHex: "#FFF0A8", glowAlpha: 0.50,
+        inkHex: "#FFFFFF", accentHex: "#FFF5C2", subAlpha: 0.95,
         closeCrop: false, isDarkBackdrop: true
     ),
     SlideTheme(
         key: "02-trends", rawName: "02-trends",
-        bgTop: "#E7F6F1", bgBottom: "#C3E9DC", glowHex: "#FFFFFF", glowAlpha: 0.60,
-        inkHex: "#0B2A22", accentHex: "#0D7A56", subAlpha: 0.78,
+        bgTop: "#F2FBF8", bgBottom: "#D6F2E7", glowHex: "#FFFFFF", glowAlpha: 0.72,
+        inkHex: "#0B2D24", accentHex: "#0D835B", subAlpha: 0.80,
         closeCrop: true, isDarkBackdrop: false
     ),
     SlideTheme(
         key: "03-e85", rawName: "03-e85",
-        bgTop: "#FFE388", bgBottom: "#F4BC41", glowHex: "#FFF5CC", glowAlpha: 0.55,
-        inkHex: "#241B0B", accentHex: "#724607", subAlpha: 0.80,
+        bgTop: "#FFF3BC", bgBottom: "#FFE07A", glowHex: "#FFFCEB", glowAlpha: 0.68,
+        inkHex: "#2A1F0B", accentHex: "#875307", subAlpha: 0.82,
         closeCrop: false, isDarkBackdrop: false
     ),
     SlideTheme(
         key: "04-alerts", rawName: "04-alerts",
-        bgTop: "#E5F1FF", bgBottom: "#C1DEFF", glowHex: "#FFFFFF", glowAlpha: 0.65,
-        inkHex: "#0D213B", accentHex: "#0066E6", subAlpha: 0.78,
+        bgTop: "#EFF6FF", bgBottom: "#D4E8FF", glowHex: "#FFFFFF", glowAlpha: 0.74,
+        inkHex: "#0D2340", accentHex: "#006EE6", subAlpha: 0.80,
         closeCrop: false, isDarkBackdrop: false
     ),
     SlideTheme(
         key: "05-highway", rawName: "05-highway",
-        bgTop: "#0E1B2E", bgBottom: "#1E3D64", glowHex: "#5BC4FF", glowAlpha: 0.22,
-        inkHex: "#FFFFFF", accentHex: "#7FD4FF", subAlpha: 0.86,
+        bgTop: "#2270E0", bgBottom: "#5EB6FF", glowHex: "#B5EEFF", glowAlpha: 0.44,
+        inkHex: "#FFFFFF", accentHex: "#DCF6FF", subAlpha: 0.94,
         closeCrop: false, isDarkBackdrop: true
     ),
     SlideTheme(
         key: "06-brands", rawName: "04-brands",
-        bgTop: "#EFEAFC", bgBottom: "#D7CBF6", glowHex: "#FFFFFF", glowAlpha: 0.62,
-        inkHex: "#241A3D", accentHex: "#5E3BA6", subAlpha: 0.78,
+        bgTop: "#F6F2FE", bgBottom: "#E3D9FA", glowHex: "#FFFFFF", glowAlpha: 0.72,
+        inkHex: "#261B42", accentHex: "#6640B5", subAlpha: 0.80,
         closeCrop: true, isDarkBackdrop: false
     ),
 ]
@@ -126,10 +129,53 @@ let allLocales = ["en-US", "es-MX", "fr-FR", "vi", "zh-Hans", "zh-Hant"]
 let targets: [ExportTarget] = [
     ExportTarget(name: "iphone-large", width: 1320, height: 2868, isTablet: false, locales: allLocales),
     ExportTarget(name: "ipad", width: 2064, height: 2752, isTablet: true, locales: allLocales),
-    // Keep existing en-US secondary display sets cleanly updated too:
     ExportTarget(name: "iphone-medium", width: 1206, height: 2622, isTablet: false, locales: ["en-US"]),
     ExportTarget(name: "iphone-compact", width: 1080, height: 2340, isTablet: false, locales: ["en-US"]),
 ]
+
+// Official Apple DeviceKit & CoreSimulator vector hardware chrome assets
+enum AppleHardware {
+    static let phoneChromeDir = "/Library/Developer/DeviceKit/Chrome/phone11.devicechrome/Contents/Resources"
+    static let phoneCompositePDF = loadPDF("\(phoneChromeDir)/PhoneComposite.pdf")
+    static let muteBtnPDF = loadPDF("\(phoneChromeDir)/Mute BTN.pdf")
+    static let volBtnPDF = loadPDF("\(phoneChromeDir)/Vol BTN.pdf")
+    static let powerBtnPDF = loadPDF("\(phoneChromeDir)/X_Power BTN.pdf")
+    static let phoneDisplayMaskPDF = loadPDF("/Library/Developer/CoreSimulator/Profiles/DeviceTypes/iPhone 17 Pro.simdevicetype/Contents/Resources/4E5532ED-1470-47D1-BDF4-7AA90C26957A.pdf")
+    static let ipadDisplayMaskPDF = loadPDF("/Library/Developer/CoreSimulator/Profiles/DeviceTypes/iPad Pro 13-inch (M5).simdevicetype/Contents/Resources/75FF89F9-07DA-41E1-B66E-9AC4AF726865.pdf")
+
+    static func loadPDF(_ path: String) -> CGPDFPage {
+        guard let doc = CGPDFDocument(URL(fileURLWithPath: path) as CFURL),
+              let page = doc.page(at: 1) else {
+            fatalError("Missing official Apple hardware asset: \(path)")
+        }
+        return page
+    }
+
+    static func rasterizeMask(_ page: CGPDFPage, width: Int, height: Int) -> CGImage {
+        let cs = CGColorSpaceCreateDeviceGray()
+        let ctx = CGContext(
+            data: nil, width: width, height: height,
+            bitsPerComponent: 8, bytesPerRow: 0, space: cs,
+            bitmapInfo: CGImageAlphaInfo.none.rawValue
+        )!
+        // Fill white (transparent in clip mask) then draw Apple's black screen region
+        ctx.setFillColor(gray: 0.0, alpha: 1.0)
+        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        // Apple's framebufferMask PDF paints black inside the visible screen area;
+        // draw it into an alpha bitmap first, then extract alpha as our white-inside mask.
+        let rgbaCS = CGColorSpace(name: CGColorSpace.sRGB)!
+        let alphaCtx = CGContext(
+            data: nil, width: width, height: height,
+            bitsPerComponent: 8, bytesPerRow: 0, space: rgbaCS,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        alphaCtx.clear(CGRect(x: 0, y: 0, width: width, height: height))
+        let box = page.getBoxRect(.mediaBox)
+        alphaCtx.scaleBy(x: CGFloat(width) / box.width, y: CGFloat(height) / box.height)
+        alphaCtx.drawPDFPage(page)
+        return alphaCtx.makeImage()!
+    }
+}
 
 func colorFromHex(_ hex: String, alpha: CGFloat = 1.0) -> NSColor {
     let cleaned = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
@@ -176,7 +222,6 @@ func drawCenteredLine(_ attr: NSAttributedString, centerX: CGFloat, topY: CGFloa
     var descent: CGFloat = 0
     var leading: CGFloat = 0
     let width = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, &leading))
-    // Convert top-down topY to CoreGraphics bottom-up baseline Y
     let baselineY = canvasHeight - topY - ascent
     ctx.saveGState()
     ctx.textMatrix = .identity
@@ -207,11 +252,19 @@ func saveOpaquePNG(_ cgImage: CGImage, to url: URL) {
     try! png.write(to: url)
 }
 
+func drawPDF(_ page: CGPDFPage, in rect: CGRect, ctx: CGContext) {
+    let box = page.getBoxRect(.mediaBox)
+    ctx.saveGState()
+    ctx.translateBy(x: rect.origin.x, y: rect.origin.y)
+    ctx.scaleBy(x: rect.width / box.width, y: rect.height / box.height)
+    ctx.drawPDFPage(page)
+    ctx.restoreGState()
+}
+
 func renderSlide(root: URL, target: ExportTarget, locale: String, theme: SlideTheme) -> URL {
     guard let copy = localeCopy[locale]?[theme.key] else {
         fatalError("Missing copy for \(locale) / \(theme.key)")
     }
-    // Enforce zero em dashes / en dashes programmatically
     for s in [copy.line1, copy.line2, copy.subtitle] {
         assert(!s.contains("—") && !s.contains("–"), "Dash detected in \(locale)/\(theme.key): \(s)")
     }
@@ -223,7 +276,6 @@ func renderSlide(root: URL, target: ExportTarget, locale: String, theme: SlideTh
     func px(_ n: CGFloat) -> CGFloat { (n * unit).rounded() }
 
     let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
-    // Opaque RGB bitmap (no alpha channel — required by App Store Connect!)
     guard let ctx = CGContext(
         data: nil,
         width: target.width,
@@ -240,23 +292,26 @@ func renderSlide(root: URL, target: ExportTarget, locale: String, theme: SlideTh
     ctx.setShouldAntialias(true)
     ctx.setShouldSmoothFonts(true)
 
-    // 1. Rich editorial vertical gradient backdrop
+    // 1. Lighter, luminous editorial gradient backdrop
     let topCol = colorFromHex(theme.bgTop).cgColor
     let botCol = colorFromHex(theme.bgBottom).cgColor
     if let grad = CGGradient(colorsSpace: colorSpace, colors: [topCol, botCol] as CFArray, locations: [0.0, 1.0]) {
         ctx.drawLinearGradient(grad, start: CGPoint(x: w / 2, y: h), end: CGPoint(x: w / 2, y: 0), options: [])
     }
 
-    // 2. Soft studio radial ambient bloom behind the upper device
-    let glowCenter = CGPoint(x: w * 0.50, y: h * (tablet ? 0.50 : 0.48))
-    let glowRadius = w * (tablet ? 0.62 : 0.78)
+    // 2. Additive studio radial light blooms (.screen blend mode) behind the device
+    ctx.saveGState()
+    ctx.setBlendMode(.screen)
+    let glowCenter = CGPoint(x: w * 0.50, y: h * (tablet ? 0.50 : 0.52))
+    let glowRadius = w * (tablet ? 0.68 : 0.85)
     let glowStart = colorFromHex(theme.glowHex, alpha: theme.glowAlpha).cgColor
     let glowEnd = colorFromHex(theme.glowHex, alpha: 0.0).cgColor
     if let radial = CGGradient(colorsSpace: colorSpace, colors: [glowStart, glowEnd] as CFArray, locations: [0.0, 1.0]) {
         ctx.drawRadialGradient(radial, startCenter: glowCenter, startRadius: 0, endCenter: glowCenter, endRadius: glowRadius, options: [.drawsAfterEndLocation])
     }
+    ctx.restoreGState()
 
-    // 3. Editorial SF Pro Rounded Typography (shrinks cleanly to fit any locale!)
+    // 3. Editorial SF Pro Rounded Typography
     let isCJK = locale.hasPrefix("zh")
     var titleSize = px(tablet ? (isCJK ? 136 : 146) : (isCJK ? 118 : 132))
     let maxTitleWidth = w * 0.90
@@ -295,115 +350,169 @@ func renderSlide(root: URL, target: ExportTarget, locale: String, theme: SlideTh
     let subY = topY + lineStep + (titleSize * 1.16).rounded() + px(tablet ? 14 : 16)
     drawCenteredLine(subAttr, centerX: w / 2, topY: subY, canvasHeight: h, in: ctx)
 
-    // 4. Device Geometry
+    // 4. Official Apple Hardware Frame Geometry
     let rawURL = root.appendingPathComponent("raw/\(tablet ? "ipad" : "iphone")/\(theme.rawName).png")
     let rawImage = loadCGImage(at: rawURL)
     let rawW = CGFloat(rawImage.width)
     let rawH = CGFloat(rawImage.height)
 
-    let screenTopY = subY + px(tablet ? 116 : 122)
-    let bezel = px(tablet ? 20 : 16)
-    let rim = max(2, px(tablet ? 4 : 3))
-    let sw: CGFloat
-    if theme.closeCrop {
-        sw = (w * (tablet ? 0.90 : 0.91)).rounded()
-    } else {
-        let maxW = (w * (tablet ? 0.87 : 0.87)).rounded()
-        let availH = h - screenTopY - px(tablet ? 68 : 66)
-        let fitW = (availH * rawW / rawH).rounded()
-        sw = min(maxW, fitW)
-    }
-    let sh = (sw * rawH / rawW).rounded()
-    let sx = ((w - sw) / 2.0).rounded()
-    let screenCorner = (sw * (tablet ? 0.036 : 0.122)).rounded()
+    let deviceTopY = subY + px(tablet ? 96 : 104)
 
-    let screenRectTop = CGRect(x: sx, y: screenTopY, width: sw, height: sh)
-    let bezelRectTop = screenRectTop.insetBy(dx: -bezel, dy: -bezel)
-    let outerRectTop = bezelRectTop.insetBy(dx: -rim, dy: -rim)
-
-    let screenRectCG = cgRectFromTop(screenRectTop, canvasHeight: h)
-    let bezelRectCG = cgRectFromTop(bezelRectTop, canvasHeight: h)
-    let outerRectCG = cgRectFromTop(outerRectTop, canvasHeight: h)
-
-    let bezelCorner = screenCorner + bezel
-    let outerCorner = bezelCorner + rim
-
-    // 5. Two-Stage Studio Drop Shadow (ambient + grounded contact)
-    let shadowColor = theme.isDarkBackdrop
-        ? NSColor(srgbRed: 0.0, green: 0.04, blue: 0.06, alpha: 0.56).cgColor
-        : NSColor(srgbRed: 0.06, green: 0.12, blue: 0.14, alpha: 0.24).cgColor
-    let contactColor = theme.isDarkBackdrop
-        ? NSColor(srgbRed: 0.0, green: 0.02, blue: 0.04, alpha: 0.42).cgColor
-        : NSColor(srgbRed: 0.05, green: 0.10, blue: 0.12, alpha: 0.16).cgColor
-
-    let outerPath = CGPath(roundedRect: outerRectCG, cornerWidth: outerCorner, cornerHeight: outerCorner, transform: nil)
-    ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -px(36)), blur: px(68), color: shadowColor)
-    ctx.setFillColor(colorFromHex("#141716").cgColor)
-    ctx.addPath(outerPath)
-    ctx.fillPath()
-    ctx.restoreGState()
-
-    ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -px(10)), blur: px(20), color: contactColor)
-    ctx.setFillColor(colorFromHex("#141716").cgColor)
-    ctx.addPath(outerPath)
-    ctx.fillPath()
-    ctx.restoreGState()
-
-    // 6. Photorealistic Brushed Titanium Metallic Outer Rim
-    ctx.saveGState()
-    ctx.addPath(outerPath)
-    ctx.clip()
-    let rimTop = colorFromHex(theme.isDarkBackdrop ? "#8E9994" : "#7E8683").cgColor
-    let rimMid = colorFromHex("#454C49").cgColor
-    let rimBot = colorFromHex("#252A28").cgColor
-    if let rimGrad = CGGradient(colorsSpace: colorSpace, colors: [rimTop, rimMid, rimBot] as CFArray, locations: [0.0, 0.45, 1.0]) {
-        ctx.drawLinearGradient(
-            rimGrad,
-            start: CGPoint(x: outerRectCG.midX, y: outerRectCG.maxY),
-            end: CGPoint(x: outerRectCG.midX, y: outerRectCG.minY),
-            options: []
-        )
-    }
-    ctx.restoreGState()
-
-    // 7. Deep Obsidian Inner Bezel
-    let bezelPath = CGPath(roundedRect: bezelRectCG, cornerWidth: bezelCorner, cornerHeight: bezelCorner, transform: nil)
-    ctx.saveGState()
-    ctx.addPath(bezelPath)
-    ctx.setFillColor(colorFromHex("#0F1211").cgColor)
-    ctx.fillPath()
-    ctx.restoreGState()
-
-    // 8. Clipped Genuine App Screen Capture
-    let screenPath = CGPath(roundedRect: screenRectCG, cornerWidth: screenCorner, cornerHeight: screenCorner, transform: nil)
-    ctx.saveGState()
-    ctx.addPath(screenPath)
-    ctx.clip()
-    ctx.draw(rawImage, in: screenRectCG)
-
-    // Consistent crisp iPhone hardware Dynamic Island capsule across all iPhone captures
     if !tablet {
-        let diW = (sw * 0.308).rounded()
-        let diH = (sw * 0.088).rounded()
-        let diTopY = screenTopY + (sw * 0.030).rounded()
-        let diRectTop = CGRect(x: sx + (sw - diW) / 2.0, y: diTopY, width: diW, height: diH)
-        let diRectCG = cgRectFromTop(diRectTop, canvasHeight: h)
+        // Exact Apple phone11.devicechrome proportions:
+        // PhoneComposite.pdf = 436 x 908, screen inset = 18 on all 4 sides => screen = 400 x 872
+        let bezelRatio: CGFloat = 18.0 / 400.0 // 4.5% exact Apple iPhone 17 Pro hardware bezel
+        let sw: CGFloat
+        if theme.closeCrop {
+            sw = (w * 0.875).rounded()
+        } else {
+            let maxOuterW = w * 0.90
+            let maxSW = maxOuterW / (1.0 + 2.0 * bezelRatio)
+            let availOuterH = h - deviceTopY - px(52)
+            let fitSW = availOuterH / ((rawH / rawW) + 2.0 * bezelRatio)
+            sw = min(maxSW, fitSW).rounded()
+        }
+        let sh = (sw * rawH / rawW).rounded()
+        let bezel = (sw * bezelRatio).rounded()
+        let outerW = sw + 2.0 * bezel
+        let outerH = sh + 2.0 * bezel
+        let outerX = ((w - outerW) / 2.0).rounded()
+        let outerY = deviceTopY
+        let sx = outerX + bezel
+        let sy = outerY + bezel
+
+        let outerRectCG = cgRectFromTop(CGRect(x: outerX, y: outerY, width: outerW, height: outerH), canvasHeight: h)
+        let screenRectTop = CGRect(x: sx, y: sy, width: sw, height: sh)
+        let screenRectCG = cgRectFromTop(screenRectTop, canvasHeight: h)
+
+        // Side hardware buttons using exact phone11 chrome.json coordinates (scale = outerW / 436)
+        let chromeScale = outerW / 436.0
+        let btnW = (16.0 * chromeScale).rounded()
+        let actionBtnRect = cgRectFromTop(
+            CGRect(x: outerX - (3.5 * chromeScale), y: outerY + 160.0 * chromeScale, width: btnW, height: 34.0 * chromeScale),
+            canvasHeight: h
+        )
+        let volUpRect = cgRectFromTop(
+            CGRect(x: outerX - (3.5 * chromeScale), y: outerY + 221.0 * chromeScale, width: btnW, height: 64.0 * chromeScale),
+            canvasHeight: h
+        )
+        let volDownRect = cgRectFromTop(
+            CGRect(x: outerX - (3.5 * chromeScale), y: outerY + 300.0 * chromeScale, width: btnW, height: 64.0 * chromeScale),
+            canvasHeight: h
+        )
+        let powerRect = cgRectFromTop(
+            CGRect(x: outerX + outerW - btnW + (3.5 * chromeScale), y: outerY + 262.0 * chromeScale, width: btnW, height: 101.0 * chromeScale),
+            canvasHeight: h
+        )
+
+        // Draw side buttons behind the chassis
+        drawPDF(AppleHardware.muteBtnPDF, in: actionBtnRect, ctx: ctx)
+        drawPDF(AppleHardware.volBtnPDF, in: volUpRect, ctx: ctx)
+        drawPDF(AppleHardware.volBtnPDF, in: volDownRect, ctx: ctx)
+        drawPDF(AppleHardware.powerBtnPDF, in: powerRect, ctx: ctx)
+
+        // Studio drop shadow cast directly by Apple's exact PhoneComposite.pdf silhouette
+        let shadowColor = theme.isDarkBackdrop
+            ? NSColor(srgbRed: 0.0, green: 0.06, blue: 0.08, alpha: 0.36).cgColor
+            : NSColor(srgbRed: 0.06, green: 0.12, blue: 0.16, alpha: 0.22).cgColor
+        ctx.saveGState()
+        ctx.setShadow(offset: CGSize(width: 0, height: -px(30)), blur: px(58), color: shadowColor)
+        drawPDF(AppleHardware.phoneCompositePDF, in: outerRectCG, ctx: ctx)
+        ctx.restoreGState()
+
+        // Crisp second contact pass for grounded weight
+        let contactColor = theme.isDarkBackdrop
+            ? NSColor(srgbRed: 0.0, green: 0.04, blue: 0.06, alpha: 0.28).cgColor
+            : NSColor(srgbRed: 0.05, green: 0.10, blue: 0.14, alpha: 0.14).cgColor
+        ctx.saveGState()
+        ctx.setShadow(offset: CGSize(width: 0, height: -px(8)), blur: px(16), color: contactColor)
+        drawPDF(AppleHardware.phoneCompositePDF, in: outerRectCG, ctx: ctx)
+        ctx.restoreGState()
+
+        // Mask the live app capture using Apple's exact iPhone 17 Pro continuous squircle mask PDF
+        let maskImg = AppleHardware.rasterizeMask(AppleHardware.phoneDisplayMaskPDF, width: Int(sw), height: Int(sh))
+        ctx.saveGState()
+        ctx.clip(to: screenRectCG, mask: maskImg)
+        ctx.draw(rawImage, in: screenRectCG)
+
+        // Exact iPhone 17 Pro Dynamic Island (matches raw 02-trends/03-e85/04-brands 1:1 with zero fat overhang)
+        let diW = (sw * 0.310).rounded()
+        let diH = (sw * 0.090).rounded()
+        let diTopY = sy + (sw * 0.034).rounded()
+        let diRectCG = cgRectFromTop(CGRect(x: sx + (sw - diW) / 2.0, y: diTopY, width: diW, height: diH), canvasHeight: h)
         let diPath = CGPath(roundedRect: diRectCG, cornerWidth: diH / 2.0, cornerHeight: diH / 2.0, transform: nil)
         ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
         ctx.addPath(diPath)
         ctx.fillPath()
-    }
-    ctx.restoreGState()
+        ctx.restoreGState()
+    } else {
+        // Exact iPad Pro 13-inch proportions (tablet5.devicechrome: 46pt bezel around 1032pt display = 4.45%)
+        let bezelRatio: CGFloat = 0.036
+        let sw: CGFloat
+        if theme.closeCrop {
+            sw = (w * 0.86).rounded()
+        } else {
+            let maxOuterW = w * 0.89
+            let maxSW = maxOuterW / (1.0 + 2.0 * bezelRatio)
+            let availOuterH = h - deviceTopY - px(58)
+            let fitSW = availOuterH / ((rawH / rawW) + 2.0 * bezelRatio)
+            sw = min(maxSW, fitSW).rounded()
+        }
+        let sh = (sw * rawH / rawW).rounded()
+        let bezel = (sw * bezelRatio).rounded()
+        let rim = max(3, px(4))
+        let outerW = sw + 2.0 * bezel
+        let outerH = sh + 2.0 * bezel
+        let outerX = ((w - outerW) / 2.0).rounded()
+        let outerY = deviceTopY
+        let sx = outerX + bezel
+        let sy = outerY + bezel
 
-    // Subtle inner specular glass edge catchlight
-    ctx.saveGState()
-    ctx.addPath(screenPath)
-    ctx.setStrokeColor(NSColor(white: 1.0, alpha: 0.14).cgColor)
-    ctx.setLineWidth(max(1, px(1.5)))
-    ctx.strokePath()
-    ctx.restoreGState()
+        let screenRectCG = cgRectFromTop(CGRect(x: sx, y: sy, width: sw, height: sh), canvasHeight: h)
+        let bezelRectCG = cgRectFromTop(CGRect(x: outerX, y: outerY, width: outerW, height: outerH), canvasHeight: h)
+        let outerRectCG = bezelRectCG.insetBy(dx: -rim, dy: -rim)
+
+        let screenCorner = (sw * 0.029).rounded()
+        let bezelCorner = screenCorner + bezel
+        let outerCorner = bezelCorner + rim
+
+        let outerPath = CGPath(roundedRect: outerRectCG, cornerWidth: outerCorner, cornerHeight: outerCorner, transform: nil)
+        let shadowColor = theme.isDarkBackdrop
+            ? NSColor(srgbRed: 0.0, green: 0.06, blue: 0.08, alpha: 0.36).cgColor
+            : NSColor(srgbRed: 0.06, green: 0.12, blue: 0.16, alpha: 0.22).cgColor
+        ctx.saveGState()
+        ctx.setShadow(offset: CGSize(width: 0, height: -px(30)), blur: px(58), color: shadowColor)
+        ctx.setFillColor(colorFromHex("#111315").cgColor)
+        ctx.addPath(outerPath)
+        ctx.fillPath()
+        ctx.restoreGState()
+
+        // Brushed aluminum outer rim
+        ctx.saveGState()
+        ctx.addPath(outerPath)
+        ctx.clip()
+        let rimTop = colorFromHex("#92989B").cgColor
+        let rimBot = colorFromHex("#484D50").cgColor
+        if let rimGrad = CGGradient(colorsSpace: colorSpace, colors: [rimTop, rimBot] as CFArray, locations: [0.0, 1.0]) {
+            ctx.drawLinearGradient(rimGrad, start: CGPoint(x: outerRectCG.midX, y: outerRectCG.maxY), end: CGPoint(x: outerRectCG.midX, y: outerRectCG.minY), options: [])
+        }
+        ctx.restoreGState()
+
+        // Black iPad Pro bezel
+        let bezelPath = CGPath(roundedRect: bezelRectCG, cornerWidth: bezelCorner, cornerHeight: bezelCorner, transform: nil)
+        ctx.saveGState()
+        ctx.addPath(bezelPath)
+        ctx.setFillColor(colorFromHex("#0D0F10").cgColor)
+        ctx.fillPath()
+        ctx.restoreGState()
+
+        // Mask the live iPad capture with Apple's exact iPad Pro 13-inch display mask PDF
+        let maskImg = AppleHardware.rasterizeMask(AppleHardware.ipadDisplayMaskPDF, width: Int(sw), height: Int(sh))
+        ctx.saveGState()
+        ctx.clip(to: screenRectCG, mask: maskImg)
+        ctx.draw(rawImage, in: screenRectCG)
+        ctx.restoreGState()
+    }
 
     guard let result = ctx.makeImage() else {
         fatalError("Failed to create output image")
