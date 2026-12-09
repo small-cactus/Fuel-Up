@@ -1060,7 +1060,7 @@ test('install-count and dashboard enforce DASHBOARD_SECRET auth, deduplicate ins
   assert.equal(htmlRes.status, 200);
   assert.match(htmlRes.headers.get('content-type') || '', /text\/html/);
   const html = await htmlRes.text();
-  assert.match(html, /New installs/);
+  assert.match(html, /New Installs/);
 
   // Verify /v1/dashboard with cookie aggregates stats + hourlySeries
   resetTelemetryRateLimitsForTest();

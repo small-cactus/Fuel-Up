@@ -112,8 +112,8 @@ export function renderLoginHtml({ error = false } = {}) {
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       height: 100%;
-      background: #fafafa;
-      color: #18181b;
+      background: #ffffff;
+      color: #1d1d1f;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
       -webkit-font-smoothing: antialiased;
     }
@@ -126,23 +126,21 @@ export function renderLoginHtml({ error = false } = {}) {
     .panel {
       width: 100%;
       max-width: 340px;
-      background: #ffffff;
-      border: 1px solid rgba(0, 0, 0, 0.08);
-      border-radius: 14px;
+      background: #f5f5f7;
+      border-radius: 16px;
       padding: 28px 24px 24px;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 8px 24px rgba(0, 0, 0, 0.04);
     }
     .head {
       display: flex;
       align-items: center;
       gap: 10px;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
     .mark {
       width: 28px;
       height: 28px;
       border-radius: 7px;
-      background: linear-gradient(145deg, #ff7a18 0%, #ea580c 100%);
+      background: linear-gradient(145deg, #ffba08 0%, #f45d01 100%);
       color: #fff;
       font-weight: 700;
       font-size: 14px;
@@ -150,10 +148,10 @@ export function renderLoginHtml({ error = false } = {}) {
       place-items: center;
     }
     h1 {
-      font-size: 16px;
-      font-weight: 600;
-      letter-spacing: -0.015em;
-      color: #18181b;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #1d1d1f;
     }
     form {
       display: flex;
@@ -165,34 +163,34 @@ export function renderLoginHtml({ error = false } = {}) {
       height: 40px;
       padding: 0 12px;
       border-radius: 9px;
-      border: 1px solid #d4d4d8;
+      border: 1px solid rgba(0, 0, 0, 0.14);
       background: #ffffff;
-      color: #18181b;
+      color: #1d1d1f;
       font: inherit;
       font-size: 14px;
       outline: none;
       transition: border-color 140ms ease, box-shadow 140ms ease;
     }
     input:focus {
-      border-color: #18181b;
-      box-shadow: 0 0 0 3px rgba(24, 24, 27, 0.08);
+      border-color: #0071e3;
+      box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.15);
     }
     button {
       height: 40px;
       border: none;
       border-radius: 9px;
-      background: #18181b;
+      background: #0071e3;
       color: #ffffff;
       font: inherit;
       font-size: 14px;
       font-weight: 500;
       cursor: pointer;
-      transition: opacity 140ms ease;
+      transition: background 140ms ease;
     }
-    button:hover { opacity: 0.9; }
+    button:hover { background: #0077ed; }
     .err {
       font-size: 12.5px;
-      color: #dc2626;
+      color: #d70015;
     }
   </style>
 </head>
