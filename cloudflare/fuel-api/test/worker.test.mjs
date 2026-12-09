@@ -1020,5 +1020,57 @@ test('install-count deduplicates baseline IDs, excludes simulators, increments o
   assert.equal(htmlRes.status, 200);
   assert.match(htmlRes.headers.get('content-type') || '', /text\/html/);
   const html = await htmlRes.text();
-  assert.match(html, /Fuel Up 1\.0\.6 Installs/);
+  assert.match(html, /Live Telemetry/);
+  assert.match(html, /New 1\.0\.6 Installs/);
+
+  // Verify /v1/dashboard aggregates stats, splits new vs upgraded, excludes simulators & pre-release
+  resetTelemetryRateLimitsForTest();
+  await r2.put(
+    'telemetry/baseline-install-ids.json',
+    JSON.stringify({
+      ids: [baselineA, baselineB],
+      legacyIds: [baselineA],
+      preReleaseIds: [baselineB],
+      releaseCutoff: '2026-12-09T01:37:37Z',
+    })
+  );
+  const reqEvents = new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/functions/v1/installation-telemetry', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-installation-token': 'c'.repeat(64) },
+    body: JSON.stringify({
+      installationId: newRealId,
+      profile: {
+        appVersion: '1.0.6',
+        isSimulator: false,
+        timeZone: 'America/Chicago',
+        latestPreferences: {
+          fuelGrade: 'diesel',
+          navigationApp: 'google-maps',
+          radiusMiles: 12,
+          membershipCount: 1,
+          priceAlertsEnabled: true,
+          hasCompletedOnboarding: true,
+        },
+      },
+      events: [
+        { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4', kind: 'onboarding_step', payload: JSON.stringify({ screen: 'onboarding/4' }) },
+        { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5', kind: 'onboarding_complete', payload: '{}' },
+        { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa6', kind: 'ui_action', payload: JSON.stringify({ action: 'station_go' }) },
+        { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa7', kind: 'api_fetch_summary', payload: JSON.stringify({ durationMs: 220 }) },
+      ],
+    }),
+  });
+  await handleInstallationTelemetry({ request: reqEvents, env });
+
+  const dashRes = await worker.fetch(new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/v1/dashboard'), env, {});
+  assert.equal(dashRes.status, 200);
+  const dash = await dashRes.json();
+  assert.equal(dash.summary.newInstalls, 1);
+  assert.equal(dash.summary.upgradedUsers, 1);
+  assert.equal(dash.summary.onboardingCompleted, 1);
+  assert.equal(dash.summary.onboardingRatePct, 100);
+  assert.equal(dash.summary.stationGoTrips, 1);
+  assert.equal(dash.summary.avgApiFetchMs, 220);
+  assert.equal(dash.breakdowns.fuelGrade[0].label, 'Diesel');
+  assert.equal(dash.breakdowns.region[0].label, 'Central');
 });

@@ -16,6 +16,7 @@ import {
   handleInstallationTelemetry,
   handleMemberships,
   handlePushToken,
+  handleTelemetryDashboard,
 } from './appEndpoints.mjs';
 import { COUNTER_HTML } from './counterHtml.mjs';
 import { clearRuntimeConfigCache, handleConfig, handleUnifiedHealth } from './config.mjs';
@@ -75,13 +76,24 @@ export default {
         return jsonResponse(stats, { cacheControl: 'no-store' });
       }
 
-      // Live install counter API + ultra-simple HTML page
+      // Live install counter & App Store Connect-style telemetry dashboard
       if (request.method === 'GET' && url.pathname === '/v1/install-count') {
         const counter = await handleInstallCount({ env, cache });
         return jsonResponse(counter, { cacheControl: 'public, max-age=10' });
       }
 
-      if (request.method === 'GET' && (url.pathname === '/counter' || url.pathname === '/counter/')) {
+      if (request.method === 'GET' && url.pathname === '/v1/dashboard') {
+        const dashboard = await handleTelemetryDashboard({ env, cache });
+        return jsonResponse(dashboard, { cacheControl: 'public, max-age=15' });
+      }
+
+      if (
+        request.method === 'GET' &&
+        (url.pathname === '/counter' ||
+          url.pathname === '/counter/' ||
+          url.pathname === '/dashboard' ||
+          url.pathname === '/dashboard/')
+      ) {
         return new Response(COUNTER_HTML, {
           status: 200,
           headers: {

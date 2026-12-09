@@ -152,6 +152,7 @@ async function updateInstallationMetaAtomic({
   incomingProfile,
   incomingPrefs,
   ids,
+  events = [],
   nowIso,
   nowMs,
   initialMeta = null,
@@ -178,6 +179,7 @@ async function updateInstallationMetaAtomic({
     const prevRecent = Array.isArray(meta?.recentEventIds) ? meta.recentEventIds : [];
     const seenSet = new Set(prevRecent);
     const newlyCounted = ids.filter((eid) => !seenSet.has(eid));
+    const newlyCountedSet = new Set(newlyCounted);
     const nextRecent = [...prevRecent, ...newlyCounted].slice(-RECENT_EVENT_ID_LIMIT);
     const mergedPrefs =
       incomingPrefs && Object.keys(incomingPrefs).length
@@ -188,6 +190,71 @@ async function updateInstallationMetaAtomic({
         ? incomingProfile
         : meta?.profile || {};
 
+    const prevStats = meta?.stats && typeof meta.stats === 'object' ? meta.stats : {};
+    const nextStats = {
+      highestOnboardingStep: Number.isFinite(Number(prevStats.highestOnboardingStep))
+        ? Number(prevStats.highestOnboardingStep)
+        : -1,
+      onboardingCompleted: Boolean(
+        prevStats.onboardingCompleted ||
+          mergedPrefs?.hasCompletedOnboarding ||
+          mergedProfile?.latestPreferences?.hasCompletedOnboarding
+      ),
+      stationSelectCount: Number(prevStats.stationSelectCount || 0),
+      stationGoCount: Number(prevStats.stationGoCount || 0),
+      trendsViews: Number(prevStats.trendsViews || 0),
+      priceAlertOpens: Number(prevStats.priceAlertOpens || 0),
+      emptySearches: Number(prevStats.emptySearches || 0),
+      clientErrors: Number(prevStats.clientErrors || 0),
+      apiFetchCount: Number(prevStats.apiFetchCount || 0),
+      apiFetchMsSum: Number(prevStats.apiFetchMsSum || 0),
+      lastApiFetchMs: prevStats.lastApiFetchMs ?? null,
+      corridorFetches: Number(prevStats.corridorFetches || 0),
+    };
+
+    for (const ev of events) {
+      const eid = String(ev?.id || '');
+      if (eid && !newlyCountedSet.has(eid)) continue;
+      let p = ev?.payload;
+      if (typeof p === 'string') {
+        try {
+          p = JSON.parse(p);
+        } catch {
+          p = {};
+        }
+      }
+      p = p && typeof p === 'object' ? p : {};
+      const kind = String(ev?.kind || '');
+      if (kind === 'onboarding_step') {
+        const m = String(p.screen || '').match(/^onboarding\/(\d+)$/);
+        if (m) nextStats.highestOnboardingStep = Math.max(nextStats.highestOnboardingStep, Number(m[1]));
+      } else if (kind === 'onboarding_complete') {
+        nextStats.onboardingCompleted = true;
+        nextStats.highestOnboardingStep = Math.max(nextStats.highestOnboardingStep, 4);
+      } else if (kind === 'ui_action') {
+        if (p.action === 'station_select') nextStats.stationSelectCount += 1;
+        if (p.action === 'station_go') nextStats.stationGoCount += 1;
+      } else if (kind === 'screen_view' && p.screen === '/trends') {
+        nextStats.trendsViews += 1;
+      } else if (kind === 'price_alert_opened') {
+        nextStats.priceAlertOpens += 1;
+      } else if (kind === 'search_empty_state') {
+        nextStats.emptySearches += 1;
+      } else if (kind === 'client_error' || kind === 'onboarding_error') {
+        nextStats.clientErrors += 1;
+      } else if (kind === 'api_fetch_summary') {
+        const ms = Number(p.durationMs);
+        if (Number.isFinite(ms) && ms >= 0 && ms < 60_000) {
+          nextStats.apiFetchCount += 1;
+          nextStats.apiFetchMsSum += Math.round(ms);
+          nextStats.lastApiFetchMs = Math.round(ms);
+        }
+        if (p.endpoint === 'corridor' || p.scope === 'corridor') {
+          nextStats.corridorFetches += 1;
+        }
+      }
+    }
+
     const nextMeta = {
       id,
       tokenHash,
@@ -196,6 +263,7 @@ async function updateInstallationMetaAtomic({
       metaUpdatedAtMs: nowMs,
       profile: mergedProfile,
       latestPreferences: mergedPrefs,
+      stats: nextStats,
       eventCount: Number(meta?.eventCount || 0) + newlyCounted.length,
       recentEventIds: nextRecent,
     };
@@ -357,6 +425,7 @@ export async function handleInstallationTelemetry({ request, env, fetchImpl = fe
     incomingProfile,
     incomingPrefs,
     ids,
+    events,
     nowIso,
     nowMs,
     initialMeta: meta,
@@ -670,12 +739,12 @@ export async function handleDrivingResearch({ request, env, cache = null, fetchI
   throw new ServiceError('INVALID_REQUEST', 400);
 }
 
-async function loadBaselineInstallIds({ env, cache = null }) {
+async function loadBaselineInstallConfig({ env, cache = null }) {
   const now = Date.now();
   if (baselineInstallCache && now - baselineInstallCache.loadedAt < 3_600_000) {
-    return baselineInstallCache.ids;
+    return baselineInstallCache;
   }
-  const cacheUrl = `https://fuel-up-tiles.local/${BASELINE_INSTALL_IDS_KEY}?v=1.0.6`;
+  const cacheUrl = `https://fuel-up-tiles.local/${BASELINE_INSTALL_IDS_KEY}?v=1.0.6-split2`;
   let raw = null;
   if (cache) {
     const hit = await cache.match(cacheUrl);
@@ -695,10 +764,20 @@ async function loadBaselineInstallIds({ env, cache = null }) {
       }
     }
   }
-  const list = Array.isArray(raw?.ids) ? raw.ids : Array.isArray(raw) ? raw : [];
-  const ids = new Set(list.map((id) => String(id).toLowerCase()));
-  baselineInstallCache = { loadedAt: now, ids };
-  return ids;
+  const allList = Array.isArray(raw?.ids) ? raw.ids : Array.isArray(raw) ? raw : [];
+  const legacyList = Array.isArray(raw?.legacyIds) ? raw.legacyIds : allList;
+  const preList = Array.isArray(raw?.preReleaseIds) ? raw.preReleaseIds : [];
+  const ids = new Set(allList.map((id) => String(id).toLowerCase()));
+  const legacyIds = new Set(legacyList.map((id) => String(id).toLowerCase()));
+  const preReleaseIds = new Set(preList.map((id) => String(id).toLowerCase()));
+  baselineInstallCache = {
+    loadedAt: now,
+    ids,
+    legacyIds,
+    preReleaseIds,
+    releaseCutoff: String(raw?.releaseCutoff || '2026-12-09T01:37:37Z'),
+  };
+  return baselineInstallCache;
 }
 
 export async function handleInstallCount({ env, cache = null }) {
@@ -708,7 +787,7 @@ export async function handleInstallCount({ env, cache = null }) {
     if (hit) return hit.json();
   }
 
-  const baselineIds = await loadBaselineInstallIds({ env, cache });
+  const { ids: baselineIds } = await loadBaselineInstallConfig({ env, cache });
   const seenNew = new Set();
   let cursor = undefined;
   let pages = 0;
@@ -746,6 +825,334 @@ export async function handleInstallCount({ env, cache = null }) {
       cacheUrl,
       new Response(JSON.stringify(payload), {
         headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=10' },
+      })
+    );
+  }
+  return payload;
+}
+
+function formatFuelGrade(prefs) {
+  if (prefs?.requiresE85) return 'E85';
+  const raw = String(prefs?.fuelGrade || prefs?.fuelType || '').toLowerCase();
+  if (raw === 'regular' || raw === 'regular_gas') return 'Regular';
+  if (raw === 'midgrade' || raw === 'midgrade_gas') return 'Midgrade';
+  if (raw === 'premium' || raw === 'premium_gas') return 'Premium';
+  if (raw === 'diesel') return 'Diesel';
+  if (raw === 'e85') return 'E85';
+  return null;
+}
+
+function formatNavApp(prefs) {
+  const raw = String(prefs?.navigationApp || '').toLowerCase();
+  if (raw === 'apple-maps' || raw === 'apple') return 'Apple Maps';
+  if (raw === 'google-maps' || raw === 'google') return 'Google Maps';
+  if (raw === 'waze') return 'Waze';
+  return null;
+}
+
+function formatUsRegion(tz) {
+  const s = String(tz || '');
+  if (!s) return null;
+  if (/New_York|Detroit|Indiana|Kentucky|Toronto|Eastern/i.test(s)) return 'Eastern';
+  if (/Chicago|Menominee|North_Dakota|Central/i.test(s)) return 'Central';
+  if (/Denver|Boise|Phoenix|Mountain/i.test(s)) return 'Mountain';
+  if (/Los_Angeles|Pacific/i.test(s)) return 'Pacific';
+  if (/Anchorage|Juneau|Nome|Sitka|Yakutat|Adak|Honolulu/i.test(s)) return 'AK / HI';
+  return 'Other';
+}
+
+function isLargeDynamicType(cat) {
+  const s = String(cat || '');
+  return /XL|XXL|XXXL|Accessibility/i.test(s);
+}
+
+function sortedBreakdown(map) {
+  return [...map.entries()]
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+}
+
+export async function handleTelemetryDashboard({ env, cache = null }) {
+  const cacheUrl = 'https://fuel-up-tiles.local/v1/dashboard?v=1.0.6-2';
+  if (cache) {
+    const hit = await cache.match(cacheUrl);
+    if (hit) return hit.json();
+  }
+
+  const { legacyIds, preReleaseIds, releaseCutoff } = await loadBaselineInstallConfig({ env, cache });
+
+  const newEntries = [];
+  const upgradedEntries = [];
+  let cursor = undefined;
+  let pages = 0;
+
+  while (pages < 50 && env.FUEL_TILES && typeof env.FUEL_TILES.list === 'function') {
+    pages += 1;
+    const listed = await env.FUEL_TILES.list({
+      prefix: 'telemetry/installs/',
+      limit: 1000,
+      include: ['customMetadata'],
+      ...(cursor ? { cursor } : {}),
+    });
+    for (const obj of listed?.objects || []) {
+      const key = String(obj?.key || '');
+      if (!key.startsWith('telemetry/installs/') || !key.endsWith('.json')) continue;
+      const id = key.slice('telemetry/installs/'.length, -'.json'.length).toLowerCase();
+      if (!UUID_RE.test(id)) continue;
+      if (obj?.customMetadata?.isSimulator === 'true') continue;
+      if (preReleaseIds.has(id)) continue;
+      const entry = { id, key, uploaded: obj?.uploaded ? new Date(obj.uploaded).getTime() : 0 };
+      if (legacyIds.has(id)) {
+        upgradedEntries.push(entry);
+      } else {
+        newEntries.push(entry);
+      }
+    }
+    if (!listed?.truncated || !listed?.cursor) break;
+    cursor = listed.cursor;
+  }
+
+  // Active watches on 1.0.6 (excluding pre-release test devices)
+  const watchIds = new Set();
+  if (env.FUEL_TILES && typeof env.FUEL_TILES.list === 'function') {
+    const wList = await env.FUEL_TILES.list({ prefix: 'watches/v1/', limit: 1000 });
+    for (const obj of wList?.objects || []) {
+      const key = String(obj?.key || '');
+      if (!key.startsWith('watches/v1/') || !key.endsWith('.json')) continue;
+      const id = key.slice('watches/v1/'.length, -'.json'.length).toLowerCase();
+      if (!UUID_RE.test(id) || preReleaseIds.has(id)) continue;
+      watchIds.add(id);
+    }
+  }
+
+  // Read up to 100 most recent consumer 1.0.6 meta records in parallel
+  const combined = [
+    ...newEntries.map((e) => ({ ...e, cohort: 'new_install' })),
+    ...upgradedEntries.map((e) => ({ ...e, cohort: 'upgrade' })),
+  ].sort((a, b) => b.uploaded - a.uploaded);
+
+  const sample = combined.slice(0, 100);
+  const [metas, manifestObj] = await Promise.all([
+    Promise.all(
+      sample.map(async (item) => {
+        try {
+          const obj = await env.FUEL_TILES.get(item.key);
+          if (!obj) return null;
+          const data = await obj.json();
+          return { ...data, cohort: item.cohort };
+        } catch {
+          return null;
+        }
+      })
+    ),
+    env.FUEL_TILES ? env.FUEL_TILES.get('manifest.json').catch(() => null) : Promise.resolve(null),
+  ]);
+
+  const validMetas = metas.filter((m) => m && !m.profile?.isSimulator);
+  const simCountInSampleNew = metas.filter((m) => m && m.profile?.isSimulator && m.cohort === 'new_install').length;
+  const simCountInSampleUpg = metas.filter((m) => m && m.profile?.isSimulator && m.cohort === 'upgrade').length;
+  const newInstallsCount = Math.max(0, newEntries.length - simCountInSampleNew);
+  const upgradedUsersCount = Math.max(0, upgradedEntries.length - simCountInSampleUpg);
+  const manifest = manifestObj ? await manifestObj.json().catch(() => null) : null;
+
+  const fuelMap = new Map();
+  const navMap = new Map();
+  const regionMap = new Map();
+
+  let newSampleCount = 0;
+  let onboardingCompletedNew = 0;
+  const funnelCounts = [0, 0, 0, 0, 0, 0]; // Welcome(0), Location(1), Fuel(2), Brands(3), Alerts(4), Completed(5)
+
+  let prefsKnownCount = 0;
+  let alertsEnabledCount = 0;
+  let radiusSum = 0;
+  let radiusCount = 0;
+  let withMembership = 0;
+  let withBrandFilter = 0;
+  let satelliteCount = 0;
+  let darkModeCount = 0;
+  let largeTextCount = 0;
+  let profileKnownCount = 0;
+
+  let stationGoTrips = 0;
+  let stationSelects = 0;
+  let trendsViews = 0;
+  let corridorFetches = 0;
+  let priceAlertOpens = 0;
+  let emptySearches = 0;
+  let clientErrors = 0;
+  let apiFetchCount = 0;
+  let apiFetchMsSum = 0;
+  let lastApiFetchMs = null;
+  let lastApiSeenMs = 0;
+
+  const recentActivity = [];
+
+  for (const m of validMetas) {
+    const profile = m.profile && typeof m.profile === 'object' ? m.profile : {};
+    const prefs =
+      (m.latestPreferences && Object.keys(m.latestPreferences).length ? m.latestPreferences : profile.latestPreferences) ||
+      {};
+    const stats = m.stats && typeof m.stats === 'object' ? m.stats : {};
+    const hasPrefs = Object.keys(prefs).length > 0;
+    const hasProfile = Object.keys(profile).length > 0;
+
+    const fuel = formatFuelGrade(prefs);
+    const nav = formatNavApp(prefs);
+    const region = formatUsRegion(profile.timeZone);
+    const completed = Boolean(stats.onboardingCompleted || prefs.hasCompletedOnboarding);
+    const alertsOn = Boolean(prefs.priceAlertsEnabled) || watchIds.has(String(m.id || '').toLowerCase());
+
+    if (m.cohort === 'new_install') {
+      newSampleCount += 1;
+      const hi = Number.isFinite(Number(stats.highestOnboardingStep)) ? Number(stats.highestOnboardingStep) : -1;
+      const effHi = completed ? 4 : hi;
+      for (let s = 0; s <= 4; s += 1) {
+        if (effHi >= s) funnelCounts[s] += 1;
+      }
+      if (completed) {
+        onboardingCompletedNew += 1;
+        funnelCounts[5] += 1;
+      }
+    }
+
+    if (hasPrefs) {
+      prefsKnownCount += 1;
+      if (alertsOn) alertsEnabledCount += 1;
+      if (fuel) fuelMap.set(fuel, (fuelMap.get(fuel) || 0) + 1);
+      if (nav) navMap.set(nav, (navMap.get(nav) || 0) + 1);
+      const rad = Number(prefs.radiusMiles);
+      if (Number.isFinite(rad) && rad > 0) {
+        radiusSum += rad;
+        radiusCount += 1;
+      }
+      if (Number(prefs.membershipCount || 0) > 0) withMembership += 1;
+      if (Number(prefs.brandCount || 0) > 0) withBrandFilter += 1;
+      if (prefs.satelliteView) satelliteCount += 1;
+      if (String(prefs.themeMode || profile.appearance || '').toLowerCase() === 'dark') darkModeCount += 1;
+    } else if (alertsOn) {
+      // Price-watch-only upgrade record (no full event batch uploaded yet)
+      prefsKnownCount += 1;
+      alertsEnabledCount += 1;
+    }
+
+    if (hasProfile) {
+      profileKnownCount += 1;
+      if (region) regionMap.set(region, (regionMap.get(region) || 0) + 1);
+      if (isLargeDynamicType(profile.contentSizeCategory)) largeTextCount += 1;
+    }
+
+    stationGoTrips += Number(stats.stationGoCount || 0);
+    stationSelects += Number(stats.stationSelectCount || 0);
+    trendsViews += Number(stats.trendsViews || 0);
+    corridorFetches += Number(stats.corridorFetches || 0);
+    priceAlertOpens += Number(stats.priceAlertOpens || 0);
+    emptySearches += Number(stats.emptySearches || 0);
+    clientErrors += Number(stats.clientErrors || 0);
+    apiFetchCount += Number(stats.apiFetchCount || 0);
+    apiFetchMsSum += Number(stats.apiFetchMsSum || 0);
+
+    const lastSeenMs = Date.parse(m.lastSeenAt || '') || 0;
+    if (stats.lastApiFetchMs != null && lastSeenMs >= lastApiSeenMs) {
+      lastApiSeenMs = lastSeenMs;
+      lastApiFetchMs = Number(stats.lastApiFetchMs);
+    }
+
+    recentActivity.push({
+      cohort: m.cohort,
+      firstSeenAt: m.firstSeenAt || null,
+      lastSeenAt: m.lastSeenAt || null,
+      fuelGrade: fuel,
+      region,
+      navigationApp: nav,
+      radiusMiles: Number.isFinite(Number(prefs.radiusMiles)) ? Number(prefs.radiusMiles) : null,
+      onboardingCompleted: completed,
+      priceAlertsEnabled: alertsOn,
+      stationGoCount: Number(stats.stationGoCount || 0),
+      stationSelectCount: Number(stats.stationSelectCount || 0),
+      eventCount: Number(m.eventCount || 0),
+    });
+  }
+
+  recentActivity.sort((a, b) => String(b.lastSeenAt || '').localeCompare(String(a.lastSeenAt || '')));
+
+  const nowMs = Date.now();
+  const lastSyncMs = manifest?.lastSyncedAt ? Date.parse(manifest.lastSyncedAt) : NaN;
+  const latestSlotMs = manifest?.latestSlotAt ? Date.parse(manifest.latestSlotAt) : NaN;
+  const freshnessLagMinutes = Number.isFinite(latestSlotMs)
+    ? Math.round(((nowMs - latestSlotMs) / 60_000) * 10) / 10
+    : Number.isFinite(lastSyncMs)
+      ? Math.round(((nowMs - lastSyncMs) / 60_000) * 10) / 10
+      : null;
+
+  const pct = (num, den) => (den > 0 ? Math.round((num / den) * 100) : null);
+
+  const payload = {
+    ok: true,
+    version: '1.0.6',
+    releasedAt: releaseCutoff,
+    updatedAt: new Date(nowMs).toISOString(),
+    summary: {
+      newInstalls: newInstallsCount,
+      upgradedUsers: upgradedUsersCount,
+      totalActive106: newInstallsCount + upgradedUsersCount,
+      onboardingStarted: newSampleCount,
+      onboardingCompleted: onboardingCompletedNew,
+      onboardingRatePct: pct(onboardingCompletedNew, newSampleCount),
+      priceAlertsEnabled: alertsEnabledCount,
+      priceAlertsSampleSize: prefsKnownCount,
+      priceAlertsRatePct: pct(alertsEnabledCount, prefsKnownCount),
+      activePriceWatches: watchIds.size,
+      stationGoTrips,
+      stationSelects,
+      trendsViews,
+      corridorFetches,
+      priceAlertOpens,
+      emptySearches,
+      clientErrors,
+      avgApiFetchMs: apiFetchCount > 0 ? Math.round(apiFetchMsSum / apiFetchCount) : null,
+      lastApiFetchMs,
+      sampledDevices: validMetas.length,
+    },
+    funnel: [
+      { step: 0, label: 'Welcome', count: funnelCounts[0] },
+      { step: 1, label: 'Location', count: funnelCounts[1] },
+      { step: 2, label: 'Fuel Grade', count: funnelCounts[2] },
+      { step: 3, label: 'Brands', count: funnelCounts[3] },
+      { step: 4, label: 'Price Alerts', count: funnelCounts[4] },
+      { step: 5, label: 'Home Map', count: funnelCounts[5] },
+    ],
+    breakdowns: {
+      fuelGrade: sortedBreakdown(fuelMap),
+      navigationApp: sortedBreakdown(navMap),
+      region: sortedBreakdown(regionMap),
+      preferences: {
+        avgRadiusMiles: radiusCount > 0 ? Math.round((radiusSum / radiusCount) * 10) / 10 : null,
+        withMembershipPct: pct(withMembership, prefsKnownCount),
+        withBrandFilterPct: pct(withBrandFilter, prefsKnownCount),
+        satelliteViewPct: pct(satelliteCount, prefsKnownCount),
+        darkModePct: pct(darkModeCount, prefsKnownCount),
+        largeTextPct: pct(largeTextCount, profileKnownCount),
+      },
+    },
+    recentActivity: recentActivity.slice(0, 16),
+    backend: manifest
+      ? {
+          stationCount: Number(manifest.stationCount || 0),
+          tileCount: Number(manifest.tileCount || 0),
+          freshnessLagMinutes,
+          lastSyncErrors: Number(manifest.lastSync?.errors || 0),
+          lastSyncedAt: manifest.lastSyncedAt || null,
+          r2ProjectedPct: manifest.r2WriteBudget?.projectedPctOfFree ?? null,
+        }
+      : null,
+  };
+
+  if (cache) {
+    await cache.put(
+      cacheUrl,
+      new Response(JSON.stringify(payload), {
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=15' },
       })
     );
   }
