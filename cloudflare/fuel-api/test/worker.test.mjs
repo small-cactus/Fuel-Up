@@ -954,10 +954,12 @@ test('ingestBatch skips edge cache.put on bypassCache, preserves untouched raw r
   assert.equal(nearby.localTrends.averagePricesByDay.at(-1).day, '2026-12-08', 'new rollover day added');
 });
 
-test('install-count deduplicates baseline IDs, excludes simulators, increments on new real installs, and serves /counter HTML', async () => {
+test('install-count and dashboard enforce DASHBOARD_SECRET auth, deduplicate installs, and return hourlySeries', async () => {
   resetTelemetryRateLimitsForTest();
   const r2 = makeMemoryR2();
-  const env = { FUEL_TILES: r2 };
+  const secret = 'test-secret-0123456789abcdef0123456789abcdef';
+  const env = { FUEL_TILES: r2, DASHBOARD_SECRET: secret };
+  const authHeaders = { Authorization: `Bearer ${secret}` };
 
   const baselineA = '11111111-1111-4111-8111-111111111111';
   const baselineB = '22222222-2222-4222-8222-222222222222';
@@ -969,7 +971,16 @@ test('install-count deduplicates baseline IDs, excludes simulators, increments o
     JSON.stringify({ ids: [baselineA, baselineB] })
   );
 
-  // Existing baseline user migrates to 1.0.6 -> must NOT increment past 2
+  // Unauthenticated access must fail closed with 401
+  const unauthApi = await worker.fetch(new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/v1/dashboard'), env, {});
+  assert.equal(unauthApi.status, 401);
+  const unauthCount = await worker.fetch(new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/v1/install-count'), env, {});
+  assert.equal(unauthCount.status, 401);
+  const unauthPage = await worker.fetch(new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/dashboard'), env, {});
+  assert.equal(unauthPage.status, 401);
+  assert.match(await unauthPage.text(), /Access key/);
+
+  // Existing baseline user migrates to 1.0.6 -> must NOT increment new installs
   const reqUpgrade = new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/functions/v1/installation-telemetry', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-installation-token': 'a'.repeat(64) },
@@ -993,7 +1004,11 @@ test('install-count deduplicates baseline IDs, excludes simulators, increments o
   });
   await handleInstallationTelemetry({ request: reqSim, env });
 
-  let res = await worker.fetch(new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/v1/install-count'), env, {});
+  let res = await worker.fetch(
+    new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/v1/install-count', { headers: authHeaders }),
+    env,
+    {}
+  );
   assert.equal(res.status, 200);
   let body = await res.json();
   assert.equal(body.version, '1.0.6');
@@ -1011,19 +1026,43 @@ test('install-count deduplicates baseline IDs, excludes simulators, increments o
   });
   await handleInstallationTelemetry({ request: reqReal, env });
 
-  res = await worker.fetch(new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/v1/install-count'), env, {});
+  res = await worker.fetch(
+    new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/v1/install-count', { headers: authHeaders }),
+    env,
+    {}
+  );
   assert.equal(res.status, 200);
   body = await res.json();
   assert.equal(body.count, 1);
 
-  const htmlRes = await worker.fetch(new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/counter'), env, {});
+  // Cookie login flow via POST /dashboard/auth
+  const authRes = await worker.fetch(
+    new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/dashboard/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: secret }),
+    }),
+    env,
+    {}
+  );
+  assert.equal(authRes.status, 302);
+  const setCookie = authRes.headers.get('set-cookie') || '';
+  assert.match(setCookie, /fuelup_dash=/);
+  assert.match(setCookie, /HttpOnly/);
+  assert.match(setCookie, /Secure/);
+  const cookiePair = setCookie.split(';')[0];
+
+  const htmlRes = await worker.fetch(
+    new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/dashboard', { headers: { Cookie: cookiePair } }),
+    env,
+    {}
+  );
   assert.equal(htmlRes.status, 200);
   assert.match(htmlRes.headers.get('content-type') || '', /text\/html/);
   const html = await htmlRes.text();
-  assert.match(html, /Live Telemetry/);
-  assert.match(html, /New 1\.0\.6 Installs/);
+  assert.match(html, /New installs/);
 
-  // Verify /v1/dashboard aggregates stats, splits new vs upgraded, excludes simulators & pre-release
+  // Verify /v1/dashboard with cookie aggregates stats + hourlySeries
   resetTelemetryRateLimitsForTest();
   await r2.put(
     'telemetry/baseline-install-ids.json',
@@ -1062,7 +1101,11 @@ test('install-count deduplicates baseline IDs, excludes simulators, increments o
   });
   await handleInstallationTelemetry({ request: reqEvents, env });
 
-  const dashRes = await worker.fetch(new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/v1/dashboard'), env, {});
+  const dashRes = await worker.fetch(
+    new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/v1/dashboard', { headers: { Cookie: cookiePair } }),
+    env,
+    {}
+  );
   assert.equal(dashRes.status, 200);
   const dash = await dashRes.json();
   assert.equal(dash.summary.newInstalls, 1);
@@ -1073,4 +1116,13 @@ test('install-count deduplicates baseline IDs, excludes simulators, increments o
   assert.equal(dash.summary.avgApiFetchMs, 220);
   assert.equal(dash.breakdowns.fuelGrade[0].label, 'Diesel');
   assert.equal(dash.breakdowns.region[0].label, 'Central');
+  assert.ok(Array.isArray(dash.hourlySeries) && dash.hourlySeries.length >= 1);
+
+  const logoutRes = await worker.fetch(
+    new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/dashboard/logout', { method: 'POST' }),
+    env,
+    {}
+  );
+  assert.equal(logoutRes.status, 302);
+  assert.match(logoutRes.headers.get('set-cookie') || '', /Max-Age=0/);
 });

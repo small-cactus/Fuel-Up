@@ -19,13 +19,20 @@ import {
   handleTelemetryDashboard,
 } from './appEndpoints.mjs';
 import { COUNTER_HTML } from './counterHtml.mjs';
+import {
+  clearSessionCookieHeader,
+  createSessionCookieHeader,
+  isDashboardAuthorized,
+  renderLoginHtml,
+  verifyDashboardSecret,
+} from './dashboardAuth.mjs';
 import { clearRuntimeConfigCache, handleConfig, handleUnifiedHealth } from './config.mjs';
 
 const BASE_HEADERS = {
   'Content-Type': 'application/json',
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers':
-    'authorization, apikey, content-type, x-client-info, x-region, x-fuel-ingest-key, x-installation-token, x-research-token',
+    'authorization, apikey, content-type, x-client-info, x-region, x-fuel-ingest-key, x-installation-token, x-research-token, x-dashboard-key',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, HEAD, OPTIONS',
 };
 
@@ -76,15 +83,79 @@ export default {
         return jsonResponse(stats, { cacheControl: 'no-store' });
       }
 
-      // Live install counter & App Store Connect-style telemetry dashboard
+      // Private install counter & analytics dashboard (requires DASHBOARD_SECRET via cookie or Bearer header)
+      if (request.method === 'POST' && url.pathname === '/dashboard/auth') {
+        const contentType = request.headers.get('content-type') || '';
+        let key = '';
+        if (contentType.includes('application/json')) {
+          const body = await request.json().catch(() => ({}));
+          key = String(body?.key || '');
+        } else {
+          const form = await request.formData().catch(() => null);
+          key = String(form?.get('key') || '');
+        }
+        const isSecure = url.protocol === 'https:';
+        if (!verifyDashboardSecret(key, env)) {
+          return new Response(renderLoginHtml({ error: true }), {
+            status: 401,
+            headers: {
+              'Content-Type': 'text/html; charset=utf-8',
+              'Cache-Control': 'private, no-store',
+              'X-Robots-Tag': 'noindex, nofollow',
+            },
+          });
+        }
+        const cookie = await createSessionCookieHeader(String(env.DASHBOARD_SECRET).trim(), { secure: isSecure });
+        return new Response(null, {
+          status: 302,
+          headers: {
+            Location: '/dashboard',
+            'Set-Cookie': cookie,
+            'Cache-Control': 'private, no-store',
+            'X-Robots-Tag': 'noindex, nofollow',
+          },
+        });
+      }
+
+      if (request.method === 'POST' && url.pathname === '/dashboard/logout') {
+        const isSecure = url.protocol === 'https:';
+        return new Response(null, {
+          status: 302,
+          headers: {
+            Location: '/dashboard',
+            'Set-Cookie': clearSessionCookieHeader({ secure: isSecure }),
+            'Cache-Control': 'private, no-store',
+            'X-Robots-Tag': 'noindex, nofollow',
+          },
+        });
+      }
+
       if (request.method === 'GET' && url.pathname === '/v1/install-count') {
+        if (!(await isDashboardAuthorized(request, env))) {
+          return jsonResponse(
+            { error: 'UNAUTHORIZED' },
+            { status: 401, cacheControl: 'private, no-store', extraHeaders: { 'X-Robots-Tag': 'noindex, nofollow' } }
+          );
+        }
         const counter = await handleInstallCount({ env, cache });
-        return jsonResponse(counter, { cacheControl: 'public, max-age=10' });
+        return jsonResponse(counter, {
+          cacheControl: 'private, no-store',
+          extraHeaders: { 'X-Robots-Tag': 'noindex, nofollow' },
+        });
       }
 
       if (request.method === 'GET' && url.pathname === '/v1/dashboard') {
+        if (!(await isDashboardAuthorized(request, env))) {
+          return jsonResponse(
+            { error: 'UNAUTHORIZED' },
+            { status: 401, cacheControl: 'private, no-store', extraHeaders: { 'X-Robots-Tag': 'noindex, nofollow' } }
+          );
+        }
         const dashboard = await handleTelemetryDashboard({ env, cache });
-        return jsonResponse(dashboard, { cacheControl: 'public, max-age=15' });
+        return jsonResponse(dashboard, {
+          cacheControl: 'private, no-store',
+          extraHeaders: { 'X-Robots-Tag': 'noindex, nofollow' },
+        });
       }
 
       if (
@@ -94,11 +165,36 @@ export default {
           url.pathname === '/dashboard' ||
           url.pathname === '/dashboard/')
       ) {
+        const queryKey = url.searchParams.get('key');
+        const isSecure = url.protocol === 'https:';
+        if (queryKey && verifyDashboardSecret(queryKey, env)) {
+          const cookie = await createSessionCookieHeader(String(env.DASHBOARD_SECRET).trim(), { secure: isSecure });
+          return new Response(null, {
+            status: 302,
+            headers: {
+              Location: '/dashboard',
+              'Set-Cookie': cookie,
+              'Cache-Control': 'private, no-store',
+              'X-Robots-Tag': 'noindex, nofollow',
+            },
+          });
+        }
+        if (!(await isDashboardAuthorized(request, env))) {
+          return new Response(renderLoginHtml({ error: false }), {
+            status: 401,
+            headers: {
+              'Content-Type': 'text/html; charset=utf-8',
+              'Cache-Control': 'private, no-store',
+              'X-Robots-Tag': 'noindex, nofollow',
+            },
+          });
+        }
         return new Response(COUNTER_HTML, {
           status: 200,
           headers: {
             'Content-Type': 'text/html; charset=utf-8',
-            'Cache-Control': 'public, max-age=300',
+            'Cache-Control': 'private, no-store',
+            'X-Robots-Tag': 'noindex, nofollow',
           },
         });
       }

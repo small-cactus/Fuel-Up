@@ -1077,6 +1077,50 @@ export async function handleTelemetryDashboard({ env, cache = null }) {
   recentActivity.sort((a, b) => String(b.lastSeenAt || '').localeCompare(String(a.lastSeenAt || '')));
 
   const nowMs = Date.now();
+  // Build clean hourly timeline since release (capped to last 48 hours) for the primary chart
+  const releaseMs = Date.parse(releaseCutoff) || nowMs - 24 * 3600_000;
+  const currentHourMs = Math.floor(nowMs / 3600_000) * 3600_000;
+  const startHourMs = Math.max(
+    Math.floor(releaseMs / 3600_000) * 3600_000,
+    currentHourMs - 47 * 3600_000
+  );
+  const bucketMap = new Map();
+  for (let t = startHourMs; t <= currentHourMs; t += 3600_000) {
+    bucketMap.set(t, { ts: new Date(t).toISOString(), newInstalls: 0, upgrades: 0, active: 0 });
+  }
+  for (const m of validMetas) {
+    const firstMs = Date.parse(m.firstSeenAt || '');
+    const lastMs = Date.parse(m.lastSeenAt || '');
+    if (Number.isFinite(firstMs)) {
+      const h = Math.floor(firstMs / 3600_000) * 3600_000;
+      const b = bucketMap.get(h);
+      if (b) {
+        if (m.cohort === 'new_install') b.newInstalls += 1;
+        else b.upgrades += 1;
+      }
+    }
+    if (Number.isFinite(lastMs)) {
+      const h = Math.floor(lastMs / 3600_000) * 3600_000;
+      const b = bucketMap.get(h);
+      if (b) b.active += 1;
+    }
+  }
+  let cumNew = 0;
+  let cumUpg = 0;
+  const hourlySeries = [...bucketMap.values()].map((b, idx, arr) => {
+    cumNew += b.newInstalls;
+    cumUpg += b.upgrades;
+    return {
+      ts: b.ts,
+      newInstalls: b.newInstalls,
+      upgrades: b.upgrades,
+      active: b.active,
+      cumulativeNew: cumNew,
+      cumulativeTotal: cumNew + cumUpg,
+      inProgress: idx === arr.length - 1,
+    };
+  });
+
   const lastSyncMs = manifest?.lastSyncedAt ? Date.parse(manifest.lastSyncedAt) : NaN;
   const latestSlotMs = manifest?.latestSlotAt ? Date.parse(manifest.latestSlotAt) : NaN;
   const freshnessLagMinutes = Number.isFinite(latestSlotMs)
@@ -1136,6 +1180,7 @@ export async function handleTelemetryDashboard({ env, cache = null }) {
       },
     },
     recentActivity: recentActivity.slice(0, 16),
+    hourlySeries,
     backend: manifest
       ? {
           stationCount: Number(manifest.stationCount || 0),
