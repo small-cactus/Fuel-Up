@@ -996,9 +996,10 @@ test('install-count deduplicates baseline IDs, excludes simulators, increments o
   let res = await worker.fetch(new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/v1/install-count'), env, {});
   assert.equal(res.status, 200);
   let body = await res.json();
-  assert.equal(body.count, 2);
+  assert.equal(body.version, '1.0.6');
+  assert.equal(body.count, 0);
 
-  // New real user installs -> increments to 3
+  // New real user installs -> increments to 1
   const reqReal = new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/functions/v1/installation-telemetry', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-installation-token': 'c'.repeat(64) },
@@ -1013,11 +1014,11 @@ test('install-count deduplicates baseline IDs, excludes simulators, increments o
   res = await worker.fetch(new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/v1/install-count'), env, {});
   assert.equal(res.status, 200);
   body = await res.json();
-  assert.equal(body.count, 3);
+  assert.equal(body.count, 1);
 
   const htmlRes = await worker.fetch(new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/counter'), env, {});
   assert.equal(htmlRes.status, 200);
   assert.match(htmlRes.headers.get('content-type') || '', /text\/html/);
   const html = await htmlRes.text();
-  assert.match(html, /Fuel Up Installs/);
+  assert.match(html, /Fuel Up 1\.0\.6 Installs/);
 });

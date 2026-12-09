@@ -3,7 +3,7 @@ export const COUNTER_HTML = `<!DOCTYPE html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Fuel Up — Installs</title>
+  <title>Fuel Up 1.0.6 — Installs</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -88,7 +88,7 @@ export const COUNTER_HTML = `<!DOCTYPE html>
 </head>
 <body>
   <main>
-    <div class="label">Fuel Up Installs</div>
+    <div class="label">Fuel Up 1.0.6 Installs</div>
     <div id="count" class="count">&mdash;</div>
     <div class="status">
       <span id="dot" class="dot"></span>

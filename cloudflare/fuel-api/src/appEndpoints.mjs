@@ -675,7 +675,7 @@ async function loadBaselineInstallIds({ env, cache = null }) {
   if (baselineInstallCache && now - baselineInstallCache.loadedAt < 3_600_000) {
     return baselineInstallCache.ids;
   }
-  const cacheUrl = `https://fuel-up-tiles.local/${BASELINE_INSTALL_IDS_KEY}`;
+  const cacheUrl = `https://fuel-up-tiles.local/${BASELINE_INSTALL_IDS_KEY}?v=1.0.6`;
   let raw = null;
   if (cache) {
     const hit = await cache.match(cacheUrl);
@@ -702,7 +702,7 @@ async function loadBaselineInstallIds({ env, cache = null }) {
 }
 
 export async function handleInstallCount({ env, cache = null }) {
-  const cacheUrl = 'https://fuel-up-tiles.local/v1/install-count';
+  const cacheUrl = 'https://fuel-up-tiles.local/v1/install-count?v=1.0.6';
   if (cache) {
     const hit = await cache.match(cacheUrl);
     if (hit) return hit.json();
@@ -736,7 +736,8 @@ export async function handleInstallCount({ env, cache = null }) {
 
   const payload = {
     ok: true,
-    count: baselineIds.size + seenNew.size,
+    version: '1.0.6',
+    count: seenNew.size,
     updatedAt: new Date().toISOString(),
   };
 
