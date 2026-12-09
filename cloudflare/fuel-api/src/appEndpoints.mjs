@@ -24,10 +24,13 @@ const MEMBERSHIPS_KEY = 'memberships/v1/by-state.json';
 const TELEMETRY_MAX_BATCHES_PER_MINUTE = 12;
 const RECENT_EVENT_ID_LIMIT = 200;
 const MAX_META_WRITE_ATTEMPTS = 4;
+const BASELINE_INSTALL_IDS_KEY = 'telemetry/baseline-install-ids.json';
 const telemetryRateByInstall = new Map();
+let baselineInstallCache = null;
 
 export function resetTelemetryRateLimitsForTest() {
   telemetryRateByInstall.clear();
+  baselineInstallCache = null;
 }
 
 function checkTelemetryRateLimit(id, nowMs) {
@@ -197,9 +200,11 @@ async function updateInstallationMetaAtomic({
       recentEventIds: nextRecent,
     };
 
+    const isSim = Boolean(mergedProfile?.isSimulator);
     const putResult = await env.FUEL_TILES.put(metaKey, JSON.stringify(nextMeta), {
       ...(etag ? { onlyIf: { etagMatches: etag } } : {}),
       httpMetadata: { contentType: 'application/json' },
+      customMetadata: { isSimulator: isSim ? 'true' : 'false' },
     });
     if (putResult === null && etag) {
       continue;
@@ -257,7 +262,7 @@ export async function handleInstallationTelemetry({ request, env, fetchImpl = fe
       await env.FUEL_TILES.put(
         metaKey,
         JSON.stringify({ id, tokenHash, firstSeenAt: nowIso, lastSeenAt: nowIso, eventCount: 0, recentEventIds: [] }),
-        { httpMetadata: { contentType: 'application/json' } }
+        { httpMetadata: { contentType: 'application/json' }, customMetadata: { isSimulator: 'false' } }
       );
     }
     return { ok: true, registered: true, ...(upstream && typeof upstream === 'object' ? upstream : {}) };
@@ -300,7 +305,7 @@ export async function handleInstallationTelemetry({ request, env, fetchImpl = fe
       await env.FUEL_TILES.put(
         metaKey,
         JSON.stringify({ id, tokenHash, firstSeenAt: nowIso, lastSeenAt: nowIso, eventCount: 0, recentEventIds: [] }),
-        { httpMetadata: { contentType: 'application/json' } }
+        { httpMetadata: { contentType: 'application/json' }, customMetadata: { isSimulator: 'false' } }
       );
     }
     return { ok: true, watching: stationIds.length, ...(upstream && typeof upstream === 'object' ? upstream : {}) };
@@ -663,4 +668,85 @@ export async function handleDrivingResearch({ request, env, cache = null, fetchI
   }
 
   throw new ServiceError('INVALID_REQUEST', 400);
+}
+
+async function loadBaselineInstallIds({ env, cache = null }) {
+  const now = Date.now();
+  if (baselineInstallCache && now - baselineInstallCache.loadedAt < 3_600_000) {
+    return baselineInstallCache.ids;
+  }
+  const cacheUrl = `https://fuel-up-tiles.local/${BASELINE_INSTALL_IDS_KEY}`;
+  let raw = null;
+  if (cache) {
+    const hit = await cache.match(cacheUrl);
+    if (hit) raw = await hit.json();
+  }
+  if (!raw && env.FUEL_TILES) {
+    const obj = await env.FUEL_TILES.get(BASELINE_INSTALL_IDS_KEY);
+    if (obj) {
+      raw = await obj.json();
+      if (cache) {
+        await cache.put(
+          cacheUrl,
+          new Response(JSON.stringify(raw), {
+            headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' },
+          })
+        );
+      }
+    }
+  }
+  const list = Array.isArray(raw?.ids) ? raw.ids : Array.isArray(raw) ? raw : [];
+  const ids = new Set(list.map((id) => String(id).toLowerCase()));
+  baselineInstallCache = { loadedAt: now, ids };
+  return ids;
+}
+
+export async function handleInstallCount({ env, cache = null }) {
+  const cacheUrl = 'https://fuel-up-tiles.local/v1/install-count';
+  if (cache) {
+    const hit = await cache.match(cacheUrl);
+    if (hit) return hit.json();
+  }
+
+  const baselineIds = await loadBaselineInstallIds({ env, cache });
+  const seenNew = new Set();
+  let cursor = undefined;
+  let pages = 0;
+
+  while (pages < 50 && env.FUEL_TILES && typeof env.FUEL_TILES.list === 'function') {
+    pages += 1;
+    const listed = await env.FUEL_TILES.list({
+      prefix: 'telemetry/installs/',
+      limit: 1000,
+      include: ['customMetadata'],
+      ...(cursor ? { cursor } : {}),
+    });
+    for (const obj of listed?.objects || []) {
+      const key = String(obj?.key || '');
+      if (!key.startsWith('telemetry/installs/') || !key.endsWith('.json')) continue;
+      const id = key.slice('telemetry/installs/'.length, -'.json'.length).toLowerCase();
+      if (!UUID_RE.test(id)) continue;
+      if (obj?.customMetadata?.isSimulator === 'true') continue;
+      if (baselineIds.has(id)) continue;
+      seenNew.add(id);
+    }
+    if (!listed?.truncated || !listed?.cursor) break;
+    cursor = listed.cursor;
+  }
+
+  const payload = {
+    ok: true,
+    count: baselineIds.size + seenNew.size,
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (cache) {
+    await cache.put(
+      cacheUrl,
+      new Response(JSON.stringify(payload), {
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=10' },
+      })
+    );
+  }
+  return payload;
 }

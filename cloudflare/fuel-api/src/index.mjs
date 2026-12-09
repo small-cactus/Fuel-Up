@@ -12,10 +12,12 @@ import {
 import {
   handleAlertOpensLookup,
   handleDrivingResearch,
+  handleInstallCount,
   handleInstallationTelemetry,
   handleMemberships,
   handlePushToken,
 } from './appEndpoints.mjs';
+import { COUNTER_HTML } from './counterHtml.mjs';
 import { clearRuntimeConfigCache, handleConfig, handleUnifiedHealth } from './config.mjs';
 
 const BASE_HEADERS = {
@@ -71,6 +73,22 @@ export default {
       if (request.method === 'GET' && url.pathname === '/stats') {
         const stats = await handleStats({ env });
         return jsonResponse(stats, { cacheControl: 'no-store' });
+      }
+
+      // Live install counter API + ultra-simple HTML page
+      if (request.method === 'GET' && url.pathname === '/v1/install-count') {
+        const counter = await handleInstallCount({ env, cache });
+        return jsonResponse(counter, { cacheControl: 'public, max-age=10' });
+      }
+
+      if (request.method === 'GET' && (url.pathname === '/counter' || url.pathname === '/counter/')) {
+        return new Response(COUNTER_HTML, {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'public, max-age=300',
+          },
+        });
       }
 
       // Unified single-request service health check

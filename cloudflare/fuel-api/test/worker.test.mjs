@@ -19,8 +19,20 @@ function makeMemoryR2() {
       const bytes = value instanceof Uint8Array ? value : new TextEncoder().encode(String(value));
       version += 1;
       const etag = `etag-${version}`;
-      store.set(key, { bytes, etag });
+      store.set(key, { bytes, etag, customMetadata: options?.customMetadata || {} });
       return { key, etag };
+    },
+    async list({ prefix = '', include = [] } = {}) {
+      const objects = [];
+      for (const [key, entry] of store.entries()) {
+        if (!key.startsWith(prefix)) continue;
+        objects.push({
+          key,
+          etag: entry.etag,
+          ...(include.includes('customMetadata') ? { customMetadata: entry.customMetadata || {} } : {}),
+        });
+      }
+      return { objects, truncated: false };
     },
     async delete(key) {
       store.delete(key);
@@ -940,4 +952,72 @@ test('ingestBatch skips edge cache.put on bypassCache, preserves untouched raw r
   assert.equal(qUntouched.price, 2.79);
   assert.equal(nearby.localTrends.averagePricesByDay[0].day, '2026-12-01', 'oldest day 2026-11-30 shifted off');
   assert.equal(nearby.localTrends.averagePricesByDay.at(-1).day, '2026-12-08', 'new rollover day added');
+});
+
+test('install-count deduplicates baseline IDs, excludes simulators, increments on new real installs, and serves /counter HTML', async () => {
+  resetTelemetryRateLimitsForTest();
+  const r2 = makeMemoryR2();
+  const env = { FUEL_TILES: r2 };
+
+  const baselineA = '11111111-1111-4111-8111-111111111111';
+  const baselineB = '22222222-2222-4222-8222-222222222222';
+  const newRealId = '33333333-3333-4333-8333-333333333333';
+  const newSimId = '44444444-4444-4444-8444-444444444444';
+
+  await r2.put(
+    'telemetry/baseline-install-ids.json',
+    JSON.stringify({ ids: [baselineA, baselineB] })
+  );
+
+  // Existing baseline user migrates to 1.0.6 -> must NOT increment past 2
+  const reqUpgrade = new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/functions/v1/installation-telemetry', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-installation-token': 'a'.repeat(64) },
+    body: JSON.stringify({
+      installationId: baselineA,
+      profile: { appVersion: '1.0.6', isSimulator: false },
+      events: [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1', kind: 'app_launch' }],
+    }),
+  });
+  await handleInstallationTelemetry({ request: reqUpgrade, env });
+
+  // Simulator install -> must NOT increment
+  const reqSim = new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/functions/v1/installation-telemetry', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-installation-token': 'b'.repeat(64) },
+    body: JSON.stringify({
+      installationId: newSimId,
+      profile: { appVersion: '1.0.6', isSimulator: true },
+      events: [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2', kind: 'app_launch' }],
+    }),
+  });
+  await handleInstallationTelemetry({ request: reqSim, env });
+
+  let res = await worker.fetch(new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/v1/install-count'), env, {});
+  assert.equal(res.status, 200);
+  let body = await res.json();
+  assert.equal(body.count, 2);
+
+  // New real user installs -> increments to 3
+  const reqReal = new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/functions/v1/installation-telemetry', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-installation-token': 'c'.repeat(64) },
+    body: JSON.stringify({
+      installationId: newRealId,
+      profile: { appVersion: '1.0.6', isSimulator: false },
+      events: [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3', kind: 'app_launch' }],
+    }),
+  });
+  await handleInstallationTelemetry({ request: reqReal, env });
+
+  res = await worker.fetch(new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/v1/install-count'), env, {});
+  assert.equal(res.status, 200);
+  body = await res.json();
+  assert.equal(body.count, 3);
+
+  const htmlRes = await worker.fetch(new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/counter'), env, {});
+  assert.equal(htmlRes.status, 200);
+  assert.match(htmlRes.headers.get('content-type') || '', /text\/html/);
+  const html = await htmlRes.text();
+  assert.match(html, /Fuel Up Installs/);
 });
