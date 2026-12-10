@@ -1,9 +1,19 @@
 import { t, language, relativeTime } from '../../src/localization';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { Animated, StyleSheet, Text, View, ScrollView, useWindowDimensions, RefreshControl } from 'react-native';
+import { Animated, Platform, StyleSheet, Text, View, ScrollView, useWindowDimensions, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../src/ThemeContext';
 import { LinearGradient as ExpoLinearGradient } from 'expo-linear-gradient';
+
+let TrendLinearGradient = ExpoLinearGradient;
+if (Platform?.OS === 'ios') {
+    try {
+        const { requireNativeViewManager } = require('expo-modules-core');
+        TrendLinearGradient = requireNativeViewManager('FuelUpGlass', 'NativeLinearGradientView') || ExpoLinearGradient;
+    } catch {
+        TrendLinearGradient = ExpoLinearGradient;
+    }
+}
 import ObservedPriceChart from '../../src/screens/trends/ObservedPriceChart';
 import { buildDisplayTrendSeries } from '../../src/screens/trends/displayTrendSeries';
 import TrendScopeControl from '../../src/screens/trends/TrendScopeControl';
@@ -141,6 +151,7 @@ export default function TrendsScreen() {
     const stackSummary = fontScale > 1 && width / fontScale < 330;
     const insets = useSafeAreaInsets();
     const [priceScope, setPriceScope] = useState('local');
+    const scopeOpacity = useRef(new Animated.Value(1)).current;
     const trendsMountedAtRef = useRef(Date.now());
     const lastLoadedSigRef = useRef('');
     useEffect(() => {
@@ -160,13 +171,19 @@ export default function TrendsScreen() {
     const selectedFuelGrade = normalizeFuelGrade(normalizedFuelSearchPreferences.preferredOctane);
     const handleScopeChange = useCallback(nextScope => {
         if (nextScope === priceScope) return;
+        scopeOpacity.setValue(0.35);
         setPriceScope(nextScope);
+        Animated.timing(scopeOpacity, {
+            toValue: 1,
+            duration: 220,
+            useNativeDriver: true,
+        }).start();
         void trackInstallationEvent('trends_action', {
             action: 'scope_change',
             scope: nextScope,
             fuelGrade: selectedFuelGrade,
         });
-    }, [priceScope, selectedFuelGrade]);
+    }, [priceScope, scopeOpacity, selectedFuelGrade]);
     const searchRadiusMiles = normalizedFuelSearchPreferences.searchRadiusMiles;
     const preferredProvider = normalizedFuelSearchPreferences.preferredProvider;
     const minimumRating = normalizedFuelSearchPreferences.minimumRating;
@@ -406,7 +423,7 @@ export default function TrendsScreen() {
     return (
         <View style={styles.container}>
             <View style={[styles.baseBackground, { backgroundColor: themeColors.background }]} />
-            <ExpoLinearGradient
+            <TrendLinearGradient
                 pointerEvents="none"
                 colors={activeGradientColors}
                 start={{ x: 0, y: 0 }}
@@ -418,7 +435,7 @@ export default function TrendsScreen() {
                     pointerEvents="none"
                     style={[styles.topLeftTrendGradient, { opacity: gradientFadeOpacity, zIndex: 2 }]}
                 >
-                    <ExpoLinearGradient
+                    <TrendLinearGradient
                         pointerEvents="none"
                         colors={incomingGradientColors}
                         start={{ x: 0, y: 0 }}
@@ -444,7 +461,7 @@ export default function TrendsScreen() {
                         />
                     )}
                 >
-                    <View style={styles.contentWrap}>
+                    <Animated.View style={[styles.contentWrap, { opacity: scopeOpacity }]}>
                         <View style={styles.heroGraphPad}>
                             <Text allowFontScaling={false} style={[styles.heroSub, scaledText(15), darkModeWeightStyle.heroSub, { color: themeColors.textOpacity }]}>{t('Reported {grade} {scope} Average', { grade: t(selectedFuelGradeMeta.label), scope: priceScope === 'national' ? t('National') : t('Local') })}</Text>
                             <View style={[styles.heroPriceRow, stackSummary && styles.stackedSummary]}>
@@ -525,7 +542,7 @@ export default function TrendsScreen() {
                                     </View>
                                 )}
                             </View>}
-                        </View>
+                        </Animated.View>
                 </ScrollView>
 
                 <TopCanopy edgeColor={canopyEdgeLine} height={topCanopyHeight} isDark={isDark} topInset={insets.top} />

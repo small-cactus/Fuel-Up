@@ -117,9 +117,14 @@ final class ClusterLabGlassGroups {
     }
     // Adding a reparented pill/container appends it in UIKit. Restore one paint
     // order so native shadows and backdrop sampling cannot depend on zoom history.
-    for group in used {
+    var orderedByGroup: [Int: [UIView]] = [:]
+    orderedByGroup.reserveCapacity(used.count)
+    for id in orderedIDs {
+      guard let group = next[id], let view = views[id] else { continue }
+      orderedByGroup[group, default: []].append(view)
+    }
+    for (group, ordered) in orderedByGroup {
       let parent = content(for: group)
-      let ordered = orderedIDs.filter { next[$0] == group }.compactMap { views[$0] }
       if !parent.subviews.elementsEqual(ordered, by: { $0 === $1 }) {
         for view in ordered { parent.bringSubviewToFront(view) }
       }

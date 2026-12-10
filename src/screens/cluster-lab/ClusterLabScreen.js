@@ -310,7 +310,7 @@ export default function HomeScreen() {
         <TopCanopy height={insets.top + (highway.showHighwayPill ? 84 : 44)} />
         <View pointerEvents="box-none" style={headerStyle}>
             <View pointerEvents="none">
-                <FuelUpHeaderLogo isDark={isDark} />
+                <FuelUpHeaderLogo isDark={isDark || preferences.mapStyle === 'satellite'} />
             </View>
             {highway.showHighwayPill && (
                 <HighwayCorridorPill

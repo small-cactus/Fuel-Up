@@ -90,15 +90,12 @@ export default function PreferencePage({ page }) {
 
     const layout = useMemo(() => ({
         container: [styles.container, { backgroundColor: themeColors.background }],
-        content: [styles.container, { paddingTop: canopyHeight }],
-    }), [themeColors.background, canopyHeight]);
+    }), [themeColors.background]);
 
     return <View style={layout.container}>
         <Stack.Screen options={options} />
-        <View style={layout.content}>
-            <NativeView style={styles.container} page={page} bottomInset={insets.bottom} initialChoices={initial} data={data} isDark={isDark}
-                testID={`settings-${page}-page`} onAction={onAction} />
-        </View>
+        <NativeView style={styles.container} page={page} topInset={canopyHeight} bottomInset={insets.bottom} initialChoices={initial} data={data} isDark={isDark}
+            testID={`settings-${page}-page`} onAction={onAction} />
         <TopCanopy height={canopyHeight} />
     </View>;
 }

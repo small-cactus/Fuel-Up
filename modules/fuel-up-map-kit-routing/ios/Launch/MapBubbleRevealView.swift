@@ -123,7 +123,7 @@ private struct MapBubbleArtwork: View {
   }
 
   private var smoothFinish: Double {
-    let t = min(1, max(0, (model.progress - 0.82) / 0.18))
+    let t = min(1, max(0, (model.progress - 0.72) / 0.28))
     return t * t * (3 - 2 * t)
   }
 }

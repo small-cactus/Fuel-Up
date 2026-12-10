@@ -16,6 +16,9 @@ final class NativeLaunchSplashView: ExpoView {
   private var startedAt: CFTimeInterval?
   private var finished = false
   private var mapBubble: MapBubbleRevealView?
+  private weak var unlockClusterMap: ClusterLabMapView?
+  private var holdingClusterGate = false
+  private var startedChipCascade = false
   private var warmupFrames = 2
   private var currentProgress = 0.0
 
@@ -58,8 +61,17 @@ final class NativeLaunchSplashView: ExpoView {
     model.reduceMotion = UIAccessibility.isReduceMotionEnabled
     if !model.reduceMotion, let window,
        let map = MapBubbleRevealView.findRevealMap(in: window) {
-      mapBubble = MapBubbleRevealView(map: map)
-      mapBubble?.layoutIfNeeded()
+      if let cluster = map as? ClusterLabMapView, cluster.canPlayUnlockChipCascade {
+        // Drive the live iOS Home-unlock chip cascade directly over the real map
+        // with zero snapshot ghosting and zero redundant drawHierarchy/Metal pass.
+        unlockClusterMap = cluster
+        cluster.prepareUnlockChipCascade()
+        ClusterLabRevealGate.begin()
+        holdingClusterGate = true
+      } else {
+        mapBubble = MapBubbleRevealView(map: map)
+        mapBubble?.layoutIfNeeded()
+      }
     }
     backdrop.isHidden = model.reduceMotion
     if !model.reduceMotion {
@@ -94,6 +106,7 @@ final class NativeLaunchSplashView: ExpoView {
       finished = true
       mapBubble?.removeFromSuperview()
       mapBubble = nil
+      releaseClusterGateIfNeeded()
       onFinished?()
       onExitComplete([:])
       return
@@ -105,10 +118,14 @@ final class NativeLaunchSplashView: ExpoView {
     if model.reduceMotion {
       model.progress = progress
     } else {
-      // fuelUpLaunchBubble reaches full transparency at progress >= 0.90/1.85.
+      if !startedChipCascade, let cluster = unlockClusterMap, progress >= 0.08 {
+        startedChipCascade = true
+        cluster.playUnlockChipCascade()
+      }
+      // fuelUpLaunchBubble reaches full transparency at progress >= artworkDuration/revealDuration.
       // Hide the SwiftUI artwork host immediately once dissolved so we stop
-      // executing the 9-tap full-screen Metal shader for the remaining ~0.95s.
-      let artworkProgress = min(1, progress * (LaunchSplashModel.revealDuration / 0.90))
+      // executing the 9-tap full-screen Metal shader for the remainder of the reveal.
+      let artworkProgress = min(1, progress * (LaunchSplashModel.revealDuration / LaunchSplashModel.artworkDuration))
       if artworkProgress >= 1 {
         if !host.view.isHidden {
           model.progress = progress
@@ -175,11 +192,23 @@ final class NativeLaunchSplashView: ExpoView {
     }
   }
 
+  private func releaseClusterGateIfNeeded() {
+    if !startedChipCascade {
+      unlockClusterMap?.finishUnlockChipCascadeIfNeeded()
+    }
+    if holdingClusterGate {
+      holdingClusterGate = false
+      ClusterLabRevealGate.end()
+    }
+    unlockClusterMap = nil
+  }
+
   override func didMoveToWindow() {
     super.didMoveToWindow()
     if window == nil {
       mapBubble?.removeFromSuperview()
       mapBubble = nil
+      releaseClusterGateIfNeeded()
       displayLink?.invalidate()
       displayLink = nil
       host.willMove(toParent: nil)
@@ -200,7 +229,8 @@ final class NativeLaunchSplashView: ExpoView {
 }
 
 private final class LaunchSplashModel: ObservableObject {
-  static let revealDuration = 1.85
+  static let revealDuration = 0.78
+  static let artworkDuration = 0.42
   @Published var artwork: UIImage?
   @Published var dark = false
   @Published var progress = 0.0
@@ -227,7 +257,7 @@ private struct LaunchSplashArtwork: View {
           .background(model.dark ? Color.black : Color.white)
           .environment(\.colorScheme, model.dark ? .dark : .light)
           .layerEffect(
-            ShaderLibrary.default.fuelUpLaunchBubble(.float2(size), .float(min(1, model.progress * (LaunchSplashModel.revealDuration / 0.90)))),
+            ShaderLibrary.default.fuelUpLaunchBubble(.float2(size), .float(min(1, model.progress * (LaunchSplashModel.revealDuration / LaunchSplashModel.artworkDuration)))),
             maxSampleOffset: CGSize(width: 44, height: 44),
             isEnabled: !model.reduceMotion
           )

@@ -1,6 +1,6 @@
 import { t } from '../../localization';
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
-import { FlatList, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, FlatList, LayoutAnimation, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import GlassActionButton from '../../components/native/GlassActionButton';
 import { requireNativeViewManager } from 'expo-modules-core';
 import useStationDriveTime from './useStationDriveTime';
@@ -21,6 +21,16 @@ const StationCardCarousel = forwardRef(function StationCardCarousel({ stations, 
     const [hasMeasuredCard, setHasMeasuredCard] = useState(false);
     const [overlayLayoutHeight, setOverlayLayoutHeight] = useState(0);
     const [resetHeight, setResetHeight] = useState(0);
+    const resetAnim = useRef(new Animated.Value(overview ? 0 : 1)).current;
+    useEffect(() => {
+        Animated.spring(resetAnim, {
+            toValue: overview ? 0 : 1,
+            damping: 22,
+            stiffness: 320,
+            mass: 0.85,
+            useNativeDriver: true,
+        }).start();
+    }, [overview, resetAnim]);
     // Reserve space for map interaction and the page controls even when a
     // single station's intrinsic height exceeds the available screen.
     const scrollCards = compact || fontScale > 1.3;
@@ -78,8 +88,17 @@ const StationCardCarousel = forwardRef(function StationCardCarousel({ stations, 
         measuredHeights.current.set(id, measured);
         // Card content has no fixed height. Keep neighboring pages aligned.
         const tallest = Math.max(...measuredHeights.current.values());
-        setCardHeight(value => Math.abs(value - tallest) > 1 ? tallest : value);
-    }, []);
+        setCardHeight(value => {
+            if (Math.abs(value - tallest) <= 1) return value;
+            if (hasMeasuredCard) {
+                LayoutAnimation.configureNext({
+                    duration: 180,
+                    update: { type: LayoutAnimation.Types.easeInEaseOut },
+                });
+            }
+            return tallest;
+        });
+    }, [hasMeasuredCard]);
 
     const choose = page => {
         if (!stations[page]) return;
@@ -100,19 +119,28 @@ const StationCardCarousel = forwardRef(function StationCardCarousel({ stations, 
     return (
         <View pointerEvents="box-none" style={[styles.overlay, { bottom }]}
             onLayout={event => setOverlayLayoutHeight(event.nativeEvent.layout.height)}>
-            <View pointerEvents={overview ? 'none' : 'box-none'} accessibilityElementsHidden={overview}
+            <Animated.View pointerEvents={overview ? 'none' : 'box-none'} accessibilityElementsHidden={overview}
                 onLayout={event => setResetHeight(event.nativeEvent.layout.height)}
                 importantForAccessibility={overview ? 'no-hide-descendants' : 'auto'}
-                style={[styles.resetRow, overview && styles.hiddenReset]}>
+                style={[
+                    styles.resetRow,
+                    {
+                        opacity: resetAnim,
+                        transform: [
+                            { translateY: resetAnim.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) },
+                            { scale: resetAnim.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) },
+                        ],
+                    },
+                ]}>
                 <GlassActionButton title={t("Show all")} icon="arrow.up.left.and.arrow.down.right"
                     label={t("Show all stations")} hint={t("Fits all stations and your location on the map")}
                     isDark={isDark} onPress={onShowAll} />
-            </View>
+            </Animated.View>
             <FlatList key={`${width}:${fontScale}`} ref={list} testID="glass-lab-station-cards" data={stations} horizontal pagingEnabled
                 style={{ height: visibleHeight, flexGrow: 0 }} contentContainerStyle={styles.items}
                 showsHorizontalScrollIndicator={false} keyExtractor={station => station.id}
                 getItemLayout={(_, page) => ({ length: width, offset: page * width, index: page })}
-                initialScrollIndex={index} initialNumToRender={2} maxToRenderPerBatch={2} windowSize={3}
+                initialScrollIndex={index} initialNumToRender={3} maxToRenderPerBatch={3} windowSize={5}
                 onScrollBeginDrag={() => { userScrolling.current = true; programmaticPage.current = null; }}
                 onMomentumScrollEnd={event => {
                     userScrolling.current = false;

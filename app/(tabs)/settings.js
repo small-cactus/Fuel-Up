@@ -326,16 +326,10 @@ export default function SettingsScreen() {
         <View style={styles.container}>
             <View style={[styles.baseBackground, { backgroundColor: themeColors.background }]} />
             <View style={styles.foregroundLayer}>
-                <View
-                    style={[
-                        styles.formSlot,
-                        {
-                            paddingTop: topCanopyHeight,
-                        },
-                    ]}
-                >
+                <View style={styles.formSlot}>
                     <NativeSettingsForm
                         isDark={isDark}
+                        topContentInset={topCanopyHeight + 4}
                         bottomContentInset={insets.bottom + 16}
                         searchRadiusMiles={preferences.searchRadiusMiles}
                         preferredOctane={preferences.preferredOctane}

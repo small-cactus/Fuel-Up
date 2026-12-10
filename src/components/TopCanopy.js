@@ -6,8 +6,8 @@ const HAS_NATIVE_PROGRESSIVE_BLUR =
     Platform.OS === 'ios' && Boolean(UIManager.hasViewManagerConfig?.('ReactNativeProgressiveBlurView'));
 
 const TOP_CANOPY_BLUR_STRENGTH = 0.8; // 0 = no blur, 1 = default, >1 = stronger
-const TOP_CANOPY_BLUR_SPREAD = 1.4; // 1 = default height, >1 = spreads further down
-const BASE_PROGRESSIVE_BLUR_AMOUNT = 5;
+const TOP_CANOPY_BLUR_SPREAD = 1.12; // 1 = header height; gently feathers past logo without blurring resting titles
+const BASE_PROGRESSIVE_BLUR_AMOUNT = 10;
 
 export function TopCanopy({ height }) {
     const canopyHeight = Math.max(0, height * Math.max(0, TOP_CANOPY_BLUR_SPREAD));

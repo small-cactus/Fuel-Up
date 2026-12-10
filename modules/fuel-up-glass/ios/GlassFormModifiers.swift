@@ -23,6 +23,7 @@ struct GlassSectionModifier: ViewModifier {
 }
 
 struct GlassFormModifier: ViewModifier {
+  var topContentInset: Double = 0
   var bottomContentInset: Double = 0
   private func extendedBounds(_ bounds: CGRect, viewportHeight: CGFloat) -> CGRect {
     guard !bounds.isNull else { return bounds }
@@ -34,8 +35,10 @@ struct GlassFormModifier: ViewModifier {
   func body(content: Content) -> some View {
     if #available(iOS 26.0, *) {
       content
-        // Keep the viewport behind the floating tab bar while allowing the final
-        // rows to scroll clear of it. Outer padding would leave an opaque strip.
+        // Keep the viewport full-bleed behind both TopCanopy and the floating tab bar
+        // so scrolled sections glide seamlessly under the progressive blur with no hard clip line.
+        .contentMargins(.top, topContentInset > 0 ? topContentInset : nil, for: .scrollContent)
+        .contentMargins(.top, topContentInset > 0 ? topContentInset : nil, for: .scrollIndicators)
         .contentMargins(.bottom, bottomContentInset > 0 ? bottomContentInset : nil, for: .scrollContent)
         .contentMargins(.bottom, bottomContentInset > 0 ? bottomContentInset : nil, for: .scrollIndicators)
         .scrollContentBackground(.hidden)

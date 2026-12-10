@@ -64,6 +64,7 @@ function formatRadiusValue(miles) {
 
 export default function NativeSettingsForm({
     isDark,
+    topContentInset = 0,
     bottomContentInset = 0,
     // Preferences
     searchRadiusMiles,
@@ -99,10 +100,9 @@ export default function NativeSettingsForm({
         <Host
             style={{ flex: 1 }}
             colorScheme={isDark ? 'dark' : 'light'}
-            useViewportSizeMeasurement
             ignoreSafeArea="all"
         >
-            <Form bottomContentInset={bottomContentInset}>
+            <Form topContentInset={topContentInset} bottomContentInset={bottomContentInset}>
                 <Section title={t("Fuel Preferences")}>
                     <LabeledContent
                         label={(

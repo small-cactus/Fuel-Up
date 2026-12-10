@@ -4,6 +4,7 @@ struct OnboardingFuelPage: View {
   @ObservedObject var model: OnboardingModel
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var isSettings = false
+  var topInset: CGFloat = 0
   var bottomInset: CGFloat = 0
   private let grades = [("regular", "Regular", "87"), ("midgrade", "Midgrade", "89"),
                         ("premium", "Premium", "91–93"), ("diesel", "Diesel", ""), ("e85", "E85", "Flex fuel")]
@@ -31,7 +32,7 @@ struct OnboardingFuelPage: View {
             .onChange(of: model.requiresE85) { next in model.updateFuelSelection(requiresE85: next) }
             .transition(.opacity.combined(with: .move(edge: .top)))
         }
-      }.padding(.horizontal, 24).padding(.bottom, 24 + bottomInset)
+      }.padding(.horizontal, 24).padding(.top, topInset).padding(.bottom, 24 + bottomInset)
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: model.fuel == "e85")
     }
   }

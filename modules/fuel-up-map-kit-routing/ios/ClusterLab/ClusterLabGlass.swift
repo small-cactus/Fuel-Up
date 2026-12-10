@@ -78,6 +78,10 @@ final class ClusterLabPill {
   private var hasTint = false
   private var lastHighlightedContainer: Bool?
   private(set) var materialReassertions = 0
+  private var lastAccessibilityIsPrice: Bool?
+  private var lastAccessibilityCount: Int?
+  private var lastAccessibilityMarketDesc: String?
+  private var lastAccessibilityPriceText: String?
   var materialTint: [CGFloat] {
     var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
     if #available(iOS 26.0, *), let glass = view as? UIVisualEffectView,
@@ -251,8 +255,18 @@ final class ClusterLabPill {
       priceLabel.frame = CGRect(x: ((width - 66) / 2 + 16) * scale, y: 0, width: 50 * scale, height: 32 * scale)
       countLabel.frame = view.bounds
     }
-    let accessibilityValue = priceMix > 0.5 ? "\(priceLabel.text ?? ""), \(highlightE85 ? "E85 available, " : "")\(marketDescription)" : countLabel.text
-    if view.accessibilityValue != accessibilityValue { view.accessibilityValue = accessibilityValue }
+    let isPriceRole = priceMix > 0.5
+    let priceText = priceLabel.text
+    if lastAccessibilityIsPrice != isPriceRole ||
+        (isPriceRole && (lastAccessibilityMarketDesc != marketDescription || lastAccessibilityPriceText != priceText)) ||
+        (!isPriceRole && lastAccessibilityCount != count) {
+      lastAccessibilityIsPrice = isPriceRole
+      lastAccessibilityCount = count
+      lastAccessibilityMarketDesc = marketDescription
+      lastAccessibilityPriceText = priceText
+      let accessibilityValue = isPriceRole ? "\(priceText ?? ""), \(highlightE85 ? "E85 available, " : "")\(marketDescription)" : countLabel.text
+      if view.accessibilityValue != accessibilityValue { view.accessibilityValue = accessibilityValue }
+    }
   }
 }
 

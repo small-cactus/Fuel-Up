@@ -226,6 +226,9 @@ final class ClusterLabRenderer {
 
   private func retire(_ pill: ClusterLabPill?) {
     guard let pill else { return }
+    pill.view.layer.removeAllAnimations()
+    pill.view.transform = .identity
+    pill.view.alpha = 1
     pill.view.removeFromSuperview()
     guard let station = stationsByID[pill.stationID], pill.matches(station) else { return }
     idlePills[pill.stationID] = pill
@@ -237,11 +240,82 @@ final class ClusterLabRenderer {
   private func acquirePill(_ station: ClusterLabStation) -> ClusterLabPill {
     idlePillOrder.removeAll { $0 == station.id }
     if let pill = idlePills.removeValue(forKey: station.id), pill.matches(station) {
+      pill.view.layer.removeAllAnimations()
       pill.view.transform = .identity
+      pill.view.alpha = 1
       pill.view.accessibilityTraits = []
       return pill
     }
     return ClusterLabPill(stationID: station.id, price: station.price, name: station.name, highlightE85: station.highlightE85)
+  }
+
+  /// Stage every currently visible chip outward from the viewport center so it
+  /// can fly smoothly inward like iOS Home Screen icons on Face ID unlock.
+  func prepareUnlockChipCascade(in referenceView: UIView) {
+    guard !UIAccessibility.isReduceMotionEnabled, referenceView.bounds.width > 0, referenceView.bounds.height > 0 else { return }
+    let viewportCenter = CGPoint(x: referenceView.bounds.midX, y: referenceView.bounds.midY)
+    let maxRadius = max(hypot(viewportCenter.x, viewportCenter.y), 1)
+    let activePills = motions.values.compactMap(\.pill) + Array(badges.values)
+    UIView.performWithoutAnimation {
+      for pill in activePills {
+        let p = pill.view.convert(CGPoint(x: pill.view.bounds.midX, y: pill.view.bounds.midY), to: referenceView)
+        let dx = p.x - viewportCenter.x
+        let dy = p.y - viewportCenter.y
+        let dist = hypot(dx, dy)
+        let normDist = min(1, dist / maxRadius)
+        let push = 18 + 30 * normDist
+        let ux = dist > 1 ? dx / dist : 0
+        let uy = dist > 1 ? dy / dist : -1
+        let scale: CGFloat = 1.14 + 0.08 * normDist
+        pill.view.transform = CGAffineTransform(translationX: ux * push, y: uy * push).scaledBy(x: scale, y: scale)
+        pill.view.alpha = 0
+      }
+    }
+  }
+
+  /// Fly staged chips smoothly inward into their exact map coordinates with subtle radial stagger.
+  func playUnlockChipCascade(in referenceView: UIView) {
+    let activePills = motions.values.compactMap(\.pill) + Array(badges.values)
+    guard !UIAccessibility.isReduceMotionEnabled, referenceView.bounds.width > 0, referenceView.bounds.height > 0 else {
+      for pill in activePills {
+        pill.view.transform = .identity
+        pill.view.alpha = 1
+      }
+      return
+    }
+    let viewportCenter = CGPoint(x: referenceView.bounds.midX, y: referenceView.bounds.midY)
+    let maxRadius = max(hypot(viewportCenter.x, viewportCenter.y), 1)
+    for pill in activePills {
+      let p = pill.view.convert(CGPoint(x: pill.view.bounds.midX, y: pill.view.bounds.midY), to: referenceView)
+      let normDist = min(1, hypot(p.x - viewportCenter.x, p.y - viewportCenter.y) / maxRadius)
+      let delay = TimeInterval(0.065 * normDist)
+      UIView.animate(
+        withDuration: 0.48,
+        delay: delay,
+        usingSpringWithDamping: 0.86,
+        initialSpringVelocity: 0.25,
+        options: [.allowUserInteraction, .beginFromCurrentState]
+      ) {
+        pill.view.transform = .identity
+      }
+      UIView.animate(
+        withDuration: 0.18,
+        delay: delay,
+        options: [.curveEaseOut, .allowUserInteraction, .beginFromCurrentState]
+      ) {
+        pill.view.alpha = 1
+      }
+    }
+  }
+
+  /// Immediately restore all pills to resting pose (e.g. if interrupted or dismissed early).
+  func finishUnlockChipCascadeIfNeeded() {
+    let activePills = motions.values.compactMap(\.pill) + Array(badges.values)
+    for pill in activePills where pill.view.alpha < 1 || pill.view.transform != .identity {
+      pill.view.layer.removeAllAnimations()
+      pill.view.transform = .identity
+      pill.view.alpha = 1
+    }
   }
   private var owners: [String: String] = [:]
   private var badgeOffsetTargets: [String: CGFloat] = [:]

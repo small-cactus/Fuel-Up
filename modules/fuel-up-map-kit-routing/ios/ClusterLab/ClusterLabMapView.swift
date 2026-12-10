@@ -698,6 +698,24 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     }
   }
 
+  var canPlayUnlockChipCascade: Bool {
+    probe == nil && !UIAccessibility.isReduceMotionEnabled && hasPresentedStations && !renderer.container.isHidden
+  }
+
+  func prepareUnlockChipCascade() {
+    guard canPlayUnlockChipCascade else { return }
+    renderer.prepareUnlockChipCascade(in: self)
+  }
+
+  func playUnlockChipCascade() {
+    guard probe == nil else { return }
+    renderer.playUnlockChipCascade(in: self)
+  }
+
+  func finishUnlockChipCascadeIfNeeded() {
+    renderer.finishUnlockChipCascadeIfNeeded()
+  }
+
   private func updatePresentation() {
     // Once visible, keep chips attached throughout any deferred layout/refit.
     let ready = probe != nil || hasPresentedStations || (contentReady && !needsCameraFit && !cameraMoving)
