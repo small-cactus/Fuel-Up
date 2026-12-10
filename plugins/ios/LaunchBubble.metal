@@ -32,17 +32,19 @@ using namespace metal;
     float d = distance / radius;
     float2 direction = delta / max(distance, 0.001);
 
-    // Inflate first; the white-fade rim leads the live UIKit blur-clearing rim.
-    float swell = sin(M_PI_F * smoothstep(0.0, 0.68, progress));
-    // The artwork uses the same fast-start, slow-finish shape, on its faster
-    // clock, so its clear front stays ahead of the spatial backdrop blur.
-    float front = mix(-0.10, 1.36, 1.0 - pow(1.0 - progress, 3.0));
-    float rim = exp(-pow((d - front) / 0.16, 2.0));
-    float displacement = 22.0 * swell * exp(-d * d * 3.0)
-                       + 12.0 * rim * sin(M_PI_F * progress);
+    // Calm, continuous onset (zero explosive jump at progress = 0) so the splash
+    // breathes open effortlessly ahead of the live progressive backdrop blur.
+    float swell = sin(M_PI_F * smoothstep(0.0, 0.75, progress));
+    float sCurve = progress * progress * (3.0 - 2.0 * progress);
+    float softOut = 1.0 - pow(1.0 - progress, 2.4);
+    float easedFront = 0.55 * sCurve + 0.45 * softOut;
+    float front = mix(-0.10, 1.36, easedFront);
+    float rim = exp(-pow((d - front) / 0.19, 2.0));
+    float displacement = 10.0 * swell * exp(-d * d * 2.6)
+                       + 5.5 * rim * sin(M_PI_F * progress);
     displacement *= 1.0 - exp(-distance / 100.0);
     float2 samplePosition = position - direction * displacement;
-    float blur = (2.0 * swell + 7.0 * rim) * smoothstep(0.0, 0.22, progress);
+    float blur = (1.5 * swell + 5.5 * rim) * smoothstep(0.0, 0.28, progress);
     // Sampling is clamped at the artwork edge to avoid transparent fringes.
     float2 lo = float2(0.5);
     float2 hi = max(size - 0.5, lo);

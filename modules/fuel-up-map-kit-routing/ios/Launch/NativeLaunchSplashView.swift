@@ -8,7 +8,7 @@ final class NativeLaunchSplashView: ExpoView {
   let onExitComplete = EventDispatcher()
   var onFinished: (() -> Void)?
   private let model = LaunchSplashModel()
-  private let backdrop = VariableBlurView(maxBlurRadius: 28, blurStyle: .regular)
+  private let backdrop = VariableBlurView(maxBlurRadius: 24, blurStyle: .regular)
   private var host: UIHostingController<LaunchSplashArtwork>!
   private var reportedReady = false
   private var capturedSystemAppearance = false
@@ -118,7 +118,7 @@ final class NativeLaunchSplashView: ExpoView {
     if model.reduceMotion {
       model.progress = progress
     } else {
-      if !startedChipCascade, let cluster = unlockClusterMap, progress >= 0.08 {
+      if !startedChipCascade, let cluster = unlockClusterMap, progress >= 0.10 {
         startedChipCascade = true
         cluster.playUnlockChipCascade()
       }
@@ -142,13 +142,13 @@ final class NativeLaunchSplashView: ExpoView {
   private func updateBlurMask(progress: Double) {
     guard !model.reduceMotion, !backdrop.isHidden, bounds.width > 0, bounds.height > 0 else { return }
     let t = min(1, max(0, progress))
-    // Scale the whole blur profile, not just its clear center. Its inner 54%
-    // stays clear and its outer 46% ramps to full blur at every frame, so the
-    // progressive band widens with the bubble instead of sliding as a fixed rim.
-    // Ease the shared scale for a quick opening and a soft landing at the edges.
-    let eased = 1 - pow(1 - t, 3)
+    // Calm, jerk-free onset (zero explosive jump at t = 0) with a smooth,
+    // critically damped optical settle across the viewport corners.
+    let sCurve = t * t * (3 - 2 * t)
+    let softOut = 1 - pow(1 - t, 2.4)
+    let eased = 0.55 * sCurve + 0.45 * softOut
     let cornerRadius = hypot(bounds.width, bounds.height) / 2
-    let clearFraction = 0.54
+    let clearFraction = 0.56
     let bubbleRadius = (cornerRadius + 2) * eased / clearFraction
     let clearRadius = bubbleRadius * clearFraction
     if clearRadius >= cornerRadius + 1 {
@@ -159,10 +159,10 @@ final class NativeLaunchSplashView: ExpoView {
     }
     // Preserve those boundaries while increasingly favoring low blur within
     // the band near the edges: alpha = distanceFraction ^ exponent.
-    let edgeProgress = min(1, max(0, (eased - 0.35) / 0.65))
+    let edgeProgress = min(1, max(0, (eased - 0.30) / 0.70))
     let softening = edgeProgress * edgeProgress * (3 - 2 * edgeProgress)
     backdrop.updateBlur(
-      maxBlurRadius: 28,
+      maxBlurRadius: 24,
       direction: .blurredBottomClearTop,
       startOffset: 0,
       radial: true,
@@ -170,7 +170,7 @@ final class NativeLaunchSplashView: ExpoView {
       radialClearRadius: clearRadius,
       radialFeather: bubbleRadius * (1 - clearFraction),
       blurStyle: .regular,
-      radialGradientExponent: 1 + 1.2 * softening
+      radialGradientExponent: 1 + 1.35 * softening
     )
   }
 
@@ -229,8 +229,8 @@ final class NativeLaunchSplashView: ExpoView {
 }
 
 private final class LaunchSplashModel: ObservableObject {
-  static let revealDuration = 0.78
-  static let artworkDuration = 0.42
+  static let revealDuration = 1.08
+  static let artworkDuration = 0.58
   @Published var artwork: UIImage?
   @Published var dark = false
   @Published var progress = 0.0

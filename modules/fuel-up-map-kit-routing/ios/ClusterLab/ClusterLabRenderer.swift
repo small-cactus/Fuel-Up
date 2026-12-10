@@ -249,8 +249,9 @@ final class ClusterLabRenderer {
     return ClusterLabPill(stationID: station.id, price: station.price, name: station.name, highlightE85: station.highlightE85)
   }
 
-  /// Stage every currently visible chip outward from the viewport center so it
-  /// can fly smoothly inward like iOS Home Screen icons on Face ID unlock.
+  /// Stage every currently visible chip gently recessed in depth (Apple Lock → Home
+  /// unlock principle: subtle 0.86→1.0 optical rise + restrained radial float, never
+  /// oversized or slammed across the viewport).
   func prepareUnlockChipCascade(in referenceView: UIView) {
     guard !UIAccessibility.isReduceMotionEnabled, referenceView.bounds.width > 0, referenceView.bounds.height > 0 else { return }
     let viewportCenter = CGPoint(x: referenceView.bounds.midX, y: referenceView.bounds.midY)
@@ -263,17 +264,20 @@ final class ClusterLabRenderer {
         let dy = p.y - viewportCenter.y
         let dist = hypot(dx, dy)
         let normDist = min(1, dist / maxRadius)
-        let push = 18 + 30 * normDist
+        // Subtle inward offset toward center so chips gently blossom outward in
+        // lockstep with the radial clear wave rather than colliding against it.
+        let drift = 6 + 12 * normDist
         let ux = dist > 1 ? dx / dist : 0
-        let uy = dist > 1 ? dy / dist : -1
-        let scale: CGFloat = 1.14 + 0.08 * normDist
-        pill.view.transform = CGAffineTransform(translationX: ux * push, y: uy * push).scaledBy(x: scale, y: scale)
+        let uy = dist > 1 ? dy / dist : 0
+        let scale: CGFloat = 0.87 - 0.04 * normDist
+        pill.view.transform = CGAffineTransform(translationX: -ux * drift, y: -uy * drift).scaledBy(x: scale, y: scale)
         pill.view.alpha = 0
       }
     }
   }
 
-  /// Fly staged chips smoothly inward into their exact map coordinates with subtle radial stagger.
+  /// Bloom staged chips effortlessly into their exact map coordinates using Apple's
+  /// WWDC23 smooth perceptual-duration spring, radially staggered behind the blur wave.
   func playUnlockChipCascade(in referenceView: UIView) {
     let activePills = motions.values.compactMap(\.pill) + Array(badges.values)
     guard !UIAccessibility.isReduceMotionEnabled, referenceView.bounds.width > 0, referenceView.bounds.height > 0 else {
@@ -288,18 +292,30 @@ final class ClusterLabRenderer {
     for pill in activePills {
       let p = pill.view.convert(CGPoint(x: pill.view.bounds.midX, y: pill.view.bounds.midY), to: referenceView)
       let normDist = min(1, hypot(p.x - viewportCenter.x, p.y - viewportCenter.y) / maxRadius)
-      let delay = TimeInterval(0.065 * normDist)
-      UIView.animate(
-        withDuration: 0.48,
-        delay: delay,
-        usingSpringWithDamping: 0.86,
-        initialSpringVelocity: 0.25,
-        options: [.allowUserInteraction, .beginFromCurrentState]
-      ) {
-        pill.view.transform = .identity
+      // Center chips bloom first as the optical center clears; outer chips follow
+      // smoothly behind the expanding radial blur wave.
+      let delay = TimeInterval(0.20 * normDist)
+      if #available(iOS 17.0, *) {
+        let timing = UISpringTimingParameters(duration: 0.66, bounce: 0.04)
+        let animator = UIViewPropertyAnimator(duration: 0, timingParameters: timing)
+        animator.isUserInteractionEnabled = true
+        animator.addAnimations {
+          pill.view.transform = .identity
+        }
+        animator.startAnimation(afterDelay: delay)
+      } else {
+        UIView.animate(
+          withDuration: 0.66,
+          delay: delay,
+          usingSpringWithDamping: 0.94,
+          initialSpringVelocity: 0.0,
+          options: [.allowUserInteraction, .beginFromCurrentState]
+        ) {
+          pill.view.transform = .identity
+        }
       }
       UIView.animate(
-        withDuration: 0.18,
+        withDuration: 0.34,
         delay: delay,
         options: [.curveEaseOut, .allowUserInteraction, .beginFromCurrentState]
       ) {
