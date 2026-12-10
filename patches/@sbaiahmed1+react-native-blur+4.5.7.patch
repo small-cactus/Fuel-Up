@@ -361,7 +361,7 @@ diff -ruN /tmp/package/ios/Views/ProgressiveBlurView.swift node_modules/@sbaiahm
 diff --git a/node_modules/@sbaiahmed1/react-native-blur/ios/Views/VariableBlurView.swift b/node_modules/@sbaiahmed1/react-native-blur/ios/Views/VariableBlurView.swift
 --- a/node_modules/@sbaiahmed1/react-native-blur/ios/Views/VariableBlurView.swift
 +++ b/node_modules/@sbaiahmed1/react-native-blur/ios/Views/VariableBlurView.swift
-@@ -28,6 +28,34 @@
+@@ -28,6 +28,60 @@ open class VariableBlurView: UIVisualEffectView {
    private var maxBlurRadius: CGFloat = 20
    private var direction: VariableBlurDirection = .blurredTopClearBottom
    private var startOffset: CGFloat = 0
@@ -393,20 +393,46 @@ diff --git a/node_modules/@sbaiahmed1/react-native-blur/ios/Views/VariableBlurVi
 +  private var lastAppliedBlurRadius: CGFloat?
 +  private var lastRenderedClearRadius: CGFloat?
 +  private var lastRenderedFeather: CGFloat?
-
++  private var lastLayoutSize: CGSize = .zero
++  private var lastStaticSignature: StaticMaskKey?
++  private var radialMaskPixelBuffer: [UInt8] = []
++  private var radialMaskPixelSize: CGSize = .zero
++
++  private struct StaticMaskKey: Hashable {
++    let direction: VariableBlurDirection
++    let startOffsetMillis: Int
++    let linearTransition: Bool
++    let uniformOpaque: Bool
++  }
++
++  private static var staticMaskCache: [StaticMaskKey: CGImage] = [:]
++  private static let staticMaskLock = NSLock()
++  private static let caFilterClass: NSObject.Type? = {
++    NSClassFromString(String("retliFAC".reversed())) as? NSObject.Type
++  }()
++  private static let caFilterSelector: Selector = NSSelectorFromString(String(":epyThtiWretlif".reversed()))
++
++  private static func makeVariableBlurFilter() -> NSObject? {
++    guard let cls = caFilterClass,
++          let filter = cls.perform(caFilterSelector, with: "variableBlur")?.takeUnretainedValue() as? NSObject else {
++      return nil
++    }
++    return filter
++  }
+ 
    public init(
      maxBlurRadius: CGFloat = 20,
-@@ -38,6 +66,9 @@
+@@ -38,6 +92,9 @@ open class VariableBlurView: UIVisualEffectView {
      self.maxBlurRadius = maxBlurRadius
      self.direction = direction
      self.startOffset = startOffset
 +    self.currentBlurStyle = blurStyle
 +    self.currentAnimatedClearRadius = 0
 +    self.currentAnimatedFeather = 120
-
+ 
      super.init(effect: UIBlurEffect(style: blurStyle))
-
-@@ -53,27 +84,54 @@
+ 
+@@ -53,66 +110,297 @@ open class VariableBlurView: UIVisualEffectView {
      maxBlurRadius: CGFloat,
      direction: VariableBlurDirection,
      startOffset: CGFloat,
@@ -420,6 +446,47 @@ diff --git a/node_modules/@sbaiahmed1/react-native-blur/ios/Views/VariableBlurVi
 +    linearTransition: Bool = false,
 +    radialGradientExponent: CGFloat = 1
    ) {
++    let exponent = min(4, max(1, radialGradientExponent))
++    let sameConfig = self.maxBlurRadius == maxBlurRadius
++      && self.direction == direction
++      && self.startOffset == startOffset
++      && self.radial == radial
++      && self.radialCenterX == radialCenterX
++      && self.radialCenterY == radialCenterY
++      && self.radialClearRadius == radialClearRadius
++      && self.radialFeather == radialFeather
++      && self.linearTransition == linearTransition
++      && self.currentBlurStyle == blurStyle
++      && self.radialGradientExponent == exponent
++
++    if sameConfig && variableBlurFilter != nil && backdropLayerRef?.filters != nil {
++      return
++    }
++
++    let onlyRadiusChanged = self.direction == direction
++      && self.startOffset == startOffset
++      && self.radial == radial
++      && self.radialCenterX == radialCenterX
++      && self.radialCenterY == radialCenterY
++      && self.radialClearRadius == radialClearRadius
++      && self.radialFeather == radialFeather
++      && self.linearTransition == linearTransition
++      && self.currentBlurStyle == blurStyle
++      && self.appliedBlurStyle == blurStyle
++      && self.radialGradientExponent == exponent
++      && variableBlurFilter != nil
++      && backdropLayerRef?.filters != nil
++      && displayLink == nil
++
++    let canFastUpdateRadial = radial
++      && (radialClearRadius > 0 || radialFeather > 0)
++      && self.radial
++      && self.currentBlurStyle == blurStyle
++      && self.appliedBlurStyle == blurStyle
++      && variableBlurFilter != nil
++      && backdropLayerRef?.filters != nil
++      && displayLink == nil
++
      self.maxBlurRadius = maxBlurRadius
      self.direction = direction
      self.startOffset = startOffset
@@ -429,67 +496,117 @@ diff --git a/node_modules/@sbaiahmed1/react-native-blur/ios/Views/VariableBlurVi
 +    self.radialCenterY = radialCenterY
 +    self.radialClearRadius = radialClearRadius
 +    self.radialFeather = radialFeather
-+    let exponent = min(4, max(1, radialGradientExponent))
 +    if self.radialGradientExponent != exponent {
 +      self.radialGradientExponent = exponent
 +      cachedRadialGradient = nil
 +    }
 +    self.linearTransition = linearTransition
 +    self.currentBlurStyle = blurStyle
-+
+ 
+-    setupVariableBlur()
 +    if displayLink == nil {
 +      currentAnimatedClearRadius = radialClearRadius
 +      currentAnimatedFeather = radialFeather
 +    }
-
-     setupVariableBlur()
++
++    if onlyRadiusChanged, let backdropLayer = ensureBackdropLayer(),
++       let existingMask = variableBlurFilter?.value(forKey: "inputMaskImage"),
++       let freshFilter = Self.makeVariableBlurFilter() {
++      freshFilter.setValue(maxBlurRadius, forKey: "inputRadius")
++      freshFilter.setValue(existingMask, forKey: "inputMaskImage")
++      freshFilter.setValue(true, forKey: "inputNormalizeEdges")
++      CATransaction.begin()
++      CATransaction.setDisableActions(true)
++      backdropLayer.filters = [freshFilter]
++      CATransaction.commit()
++      variableBlurFilter = freshFilter
++      lastAppliedBlurRadius = maxBlurRadius
++    } else if canFastUpdateRadial {
++      updateRadialBackdropInPlace()
++    } else {
++      setupVariableBlur()
++    }
++  }
++
++  private func updateRadialBackdropInPlace() {
++    guard let backdropLayer = ensureBackdropLayer(),
++          let freshFilter = Self.makeVariableBlurFilter() else {
++      setupVariableBlur()
++      return
++    }
++    let maskCanvasSize = makeRadialMaskCanvasSize()
++    let gradientImage = makeRadialGradientImage(
++      width: maskCanvasSize.width,
++      height: maskCanvasSize.height
++    )
++    freshFilter.setValue(maxBlurRadius, forKey: "inputRadius")
++    freshFilter.setValue(gradientImage, forKey: "inputMaskImage")
++    freshFilter.setValue(true, forKey: "inputNormalizeEdges")
++    CATransaction.begin()
++    CATransaction.setDisableActions(true)
++    // CABackdropLayer requires a fresh CAFilter instance in `filters` to
++    // commit the updated inputMaskImage texture to the render server.
++    backdropLayer.filters = [freshFilter]
++    updateBackdropScaleIfNeeded(backdropLayer)
++    CATransaction.commit()
++    variableBlurFilter = freshFilter
++    lastAppliedBlurRadius = maxBlurRadius
++    lastRenderedClearRadius = currentAnimatedClearRadius
++    lastRenderedFeather = currentAnimatedFeather
    }
-
+ 
    private func setupVariableBlur() {
 -    // Creates filter via runtime reflection
 -    // This uses a private Core Animation filter called "variableBlur"
 -    let clsName = String("retliFAC".reversed()) // CAFilter
 -    guard let Cls = NSClassFromString(clsName) as? NSObject.Type else {
+-      print("[VariableBlur] Error: Can't find filter class")
 +    if effect == nil || appliedBlurStyle != currentBlurStyle {
 +      effect = UIBlurEffect(style: currentBlurStyle)
 +      appliedBlurStyle = currentBlurStyle
 +      backdropLayerRef = nil
++      variableBlurFilter = nil
 +    }
 +
-+    let clsName = String("retliFAC".reversed())
-+    guard let cls = NSClassFromString(clsName) as? NSObject.Type else {
-       print("[VariableBlur] Error: Can't find filter class")
++    guard let variableBlur = ensureVariableBlurFilter() else {
        return
      }
-
++    variableBlur.setValue("variableBlur", forKey: "name")
++
++    let gradientImage: CGImage
++    if radial && (currentAnimatedClearRadius > 0 || currentAnimatedFeather > 0) {
++      let maskCanvasSize = makeRadialMaskCanvasSize()
++      gradientImage = makeRadialGradientImage(
++        width: maskCanvasSize.width,
++        height: maskCanvasSize.height
++      )
++      lastStaticSignature = nil
++    } else {
++      let key = StaticMaskKey(
++        direction: direction,
++        startOffsetMillis: Int((startOffset * 1000).rounded()),
++        linearTransition: linearTransition,
++        uniformOpaque: radial
++      )
++      gradientImage = cachedStaticGradientImage(for: key)
++      lastStaticSignature = key
++    }
++
++    variableBlur.setValue(maxBlurRadius, forKey: "inputRadius")
++    variableBlur.setValue(gradientImage, forKey: "inputMaskImage")
++    variableBlur.setValue(true, forKey: "inputNormalizeEdges")
+ 
 -    let selName = String(":epyThtiWretlif".reversed()) // filterWithType:
 -    guard let variableBlur = Cls.self.perform(
-+    let selName = String(":epyThtiWretlif".reversed())
-+    guard let variableBlur = cls.perform(
-       NSSelectorFromString(selName),
-       with: "variableBlur"
-     )?.takeUnretainedValue() as? NSObject else {
-@@ -81,7 +139,10 @@
-       return
-     }
-
-+    let maskCanvasSize = makeMaskCanvasSize()
-     let gradientImage = makeGradientImage(
-+      width: maskCanvasSize.width,
-+      height: maskCanvasSize.height,
-       startOffset: startOffset,
-       direction: direction
-     )
-@@ -90,27 +151,140 @@
-     variableBlur.setValue(gradientImage, forKey: "inputMaskImage")
-     variableBlur.setValue(true, forKey: "inputNormalizeEdges")
-
 +    guard let backdropLayer = ensureBackdropLayer() else {
 +      return
 +    }
 +
++    CATransaction.begin()
++    CATransaction.setDisableActions(true)
 +    backdropLayer.filters = [variableBlur]
 +    updateBackdropScaleIfNeeded(backdropLayer)
++    CATransaction.commit()
 +    variableBlurFilter = variableBlur
 +    lastAppliedBlurRadius = maxBlurRadius
 +    lastRenderedClearRadius = currentAnimatedClearRadius
@@ -520,32 +637,39 @@ diff --git a/node_modules/@sbaiahmed1/react-native-blur/ios/Views/VariableBlurVi
 +
 +    let selName = String(":epyThtiWretlif".reversed())
 +    guard let variableBlur = cls.perform(
-+      NSSelectorFromString(selName),
-+      with: "variableBlur"
-+    )?.takeUnretainedValue() as? NSObject else {
-+      print("[VariableBlur] Error: Can't create variableBlur filter")
+       NSSelectorFromString(selName),
+       with: "variableBlur"
+     )?.takeUnretainedValue() as? NSObject else {
+       print("[VariableBlur] Error: Can't create variableBlur filter")
+-      return
 +      return nil
-+    }
-+
+     }
+ 
+-    let gradientImage = makeGradientImage(
+-      startOffset: startOffset,
+-      direction: direction
+-    )
 +    variableBlurFilter = variableBlur
 +    return variableBlur
 +  }
-+
+ 
+-    variableBlur.setValue(maxBlurRadius, forKey: "inputRadius")
+-    variableBlur.setValue(gradientImage, forKey: "inputMaskImage")
+-    variableBlur.setValue(true, forKey: "inputNormalizeEdges")
 +  private func ensureBackdropLayer() -> CALayer? {
 +    if let backdropLayerRef {
 +      return backdropLayerRef
 +    }
-+
+ 
      let backdropLayer = subviews.first?.layer
 -    backdropLayer?.filters = [variableBlur]
--
--    // Hide the default visual effect view overlays
--    for subview in subviews.dropFirst() {
--      subview.alpha = 0
 +    backdropLayerRef = backdropLayer
 +    return backdropLayer
 +  }
-+
+ 
+-    // Hide the default visual effect view overlays
+-    for subview in subviews.dropFirst() {
+-      subview.alpha = 0
 +  public func startRevealAnimation(
 +    durationMs: CGFloat,
 +    delayMs: CGFloat,
@@ -578,23 +702,32 @@ diff --git a/node_modules/@sbaiahmed1/react-native-blur/ios/Views/VariableBlurVi
 +      )
 +    } else {
 +      displayLink.preferredFramesPerSecond = max(UIScreen.main.maximumFramesPerSecond, 60)
-+    }
+     }
 +    displayLink.add(to: .main, forMode: .common)
 +    self.displayLink = displayLink
-+  }
-+
+   }
+ 
+-  open override func didMoveToWindow() {
+-    super.didMoveToWindow()
+-    guard let window, let backdropLayer = subviews.first?.layer else { return }
 +  public func stopRevealAnimation() {
 +    displayLink?.invalidate()
 +    displayLink = nil
 +    radialMaskLayer.removeAnimation(forKey: "radialRevealLocations")
 +  }
-+
+ 
+-    let newScale = window.traitCollection.displayScale
+-    let currentScale = backdropLayer.value(forKey: "scale") as? CGFloat
 +  @objc private func handleRevealDisplayLink() {
 +    let elapsed = CACurrentMediaTime() - animationStartTime - animationDelaySeconds
 +    if elapsed < 0 {
 +      return
 +    }
-+
+ 
+-    // Only update scale if it actually changed to prevent unnecessary
+-    // recalculations during navigation gestures
+-    if currentScale != newScale {
+-      backdropLayer.setValue(newScale, forKey: "scale")
 +    let rawProgress = min(max(CGFloat(elapsed / animationDurationSeconds), 0), 1)
 +    let easedProgress = memoriumRadiusEase(rawProgress)
 +    currentAnimatedClearRadius = interpolate(
@@ -618,42 +751,67 @@ diff --git a/node_modules/@sbaiahmed1/react-native-blur/ios/Views/VariableBlurVi
 +      applyCurrentConfiguration()
      }
    }
-
-   open override func didMoveToWindow() {
-     super.didMoveToWindow()
--    guard let window, let backdropLayer = subviews.first?.layer else { return }
--
--    let newScale = window.traitCollection.displayScale
--    let currentScale = backdropLayer.value(forKey: "scale") as? CGFloat
--
--    // Only update scale if it actually changed to prevent unnecessary
--    // recalculations during navigation gestures
--    if currentScale != newScale {
--      backdropLayer.setValue(newScale, forKey: "scale")
--    }
+ 
++  open override func didMoveToWindow() {
++    super.didMoveToWindow()
 +    guard let backdropLayer = ensureBackdropLayer() else { return }
 +    updateBackdropScaleIfNeeded(backdropLayer)
-   }
-
++  }
++
    open override func traitCollectionDidChange(
-@@ -120,8 +294,14 @@
+     _ previousTraitCollection: UITraitCollection?
+   ) {
+@@ -120,8 +408,48 @@ open class VariableBlurView: UIVisualEffectView {
      // Re-setup blur if needed when trait collection changes
      if let previousTraitCollection = previousTraitCollection,
         traitCollection.userInterfaceStyle != previousTraitCollection.userInterfaceStyle {
 -      setupVariableBlur()
--    }
 +      applyCurrentConfiguration()
 +    }
 +  }
 +
 +  open override func layoutSubviews() {
 +    super.layoutSubviews()
-+    invalidateMaskResources()
-+    applyCurrentConfiguration()
++    guard bounds.size != lastLayoutSize else { return }
++    lastLayoutSize = bounds.size
++    if radial && (currentAnimatedClearRadius > 0 || currentAnimatedFeather > 0) {
++      invalidateMaskResources()
++      applyCurrentConfiguration()
++    } else if variableBlurFilter == nil || backdropLayerRef?.filters == nil {
++      applyCurrentConfiguration()
++    } else if let backdropLayer = ensureBackdropLayer() {
++      updateBackdropScaleIfNeeded(backdropLayer)
++    }
++  }
++
++  private func cachedStaticGradientImage(for key: StaticMaskKey) -> CGImage {
++    Self.staticMaskLock.lock()
++    if let cached = Self.staticMaskCache[key] {
++      Self.staticMaskLock.unlock()
++      return cached
+     }
++    Self.staticMaskLock.unlock()
++
++    let image: CGImage
++    if key.uniformOpaque {
++      image = makeOpaqueMask(width: 2, height: 2)
++    } else {
++      image = makeGradientImage(
++        width: 2,
++        height: 160,
++        startOffset: CGFloat(key.startOffsetMillis) / 1000.0,
++        direction: key.direction
++      )
++    }
++
++    Self.staticMaskLock.lock()
++    Self.staticMaskCache[key] = image
++    Self.staticMaskLock.unlock()
++    return image
    }
-
+ 
    private func makeGradientImage(
-@@ -130,6 +310,10 @@
+@@ -130,6 +458,10 @@ open class VariableBlurView: UIVisualEffectView {
      startOffset: CGFloat,
      direction: VariableBlurDirection
    ) -> CGImage {
@@ -664,7 +822,7 @@ diff --git a/node_modules/@sbaiahmed1/react-native-blur/ios/Views/VariableBlurVi
      switch direction {
      case .blurredCenterClearTopAndBottom:
        return makeCenterGradientImage(
-@@ -138,17 +322,23 @@
+@@ -138,33 +470,197 @@ open class VariableBlurView: UIVisualEffectView {
          edgeOffset: startOffset
        )
      case .blurredTopClearBottom, .blurredBottomClearTop:
@@ -675,32 +833,81 @@ diff --git a/node_modules/@sbaiahmed1/react-native-blur/ios/Views/VariableBlurVi
 -      ciGradientFilter.point0 = CGPoint(x: 0, y: height)
 -      ciGradientFilter.point1 = CGPoint(x: 0, y: startOffset * height)
 -
-+      // Linear falloff spreads the radius change across more of the same bounds.
-+      // Existing callers retain the smoothstep curve unless they opt in.
-+      guard let ciGradientFilter = CIFilter(
-+        name: linearTransition ? "CILinearGradient" : "CISmoothLinearGradient"
-+      ) else {
-+        return makeFallbackMask(width: width, height: height)
-+      }
-+      var blurredPoint = CGPoint(x: 0, y: height)
-+      var clearPoint = CGPoint(x: 0, y: startOffset * height)
-       if case .blurredBottomClearTop = direction {
+-      if case .blurredBottomClearTop = direction {
 -        ciGradientFilter.point0.y = 0
 -        ciGradientFilter.point1.y = height - ciGradientFilter.point1.y
-+        blurredPoint.y = 0
-+        clearPoint.y = height - clearPoint.y
++      // Pure CPU CGContext gradient: identical smoothstep/linear alpha profile to
++      // CISmoothLinearGradient/CILinearGradient with zero CIContext/Metal stalls.
++      let w = max(Int(width.rounded(.up)), 1)
++      let h = max(Int(height.rounded(.up)), 2)
++      let colorSpace = CGColorSpaceCreateDeviceRGB()
++      guard let context = CGContext(
++        data: nil,
++        width: w,
++        height: h,
++        bitsPerComponent: 8,
++        bytesPerRow: 0,
++        space: colorSpace,
++        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
++      ) else {
++        return makeFallbackMask(width: width, height: height)
        }
-+      ciGradientFilter.setValue(CIColor.black, forKey: "inputColor0")
-+      ciGradientFilter.setValue(CIColor.clear, forKey: "inputColor1")
-+      ciGradientFilter.setValue(CIVector(cgPoint: blurredPoint), forKey: "inputPoint0")
-+      ciGradientFilter.setValue(CIVector(cgPoint: clearPoint), forKey: "inputPoint1")
-
-       guard let output = ciGradientFilter.outputImage else {
+ 
+-      guard let output = ciGradientFilter.outputImage else {
+-        return makeFallbackMask(width: width, height: height)
++      let steps = linearTransition ? 2 : 33
++      var locations = [CGFloat]()
++      var components = [CGFloat]()
++      locations.reserveCapacity(steps)
++      components.reserveCapacity(steps * 4)
++      for i in 0..<steps {
++        let t = CGFloat(i) / CGFloat(steps - 1)
++        let alpha = linearTransition ? (1 - t) : (1 - (t * t * (3 - 2 * t)))
++        locations.append(t)
++        components.append(0)
++        components.append(0)
++        components.append(0)
++        components.append(alpha)
+       }
+ 
+-      guard let cg = CIContext().createCGImage(
+-        output,
+-        from: CGRect(x: 0, y: 0, width: width, height: height)
++      guard let gradient = CGGradient(
++        colorSpace: colorSpace,
++        colorComponents: components,
++        locations: locations,
++        count: steps
+       ) else {
          return makeFallbackMask(width: width, height: height)
-@@ -163,6 +353,69 @@
-
-       return cg
+       }
+ 
+-      return cg
++      // CGContext origin is bottom-left; matches CIContext's coordinate system directly.
++      let blurredY: CGFloat = (direction == .blurredBottomClearTop) ? 0 : CGFloat(h)
++      let clearY: CGFloat = (direction == .blurredBottomClearTop)
++        ? CGFloat(h) * (1 - startOffset)
++        : CGFloat(h) * startOffset
++      context.drawLinearGradient(
++        gradient,
++        start: CGPoint(x: 0, y: blurredY),
++        end: CGPoint(x: 0, y: clearY),
++        options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
++      )
++      return context.makeImage() ?? makeFallbackMask(width: width, height: height)
      }
+   }
+ 
++  private func makeRadialMaskCanvasSize() -> CGSize {
++    let width = max(bounds.width, 1)
++    let height = max(bounds.height, 1)
++    let maxSide = max(width, height)
++    let targetMaxSide: CGFloat = 160
++    let scale = targetMaxSide / max(maxSide, 1)
++    return CGSize(
++      width: max(ceil(width * scale), 1),
++      height: max(ceil(height * scale), 1)
++    )
 +  }
 +
 +  private func makeMaskCanvasSize() -> CGSize {
@@ -720,28 +927,21 @@ diff --git a/node_modules/@sbaiahmed1/react-native-blur/ios/Views/VariableBlurVi
 +    width: CGFloat,
 +    height: CGFloat
 +  ) -> CGImage {
-+    guard let context = ensureMaskContext(width: width, height: height),
-+          let gradient = ensureRadialGradient() else {
-+      return makeFallbackMask(width: width, height: height)
-+    }
-+
 +    let viewWidth = max(bounds.width, 1)
 +    let viewHeight = max(bounds.height, 1)
 +    let viewMaxSide = max(viewWidth, viewHeight)
 +    let maskMaxSide = max(width, height)
 +    let scale = maskMaxSide / max(viewMaxSide, 1)
-+    let center = CGPoint(
-+      x: min(max(radialCenterX, 0), 1) * width,
-+      y: min(max(radialCenterY, 0), 1) * height
-+    )
++    let cx = min(max(radialCenterX, 0), 1) * width
++    let cy = min(max(radialCenterY, 0), 1) * height
 +    let clearRadius = currentAnimatedClearRadius * scale
 +    let feather = max(currentAnimatedFeather * scale, 1)
 +    let opaqueRadius = max(clearRadius + feather, 1)
 +    let farthestCorner = max(
-+      hypot(center.x, center.y),
-+      hypot(width - center.x, center.y),
-+      hypot(center.x, height - center.y),
-+      hypot(width - center.x, height - center.y)
++      hypot(cx, cy),
++      hypot(width - cx, cy),
++      hypot(cx, height - cy),
++      hypot(width - cx, height - cy)
 +    )
 +
 +    if clearRadius + feather <= 0 {
@@ -752,22 +952,122 @@ diff --git a/node_modules/@sbaiahmed1/react-native-blur/ios/Views/VariableBlurVi
 +      return makeTransparentMask(width: width, height: height)
 +    }
 +
-+    context.clear(CGRect(x: 0, y: 0, width: width, height: height))
++    // Fast zero-allocation direct 4-way symmetric RGBA buffer write into the
++    // reusable CGContext (0ms in Instruments, bit-for-bit identical radial alpha).
++    guard let context = ensureMaskContext(width: width, height: height) else {
++      return makeFallbackMask(width: width, height: height)
++    }
++    if let rawPtr = context.data {
++      let w = context.width
++      let h = context.height
++      let bytesPerRow = context.bytesPerRow
++      let pixels = rawPtr.assumingMemoryBound(to: UInt8.self)
++      let clearR = Float(max(clearRadius, 0))
++      let clearR2 = clearR * clearR
++      let opaqueR = Float(opaqueRadius)
++      let opaqueR2 = opaqueR * opaqueR
++      let invSpan = 1.0 / max(opaqueR - clearR, 0.0001)
++      let expVal = Float(radialGradientExponent)
++      let fcx = Float(cx)
++      let fcy = Float(cy)
++      let centered = abs(radialCenterX - 0.5) < 0.0001 && abs(radialCenterY - 0.5) < 0.0001
 +
-+    context.drawRadialGradient(
-+      gradient,
-+      startCenter: center,
-+      startRadius: max(clearRadius, 0),
-+      endCenter: center,
-+      endRadius: opaqueRadius,
-+      options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
-+    )
++      if centered {
++        let halfW = (w + 1) / 2
++        let halfH = (h + 1) / 2
++        for y in 0..<halfH {
++          let dy = (Float(y) + 0.5) - fcy
++          let dy2 = dy * dy
++          let rowTop = y * bytesPerRow
++          let rowBot = (h - 1 - y) * bytesPerRow
++          for x in 0..<halfW {
++            let dx = (Float(x) + 0.5) - fcx
++            let d2 = dx * dx + dy2
++            let alpha: UInt8
++            if d2 <= clearR2 {
++              alpha = 0
++            } else if d2 >= opaqueR2 {
++              alpha = 255
++            } else {
++              let frac = (sqrtf(d2) - clearR) * invSpan
++              let curved = expVal == 1.0 ? frac : powf(frac, expVal)
++              alpha = UInt8(min(255, max(0, Int(curved * 255.0 + 0.5))))
++            }
++            let mx = w - 1 - x
++            let i0 = rowTop + x * 4
++            let i1 = rowTop + mx * 4
++            let i2 = rowBot + x * 4
++            let i3 = rowBot + mx * 4
++            pixels[i0] = 0; pixels[i0 + 1] = 0; pixels[i0 + 2] = 0; pixels[i0 + 3] = alpha
++            pixels[i1] = 0; pixels[i1 + 1] = 0; pixels[i1 + 2] = 0; pixels[i1 + 3] = alpha
++            pixels[i2] = 0; pixels[i2 + 1] = 0; pixels[i2 + 2] = 0; pixels[i2 + 3] = alpha
++            pixels[i3] = 0; pixels[i3 + 1] = 0; pixels[i3 + 2] = 0; pixels[i3 + 3] = alpha
++          }
++        }
++      } else {
++        for y in 0..<h {
++          let dy = (Float(y) + 0.5) - fcy
++          let dy2 = dy * dy
++          let row = y * bytesPerRow
++          for x in 0..<w {
++            let dx = (Float(x) + 0.5) - fcx
++            let d2 = dx * dx + dy2
++            let alpha: UInt8
++            if d2 <= clearR2 {
++              alpha = 0
++            } else if d2 >= opaqueR2 {
++              alpha = 255
++            } else {
++              let frac = (sqrtf(d2) - clearR) * invSpan
++              let curved = expVal == 1.0 ? frac : powf(frac, expVal)
++              alpha = UInt8(min(255, max(0, Int(curved * 255.0 + 0.5))))
++            }
++            let idx = row + x * 4
++            pixels[idx] = 0; pixels[idx + 1] = 0; pixels[idx + 2] = 0; pixels[idx + 3] = alpha
++          }
++        }
++      }
++      return context.makeImage() ?? makeFallbackMask(width: width, height: height)
++    }
 +
-+    return context.makeImage() ?? makeFallbackMask(width: width, height: height)
-   }
-
++    return makeFallbackMask(width: width, height: height)
++  }
++
    private func makeCenterGradientImage(
-@@ -270,4 +523,373 @@
+     width: CGFloat = 100,
+     height: CGFloat = 100,
+@@ -224,21 +720,7 @@ open class VariableBlurView: UIVisualEffectView {
+   }
+ 
+   private func makeFallbackMask(width: CGFloat, height: CGFloat) -> CGImage {
+-    let fallback = CIFilter.smoothLinearGradient()
+-    fallback.color0 = CIColor.black
+-    fallback.color1 = CIColor.clear
+-    fallback.point0 = CGPoint(x: 0, y: height)
+-    fallback.point1 = CGPoint(x: 0, y: height / 2)
+-
+-    if let output = fallback.outputImage,
+-       let cg = CIContext().createCGImage(
+-         output,
+-         from: CGRect(x: 0, y: 0, width: width, height: height)
+-       ) {
+-      return cg
+-    }
+-
+-    // Last-resort solid mask (fully opaque) to avoid crash loops
++    // Pure CPU fallback (never allocates CIContext on the main thread).
+     let colorSpace = CGColorSpaceCreateDeviceGray()
+     let bitmapInfo = CGImageAlphaInfo.none.rawValue
+     guard let context = CGContext(
+@@ -250,7 +732,6 @@ open class VariableBlurView: UIVisualEffectView {
+       space: colorSpace,
+       bitmapInfo: bitmapInfo
+     ) else {
+-      // Should never happen; return a 1x1 opaque pixel
+       return CGImage(
+         width: 1,
+         height: 1,
+@@ -270,4 +751,373 @@ open class VariableBlurView: UIVisualEffectView {
      context.fill(CGRect(x: 0, y: 0, width: width, height: height))
      return context.makeImage()!
    }

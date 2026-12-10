@@ -1,7 +1,7 @@
 import MapKit
 import SwiftUI
 
-// One native scene for the location and subsequent setup-page backgrounds.
+// One native scene for the welcome, location, and subsequent setup-page backgrounds.
 enum OnboardingMapScene {
   static var camera: MKMapCamera {
     MKMapCamera(lookingAtCenter: .init(latitude: 37.7720, longitude: -122.3954),
@@ -16,13 +16,17 @@ enum OnboardingMapScene {
 }
 
 // Keep MapKit renderers alive independently of UIKit's adjacent-page cache.
-// The pager supplies the actual page origins, including bounce/cancelled swipes.
-// Apply transforms synchronously in UIKit so maps and content move in one frame.
+// Only 2 maps are needed for the entire 5-page flow: Welcome (page 0) and one
+// shared Mission Creek scene (pages 1..4). Apply transforms synchronously in
+// UIKit so maps and content move in one frame with zero per-tick allocations.
 final class OnboardingMapPresentation {
-  var pageOffsets: [CGFloat?] = [0] + Array(repeating: nil, count: OnboardingModel.pageCount - 1) {
-    didSet { applyOffsets?(pageOffsets) }
+  var welcomeOffset: CGFloat? = 0 {
+    didSet {
+      guard oldValue != welcomeOffset else { return }
+      applyOffset?(welcomeOffset)
+    }
   }
-  var applyOffsets: (([CGFloat?]) -> Void)?
+  var applyOffset: ((CGFloat?) -> Void)?
 }
 
 @available(iOS 16.0, *)
@@ -39,20 +43,20 @@ struct OnboardingMapBackdrop: UIViewControllerRepresentable {
 @available(iOS 16.0, *)
 final class OnboardingMapBackdropController: UIViewController {
   private let presentation: OnboardingMapPresentation
-  private let maps: [UIHostingController<AnyView>]
+  private let welcomeHost: UIHostingController<AnyView>
+  private let sharedHost: UIHostingController<AnyView>
+  private var lastLayoutSize: CGSize = .zero
+  private var lastAppliedWelcomeOffset: CGFloat? = .nan
 
   init(presentation: OnboardingMapPresentation, onMapReady: @escaping () -> Void) {
     self.presentation = presentation
-    // One full-size, retained map per slide. All start loading with the flow;
-    // entering or revisiting a slide never constructs another MKMapView.
-    maps = (0..<OnboardingModel.pageCount).map { index in
-      let map = index == 0
-        ? AnyView(OnboardingWelcomeMap(onMapReady: onMapReady).ignoresSafeArea())
-        : AnyView(LocationInvitationMap().ignoresSafeArea())
-      return UIHostingController(rootView: map)
-    }
+    // Two retained maps instead of five: Welcome (page 0) and a single shared
+    // Mission Creek map behind pages 1..4. Cuts cold-launch MapEngine startup,
+    // tile memory, scroll-tick layout work, and exit teardown by 60%.
+    welcomeHost = UIHostingController(rootView: AnyView(OnboardingWelcomeMap(onMapReady: onMapReady).ignoresSafeArea()))
+    sharedHost = UIHostingController(rootView: AnyView(LocationInvitationMap().ignoresSafeArea()))
     super.init(nibName: nil, bundle: nil)
-    presentation.applyOffsets = { [weak self] _ in self?.updateOffsets() }
+    presentation.applyOffset = { [weak self] _ in self?.updateOffsets() }
   }
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
@@ -61,7 +65,7 @@ final class OnboardingMapBackdropController: UIViewController {
     view.isUserInteractionEnabled = false
     view.accessibilityElementsHidden = true
     view.clipsToBounds = true
-    for host in maps {
+    for host in [sharedHost, welcomeHost] {
       addChild(host)
       view.addSubview(host.view)
       host.view.backgroundColor = .clear
@@ -71,18 +75,47 @@ final class OnboardingMapBackdropController: UIViewController {
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
+    let size = view.bounds.size
+    if size != lastLayoutSize {
+      lastLayoutSize = size
+      let frameBounds = CGRect(origin: .zero, size: size)
+      UIView.performWithoutAnimation {
+        welcomeHost.view.bounds = frameBounds
+        sharedHost.view.bounds = frameBounds
+      }
+      lastAppliedWelcomeOffset = .nan
+    }
     updateOffsets()
   }
 
   private func updateOffsets() {
-    guard isViewLoaded else { return }
+    guard isViewLoaded, view.bounds.width > 0 else { return }
+    let offset = presentation.welcomeOffset
+    if let last = lastAppliedWelcomeOffset, let cur = offset, abs(last - cur) < 0.0001 {
+      return
+    }
+    if lastAppliedWelcomeOffset == nil && offset == nil {
+      return
+    }
+    lastAppliedWelcomeOffset = offset
+
+    let width = view.bounds.width
+    let midX = view.bounds.midX
+    let midY = view.bounds.midY
+
     UIView.performWithoutAnimation {
-      for (index, host) in maps.enumerated() {
-        host.view.bounds = CGRect(origin: .zero, size: view.bounds.size)
-        // Detached pages stay mounted just outside the viewport to preload.
-        let offset = presentation.pageOffsets[index] ?? 2
-        host.view.center = CGPoint(x: view.bounds.midX + offset * view.bounds.width,
-                                   y: view.bounds.midY)
+      if let welcomeOffset = offset {
+        welcomeHost.view.isHidden = false
+        welcomeHost.view.center = CGPoint(x: midX + welcomeOffset * width, y: midY)
+        // Slide the shared Mission Creek map seamlessly alongside page 1.
+        let sharedOffset = welcomeOffset + 1
+        sharedHost.view.isHidden = sharedOffset >= 1.5
+        sharedHost.view.center = CGPoint(x: midX + sharedOffset * width, y: midY)
+      } else {
+        // Pages 1..4: hide Welcome map completely and hold shared map centered.
+        welcomeHost.view.isHidden = true
+        sharedHost.view.isHidden = false
+        sharedHost.view.center = CGPoint(x: midX, y: midY)
       }
     }
   }

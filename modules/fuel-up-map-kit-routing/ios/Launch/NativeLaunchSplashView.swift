@@ -17,6 +17,7 @@ final class NativeLaunchSplashView: ExpoView {
   private var finished = false
   private var mapBubble: MapBubbleRevealView?
   private var warmupFrames = 2
+  private var currentProgress = 0.0
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -61,7 +62,18 @@ final class NativeLaunchSplashView: ExpoView {
       mapBubble?.layoutIfNeeded()
     }
     backdrop.isHidden = model.reduceMotion
+    if !model.reduceMotion {
+      // Pre-allocate the radial mask context and Metal layerEffect IOSurfaces
+      // under the still-opaque artwork before the reveal clock begins.
+      model.progress = 0.0001
+      mapBubble?.update(progress: 0.0001)
+      updateBlurMask(progress: 0.0001)
+    }
     let link = CADisplayLink(target: self, selector: #selector(tick))
+    if #available(iOS 15.0, *) {
+      let maxFps = Float(max(window?.screen.maximumFramesPerSecond ?? 60, 60))
+      link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: maxFps, preferred: maxFps)
+    }
     displayLink = link
     link.add(to: .main, forMode: .common)
   }
@@ -76,7 +88,7 @@ final class NativeLaunchSplashView: ExpoView {
     }
     // Give UIKit and SwiftUI a display interval to render the fully clear state
     // before React removes the native view. Completion must not reveal a new frame.
-    if model.progress >= 1 {
+    if currentProgress >= 1 {
       displayLink?.invalidate()
       displayLink = nil
       finished = true
@@ -87,14 +99,32 @@ final class NativeLaunchSplashView: ExpoView {
       return
     }
     let duration = model.reduceMotion ? 0.18 : LaunchSplashModel.revealDuration
-    model.progress = min(1, (CACurrentMediaTime() - startedAt) / duration)
-    mapBubble?.update(progress: model.progress)
-    updateBlurMask()
+    let progress = min(1, (CACurrentMediaTime() - startedAt) / duration)
+    currentProgress = progress
+
+    if model.reduceMotion {
+      model.progress = progress
+    } else {
+      // fuelUpLaunchBubble reaches full transparency at progress >= 0.90/1.85.
+      // Hide the SwiftUI artwork host immediately once dissolved so we stop
+      // executing the 9-tap full-screen Metal shader for the remaining ~0.95s.
+      let artworkProgress = min(1, progress * (LaunchSplashModel.revealDuration / 0.90))
+      if artworkProgress >= 1 {
+        if !host.view.isHidden {
+          model.progress = progress
+          host.view.isHidden = true
+        }
+      } else {
+        model.progress = progress
+      }
+      mapBubble?.update(progress: progress)
+      updateBlurMask(progress: progress)
+    }
   }
 
-  private func updateBlurMask() {
-    guard !model.reduceMotion, bounds.width > 0, bounds.height > 0 else { return }
-    let t = min(1, max(0, model.progress))
+  private func updateBlurMask(progress: Double) {
+    guard !model.reduceMotion, !backdrop.isHidden, bounds.width > 0, bounds.height > 0 else { return }
+    let t = min(1, max(0, progress))
     // Scale the whole blur profile, not just its clear center. Its inner 54%
     // stays clear and its outer 46% ramps to full blur at every frame, so the
     // progressive band widens with the bubble instead of sliding as a fixed rim.
@@ -103,6 +133,13 @@ final class NativeLaunchSplashView: ExpoView {
     let cornerRadius = hypot(bounds.width, bounds.height) / 2
     let clearFraction = 0.54
     let bubbleRadius = (cornerRadius + 2) * eased / clearFraction
+    let clearRadius = bubbleRadius * clearFraction
+    if clearRadius >= cornerRadius + 1 {
+      // The entire viewport is completely inside the clear center; hide the
+      // live backdrop layer so RenderServer stops running a 0-blur pass.
+      backdrop.isHidden = true
+      return
+    }
     // Preserve those boundaries while increasingly favoring low blur within
     // the band near the edges: alpha = distanceFraction ^ exponent.
     let edgeProgress = min(1, max(0, (eased - 0.35) / 0.65))
@@ -113,7 +150,7 @@ final class NativeLaunchSplashView: ExpoView {
       startOffset: 0,
       radial: true,
       radialCenterX: 0.5, radialCenterY: 0.5,
-      radialClearRadius: bubbleRadius * clearFraction,
+      radialClearRadius: clearRadius,
       radialFeather: bubbleRadius * (1 - clearFraction),
       blurStyle: .regular,
       radialGradientExponent: 1 + 1.2 * softening
@@ -124,7 +161,12 @@ final class NativeLaunchSplashView: ExpoView {
     super.layoutSubviews()
     backdrop.frame = bounds
     host.view.frame = bounds
-    updateBlurMask()
+    if model.size != bounds.size && bounds.width > 0 && bounds.height > 0 {
+      model.size = bounds.size
+    }
+    if !backdrop.isHidden {
+      updateBlurMask(progress: currentProgress)
+    }
     guard window != nil, bounds.width > 0, bounds.height > 0, !reportedReady else { return }
     reportedReady = true
     DispatchQueue.main.async { [weak self] in
@@ -163,6 +205,7 @@ private final class LaunchSplashModel: ObservableObject {
   @Published var dark = false
   @Published var progress = 0.0
   @Published var reduceMotion = false
+  @Published var size: CGSize = .zero
 }
 
 private struct LaunchSplashArtwork: View {
@@ -174,19 +217,24 @@ private struct LaunchSplashArtwork: View {
   }
 
   var body: some View {
-    GeometryReader { geometry in
-      artwork
-        .resizable()
-        .scaledToFit()
-        .frame(width: geometry.size.width, height: geometry.size.height)
-        .background(model.dark ? Color.black : Color.white)
-        .environment(\.colorScheme, model.dark ? .dark : .light)
-        .layerEffect(
-          ShaderLibrary.default.fuelUpLaunchBubble(.float2(geometry.size), .float(min(1, model.progress * (LaunchSplashModel.revealDuration / 0.90)))),
-          maxSampleOffset: CGSize(width: 44, height: 44),
-          isEnabled: !model.reduceMotion
-        )
-        .opacity(model.reduceMotion ? 1 - model.progress : 1)
+    let size = model.size
+    Group {
+      if size.width > 0 && size.height > 0 {
+        artwork
+          .resizable()
+          .scaledToFit()
+          .frame(width: size.width, height: size.height)
+          .background(model.dark ? Color.black : Color.white)
+          .environment(\.colorScheme, model.dark ? .dark : .light)
+          .layerEffect(
+            ShaderLibrary.default.fuelUpLaunchBubble(.float2(size), .float(min(1, model.progress * (LaunchSplashModel.revealDuration / 0.90)))),
+            maxSampleOffset: CGSize(width: 44, height: 44),
+            isEnabled: !model.reduceMotion
+          )
+          .opacity(model.reduceMotion ? 1 - model.progress : 1)
+      } else {
+        Color(model.dark ? .black : .white)
+      }
     }
     .ignoresSafeArea()
     .accessibilityHidden(true)

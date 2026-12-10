@@ -2,7 +2,7 @@ import SwiftUI
 import CoreLocation
 import UserNotifications
 
-struct OnboardingBrand: Identifiable {
+struct OnboardingBrand: Identifiable, Equatable {
   let id: String
   let label: String
   let count: Int
@@ -47,6 +47,7 @@ final class OnboardingModel: NSObject, ObservableObject, CLLocationManagerDelega
     }
   }
   @Published var settledStep = 0
+  @Published var approachingPriceAlerts = false
   @Published var searchFocused = false
   @Published var footerHeight: CGFloat = 134
   @Published var radius = OnboardingModel.standardDefaultRadius
@@ -57,7 +58,7 @@ final class OnboardingModel: NSObject, ObservableObject, CLLocationManagerDelega
   @Published var favorites = Set<String>()
   @Published var coordinate: CLLocationCoordinate2D?
   @Published var permission: CLAuthorizationStatus = .notDetermined
-  @Published var stations: [OnboardingStation] = []
+  var stations: [OnboardingStation] = []
   @Published var brands: [OnboardingBrand] = []
   @Published var membershipOptions: [OnboardingBrand] = []
   @Published var loading = false
@@ -74,6 +75,7 @@ final class OnboardingModel: NSObject, ObservableObject, CLLocationManagerDelega
   private var initialized = false
   private var initialMemberships = Set<String>()
   private var initialFavorites = Set<String>()
+  private var lastEmittedChoicesKey: String?
   @Published var locationRequested = false
   @Published var showLocationSettingsAlert = false
   var locationReady: Bool { locationRequested && hasLocationAccess && coordinate != nil }
@@ -104,15 +106,27 @@ final class OnboardingModel: NSObject, ObservableObject, CLLocationManagerDelega
     favorites = Set(value["preferredBrands"] as? [String] ?? [])
     initialMemberships = memberships
     initialFavorites = favorites
+    lastEmittedChoicesKey = "\(Int(radius.rounded()))|\(fuel)|\(requiresE85)|\(favorites.sorted().joined(separator: ","))|\(memberships.sorted().joined(separator: ","))"
   }
   func applyData(_ value: [String: Any]) {
-    stations = (value["stations"] as? [[String: Any]] ?? []).compactMap(OnboardingStation.init)
-    brands = (value["brands"] as? [[String: Any]] ?? []).compactMap(OnboardingBrand.init)
-    membershipOptions = (value["memberships"] as? [[String: Any]] ?? []).compactMap(OnboardingBrand.init)
-    loading = value["loading"] as? Bool ?? false
-    membershipLoading = value["membershipLoading"] as? Bool ?? false
-    error = value["error"] as? String
-    membershipError = value["membershipError"] as? String
+    let nextBrands = (value["brands"] as? [[String: Any]] ?? []).compactMap(OnboardingBrand.init)
+    let nextMemberships = (value["memberships"] as? [[String: Any]] ?? []).compactMap(OnboardingBrand.init)
+    let nextLoading = value["loading"] as? Bool ?? false
+    let nextMembershipLoading = value["membershipLoading"] as? Bool ?? false
+    let nextError = value["error"] as? String
+    let nextMembershipError = value["membershipError"] as? String
+
+    if brands != nextBrands { brands = nextBrands }
+    if membershipOptions != nextMemberships { membershipOptions = nextMemberships }
+    if loading != nextLoading { loading = nextLoading }
+    if membershipLoading != nextMembershipLoading { membershipLoading = nextMembershipLoading }
+    if error != nextError { error = nextError }
+    if membershipError != nextMembershipError { membershipError = nextMembershipError }
+
+    if !nextBrands.isEmpty || !nextMemberships.isEmpty {
+      OnboardingAssets.preheatBrands(nextMemberships.map(\.id) + nextBrands.map(\.id))
+    }
+
     if let recommended = value["recommendedRadiusMiles"] as? Double, recommended.isFinite {
       let clamped = min(15.0, max(2.0, recommended.rounded()))
       densityDefaultRadius = clamped
@@ -145,6 +159,9 @@ final class OnboardingModel: NSObject, ObservableObject, CLLocationManagerDelega
     brandSearchCount += 1
   }
   func changed() {
+    let key = "\(Int(radius.rounded()))|\(fuel)|\(requiresE85)|\(favorites.sorted().joined(separator: ","))|\(memberships.sorted().joined(separator: ","))"
+    guard key != lastEmittedChoicesKey else { return }
+    lastEmittedChoicesKey = key
     OnboardingTelemetry.emit("preferences_changed", ["step": step, "fuelGrade": fuel, "requiresE85": requiresE85,
       "radiusMiles": radius.rounded(), "selectedBrandCount": favorites.count, "membershipCount": memberships.count])
     emit?(["type": "choices", "choices": choices])

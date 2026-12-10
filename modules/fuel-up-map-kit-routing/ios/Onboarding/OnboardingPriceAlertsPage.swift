@@ -73,17 +73,26 @@ struct OnboardingPriceAlertsPage: View {
     }
     .accessibilityIdentifier("onboarding-price-alerts")
     .onAppear {
-      if isActive || instant { revealed = true }
+      if isActive || model.approachingPriceAlerts || instant { revealed = true }
+    }
+    .onChange(of: model.approachingPriceAlerts) { approaching in
+      if approaching && !revealed {
+        triggerReveal()
+      }
     }
     .onChange(of: model.step) { step in
-      if step == OnboardingModel.pageCount - 1 {
-        if instant {
-          revealed = true
-        } else {
-          withAnimation(.smooth(duration: 0.75)) {
-            revealed = true
-          }
-        }
+      if step == OnboardingModel.pageCount - 1 && !revealed {
+        triggerReveal()
+      }
+    }
+  }
+
+  private func triggerReveal() {
+    if instant {
+      revealed = true
+    } else {
+      withAnimation(.smooth(duration: 0.75)) {
+        revealed = true
       }
     }
   }
@@ -149,7 +158,7 @@ struct OnboardingPriceAlertsPage: View {
   }
 
   private func bottomSheet(compact: Bool, bottomInset: CGFloat) -> some View {
-    let footerReserved = max(122, model.footerHeight) + max(0, bottomInset - 8)
+    let footerReserved = max(134, model.footerHeight) + max(0, bottomInset - 8)
     return VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: compact ? 10 : 12) {
         Text("Know when\ngas drops.")

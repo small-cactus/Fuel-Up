@@ -3,7 +3,12 @@ import SwiftUI
 @available(iOS 16.0, *)
 struct OnboardingFlow: View {
   @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @ObservedObject var model: OnboardingModel
+
+  private var hideFooterBlur: Bool {
+    model.step == 0 || model.step == OnboardingModel.pageCount - 1 || model.searchFocused
+  }
 
   var body: some View {
     ZStack(alignment: .bottom) {
@@ -16,11 +21,13 @@ struct OnboardingFlow: View {
         .background {
           // Welcome already blurs beneath these controls, and Price Alerts uses
           // its own concentric Liquid Glass bottom sheet over the live map.
+          // VariableBlurView updates inputRadius in place with a cached mask.
           PureProgressiveBlur(radius: model.step <= 1 ? 8 : 16, direction: .bottom)
               .padding(.top, -40)
               .ignoresSafeArea(.container, edges: .bottom)
               .allowsHitTesting(false)
-              .opacity(model.step == 0 || model.step == OnboardingModel.pageCount - 1 ? 0 : 1)
+              .opacity(hideFooterBlur ? 0 : 1)
+              .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: hideFooterBlur)
         }
         .background {
           GeometryReader { geometry in
@@ -32,11 +39,10 @@ struct OnboardingFlow: View {
         }
     }
       .onChange(of: model.step) { step in
-        if step != 3 {
+        if step != 3 && model.searchFocused {
           UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
           model.searchFocused = false
         }
-        model.changed()
       }
       .onChange(of: model.locationReady) { ready in
         // Wait for a usable location so the next pages can load nearby choices.

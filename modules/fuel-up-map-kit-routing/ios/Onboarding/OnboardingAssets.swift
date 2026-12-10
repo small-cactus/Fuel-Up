@@ -16,6 +16,8 @@ enum OnboardingAssets {
     return names
   }()
   static let cache = NSCache<NSString, UIImage>()
+  private static let preheatQueue = DispatchQueue(label: "fuelup.onboarding.assets.preheat", qos: .utility)
+
   static func image(_ name: String) -> UIImage? {
     if let cached = cache.object(forKey: name as NSString) { return cached }
     let image = UIImage(named: name, in: bundle, compatibleWith: nil)
@@ -27,6 +29,21 @@ enum OnboardingAssets {
   static func brand(_ id: String) -> UIImage? {
     guard let file = logos[id.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)] else { return nil }
     return image(file)
+  }
+  static func preheatBrands(_ ids: [String]) {
+    let files = Set(ids.compactMap { logos[$0.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)] })
+    guard !files.isEmpty else { return }
+    preheatQueue.async {
+      for file in files {
+        let key = file as NSString
+        if cache.object(forKey: key) != nil { continue }
+        guard let raw = UIImage(named: file, in: bundle, compatibleWith: nil)
+          ?? bundle.url(forResource: (file as NSString).deletingPathExtension, withExtension: (file as NSString).pathExtension)
+            .flatMap({ UIImage(contentsOfFile: $0.path) }) else { continue }
+        let decoded = raw.preparingForDisplay() ?? raw
+        cache.setObject(decoded, forKey: key)
+      }
+    }
   }
 }
 

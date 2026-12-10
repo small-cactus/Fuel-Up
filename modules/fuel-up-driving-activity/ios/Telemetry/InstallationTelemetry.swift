@@ -211,8 +211,10 @@ import CoreLocation
     }
     let urgent = kind == "lineup_snapshot" || kind == "onboarding_complete" || kind == "price_alert_opened" ||
       (kind == "ui_action" && action == "station_go")
-    do { try store.append(ResearchEvent(kind: kind, payload: payload)); uploader?.schedule(urgent: urgent) }
-    catch { /* Durable unsent queue is preserved; UI continues even if storage is full. */ }
+    if let event = try? ResearchEvent(kind: kind, payload: payload) {
+      store.appendAsync(event)
+      uploader?.schedule(urgent: urgent)
+    }
   }
   func handleBackgroundSession(_ identifier: String, completion: @escaping () -> Void) -> Bool {
     guard identifier == InstallationTelemetryUpload.identifier else { return false }

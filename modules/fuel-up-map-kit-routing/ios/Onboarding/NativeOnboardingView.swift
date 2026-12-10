@@ -49,6 +49,7 @@ final class NativeOnboardingView: ExpoView {
     guard ready, reveal == nil, let source = host?.view, bounds.width > 0, bounds.height > 0 else { return }
     let format = UIGraphicsImageRendererFormat()
     format.opaque = true
+    format.preferredRange = .standard
     let image = UIGraphicsImageRenderer(bounds: bounds, format: format).image { _ in
       source.drawHierarchy(in: bounds, afterScreenUpdates: false)
     }
@@ -60,7 +61,11 @@ final class NativeOnboardingView: ExpoView {
     addSubview(effect)
     source.isHidden = true
     effect.layoutIfNeeded()
-    effect.setExiting(true)
+    // Defer starting the exit reveal (and capturing MapBubbleRevealView's map snapshot)
+    // to the next RunLoop turn so two full-screen drawHierarchy passes never stack in one frame.
+    DispatchQueue.main.async { [weak effect] in
+      effect?.setExiting(true)
+    }
   }
 
   func setDark(_ value: Bool) {

@@ -39,6 +39,7 @@ struct OnboardingWelcomeMap: UIViewRepresentable {
     map.delegate = context.coordinator
     map.isScrollEnabled = false; map.isZoomEnabled = false; map.isRotateEnabled = false; map.isPitchEnabled = false
     map.showsCompass = false
+    map.preferredConfiguration = OnboardingMapScene.configuration
     let region = MKCoordinateRegion(center: .init(latitude: 37.7749, longitude: -122.4194), span: .init(latitudeDelta: 0.06, longitudeDelta: 0.06))
     map.setRegion(region, animated: false)
     let points: [(Double, Double, Double)] = [(37.776,-122.430,3.89),(37.783,-122.412,4.59),(37.768,-122.425,4.79),(37.780,-122.405,4.65),(37.771,-122.438,4.49),(37.760,-122.418,4.72)]

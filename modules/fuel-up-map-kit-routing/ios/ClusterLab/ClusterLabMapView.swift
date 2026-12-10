@@ -621,6 +621,9 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
 
   private func tick(_ time: CFTimeInterval) {
     guard active, window != nil, hasValidLayout, UIApplication.shared.applicationState != .background else { return }
+    // Pause background cluster rendering while a bubble-reveal snapshot covers Home
+    // (once Home has already signaled readiness) so it doesn't compete for GPU/CPU.
+    if reportedMapReady && ClusterLabRevealGate.isRevealing { return }
     fitIfNeeded()
     guard !deferInitialOverlayIfNeeded() else { return }
     guard needsReconcile || cameraMoving || animationMoving || mapAnchor.needsPlacementUpdate || probe != nil else {

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct OnboardingFuelPage: View {
   @ObservedObject var model: OnboardingModel
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var isSettings = false
   var bottomInset: CGFloat = 0
   private let grades = [("regular", "Regular", "87"), ("midgrade", "Midgrade", "89"),
@@ -22,13 +23,16 @@ struct OnboardingFuelPage: View {
             if grade.0 != "e85" { Divider().padding(.horizontal, 20) }
           }
         }.modifier(OnboardingGlass())
+          .transaction { $0.animation = nil }
         if model.fuel != "e85" {
           Toggle("Also show E85", isOn: $model.requiresE85)
             .font(.body).padding(20).modifier(OnboardingGlass())
             .accessibilityIdentifier("onboarding-requires-e85")
             .onChange(of: model.requiresE85) { next in model.updateFuelSelection(requiresE85: next) }
+            .transition(.opacity.combined(with: .move(edge: .top)))
         }
       }.padding(.horizontal, 24).padding(.bottom, 24 + bottomInset)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: model.fuel == "e85")
     }
   }
 }

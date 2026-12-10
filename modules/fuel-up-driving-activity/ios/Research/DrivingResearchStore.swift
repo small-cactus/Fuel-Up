@@ -33,15 +33,23 @@ final class DrivingResearchStore {
   }
   func append(_ event: ResearchEvent) throws {
     try queue.sync {
-      // Stop rather than silently lose raw records if uploads cannot keep up.
-      let count = try scalar("SELECT count(*) FROM events WHERE uploaded=0")
-      guard count < 100_000 else { throw NSError(domain:"ResearchStorage",code:2,userInfo:[NSLocalizedDescriptionKey:"Offline queue is full. Sync before resuming collection."]) }
-      let data = try JSONEncoder().encode(event), s = try statement("INSERT INTO events VALUES(?,?,?,?,0)")
-      defer { sqlite3_finalize(s) }
-      sqlite3_bind_text(s,1,event.id,-1,transient); sqlite3_bind_text(s,2,event.kind,-1,transient); sqlite3_bind_double(s,3,event.recordedAt)
-      _ = data.withUnsafeBytes { sqlite3_bind_blob(s,4,$0.baseAddress,Int32(data.count),transient) }
-      guard sqlite3_step(s) == SQLITE_DONE else { throw failure() }
+      try self.appendOnQueue(event)
     }
+  }
+  func appendAsync(_ event: ResearchEvent) {
+    queue.async {
+      try? self.appendOnQueue(event)
+    }
+  }
+  private func appendOnQueue(_ event: ResearchEvent) throws {
+    // Stop rather than silently lose raw records if uploads cannot keep up.
+    let count = try scalar("SELECT count(*) FROM events WHERE uploaded=0")
+    guard count < 100_000 else { throw NSError(domain:"ResearchStorage",code:2,userInfo:[NSLocalizedDescriptionKey:"Offline queue is full. Sync before resuming collection."]) }
+    let data = try JSONEncoder().encode(event), s = try statement("INSERT INTO events VALUES(?,?,?,?,0)")
+    defer { sqlite3_finalize(s) }
+    sqlite3_bind_text(s,1,event.id,-1,transient); sqlite3_bind_text(s,2,event.kind,-1,transient); sqlite3_bind_double(s,3,event.recordedAt)
+    _ = data.withUnsafeBytes { sqlite3_bind_blob(s,4,$0.baseAddress,Int32(data.count),transient) }
+    guard sqlite3_step(s) == SQLITE_DONE else { throw failure() }
   }
   func pendingPedometerVisits(since: Double) throws -> [ResearchEvent] {
     try queue.sync {

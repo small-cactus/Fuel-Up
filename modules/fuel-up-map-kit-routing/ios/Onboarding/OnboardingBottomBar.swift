@@ -24,6 +24,7 @@ struct OnboardingBottomBar: ViewModifier {
   private var footer: some View {
     Color.clear.frame(height: model.searchFocused ? 0 : model.footerHeight)
       .allowsHitTesting(false).accessibilityHidden(true)
+      .animation(UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.2), value: model.searchFocused)
   }
 }
 
@@ -50,23 +51,25 @@ struct OnboardingFooter: View {
   }
 
   @ViewBuilder var body: some View {
-    if !model.searchFocused {
-      VStack(spacing: 12) {
-        if let error = model.saveError {
-          Text(LocalizedStringKey(error)).font(.footnote).foregroundStyle(.secondary)
-            .multilineTextAlignment(.center).accessibilityIdentifier("onboarding-save-error")
-        }
-        OnboardingPageControl(selection: Binding(get: { model.step }, set: { model.selectStep($0) }), count: OnboardingModel.pageCount)
-          .frame(width: 130, height: 28)
-        Group {
-          if model.step == OnboardingModel.pageCount - 1 { alertActions } else { actions }
-        }
-          .disabled(model.completing || (model.step == 1 && model.locationRequested && model.hasLocationAccess && !model.locationReady && model.locationError == nil))
-      }.disabled(model.completing || model.requestingAlerts)
-        .padding(.horizontal, 24)
-        .padding(.top, 12)
-        .padding(.bottom, isPriceAlerts ? 4 : 16)
-    }
+    VStack(spacing: 12) {
+      if let error = model.saveError {
+        Text(LocalizedStringKey(error)).font(.footnote).foregroundStyle(.secondary)
+          .multilineTextAlignment(.center).accessibilityIdentifier("onboarding-save-error")
+      }
+      OnboardingPageControl(selection: Binding(get: { model.step }, set: { model.selectStep($0) }), count: OnboardingModel.pageCount)
+        .frame(width: 130, height: 28)
+      Group {
+        if model.step == OnboardingModel.pageCount - 1 { alertActions } else { actions }
+      }
+        .disabled(model.completing || (model.step == 1 && model.locationRequested && model.hasLocationAccess && !model.locationReady && model.locationError == nil))
+    }.disabled(model.completing || model.requestingAlerts)
+      .padding(.horizontal, 24)
+      .padding(.top, 12)
+      .padding(.bottom, 16)
+      .opacity(model.searchFocused ? 0 : 1)
+      .allowsHitTesting(!model.searchFocused)
+      .accessibilityHidden(model.searchFocused)
+      .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.searchFocused)
   }
 
   private var alertActions: some View {
@@ -122,10 +125,17 @@ struct OnboardingFooter: View {
           ProgressView().tint(prominent ? .white : .primary)
             .accessibilityLabel("Preparing Home")
         }
-        Text(LocalizedStringKey(title)).font(.headline).fixedSize(horizontal: false, vertical: true)
+        Text(LocalizedStringKey(title))
+          .font(.headline)
+          .lineLimit(1)
+          .minimumScaleFactor(0.85)
+          .fixedSize(horizontal: false, vertical: true)
+          .contentTransition(.identity)
+          .transaction { $0.animation = nil }
       }.foregroundStyle(prominent ? Color.white : Color.primary)
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, minHeight: 66)
+        .clipShape(Capsule())
         .contentShape(Capsule())
     }.buttonStyle(.plain).accessibilityIdentifier(id)
   }

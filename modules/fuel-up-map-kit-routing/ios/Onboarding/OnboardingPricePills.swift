@@ -50,13 +50,10 @@ struct OnboardingPricePills: View {
       }
       guard animates else { return }
       do {
-        // A small opening pulse keeps the green chip visible throughout its pop.
-        withoutAnimation { scales[bestID] = 0.86 }
-        await Task.yield()
-        try Task.checkCancellation()
-        withAnimation(.spring(response: 0.48, dampingFraction: 0.62)) { scales[bestID] = 1 }
+        // Keep the already-visible green chip rock-steady on entry (no 1-frame
+        // downward snap) while the secondary chips pop in cleanly.
         for id in samples.map(\.id) where id != bestID {
-          try await Task.sleep(nanoseconds: 120_000_000)
+          try await Task.sleep(nanoseconds: 110_000_000)
           withAnimation(.spring(response: 0.48, dampingFraction: 0.62)) { scales[id] = 1 }
         }
         try await Task.sleep(nanoseconds: 1_600_000_000)
