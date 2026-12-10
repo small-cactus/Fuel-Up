@@ -210,6 +210,20 @@ async function updateInstallationMetaAtomic({
       apiFetchMsSum: Number(prevStats.apiFetchMsSum || 0),
       lastApiFetchMs: prevStats.lastApiFetchMs ?? null,
       corridorFetches: Number(prevStats.corridorFetches || 0),
+      reviewPromptsRequested: Number(prevStats.reviewPromptsRequested || 0),
+      reviewPromptsVetoed: Number(prevStats.reviewPromptsVetoed || 0),
+      reviewSettingsRateTaps: Number(prevStats.reviewSettingsRateTaps || 0),
+      reviewSettingsIssueTaps: Number(prevStats.reviewSettingsIssueTaps || 0),
+      lastReviewScore: prevStats.lastReviewScore ?? null,
+      lastReviewTier: prevStats.lastReviewTier ?? null,
+      reviewVetoCounts:
+        prevStats.reviewVetoCounts && typeof prevStats.reviewVetoCounts === 'object'
+          ? { ...prevStats.reviewVetoCounts }
+          : {},
+      reviewTierCounts:
+        prevStats.reviewTierCounts && typeof prevStats.reviewTierCounts === 'object'
+          ? { ...prevStats.reviewTierCounts }
+          : {},
     };
 
     for (const ev of events) {
@@ -252,6 +266,25 @@ async function updateInstallationMetaAtomic({
         if (p.endpoint === 'corridor' || p.scope === 'corridor') {
           nextStats.corridorFetches += 1;
         }
+      } else if (kind === 'review_prompt_requested') {
+        nextStats.reviewPromptsRequested += 1;
+        if (Number.isFinite(Number(p.reviewScore))) nextStats.lastReviewScore = Number(p.reviewScore);
+        const tier = String(p.triggerTier || 'unknown');
+        nextStats.lastReviewTier = tier;
+        nextStats.reviewTierCounts[tier] = Number(nextStats.reviewTierCounts[tier] || 0) + 1;
+      } else if (kind === 'review_prompt_vetoed') {
+        nextStats.reviewPromptsVetoed += 1;
+        if (Number.isFinite(Number(p.reviewScore))) nextStats.lastReviewScore = Number(p.reviewScore);
+        const reasons = Array.isArray(p.vetoReasons) ? p.vetoReasons : [];
+        for (const r of reasons.slice(0, 8)) {
+          const rk = String(r || '').slice(0, 40);
+          if (rk) nextStats.reviewVetoCounts[rk] = Number(nextStats.reviewVetoCounts[rk] || 0) + 1;
+        }
+      } else if (kind === 'review_prompt_signal') {
+        if (Number.isFinite(Number(p.reviewScore))) nextStats.lastReviewScore = Number(p.reviewScore);
+      } else if (kind === 'review_settings_tap') {
+        if (p.action === 'rate_app') nextStats.reviewSettingsRateTaps += 1;
+        if (p.action === 'report_issue') nextStats.reviewSettingsIssueTaps += 1;
       }
     }
 
@@ -986,6 +1019,15 @@ export async function handleTelemetryDashboard({ env, cache = null }) {
   let lastApiFetchMs = null;
   let lastApiSeenMs = 0;
 
+  let reviewPromptsRequested = 0;
+  let reviewPromptsVetoed = 0;
+  let reviewSettingsRateTaps = 0;
+  let reviewSettingsIssueTaps = 0;
+  let reviewScoreSum = 0;
+  let reviewScoreCount = 0;
+  const reviewTierMap = new Map();
+  const reviewVetoMap = new Map();
+
   const recentActivity = [];
 
   for (const m of validMetas) {
@@ -1051,6 +1093,25 @@ export async function handleTelemetryDashboard({ env, cache = null }) {
     clientErrors += Number(stats.clientErrors || 0);
     apiFetchCount += Number(stats.apiFetchCount || 0);
     apiFetchMsSum += Number(stats.apiFetchMsSum || 0);
+
+    reviewPromptsRequested += Number(stats.reviewPromptsRequested || 0);
+    reviewPromptsVetoed += Number(stats.reviewPromptsVetoed || 0);
+    reviewSettingsRateTaps += Number(stats.reviewSettingsRateTaps || 0);
+    reviewSettingsIssueTaps += Number(stats.reviewSettingsIssueTaps || 0);
+    if (Number.isFinite(Number(stats.lastReviewScore))) {
+      reviewScoreSum += Number(stats.lastReviewScore);
+      reviewScoreCount += 1;
+    }
+    if (stats.reviewTierCounts && typeof stats.reviewTierCounts === 'object') {
+      for (const [tk, tv] of Object.entries(stats.reviewTierCounts)) {
+        reviewTierMap.set(tk, (reviewTierMap.get(tk) || 0) + Number(tv || 0));
+      }
+    }
+    if (stats.reviewVetoCounts && typeof stats.reviewVetoCounts === 'object') {
+      for (const [vk, vv] of Object.entries(stats.reviewVetoCounts)) {
+        reviewVetoMap.set(vk, (reviewVetoMap.get(vk) || 0) + Number(vv || 0));
+      }
+    }
 
     const lastSeenMs = Date.parse(m.lastSeenAt || '') || 0;
     if (stats.lastApiFetchMs != null && lastSeenMs >= lastApiSeenMs) {
@@ -1157,6 +1218,21 @@ export async function handleTelemetryDashboard({ env, cache = null }) {
       avgApiFetchMs: apiFetchCount > 0 ? Math.round(apiFetchMsSum / apiFetchCount) : null,
       lastApiFetchMs,
       sampledDevices: validMetas.length,
+      reviewPromptsRequested,
+      reviewPromptsVetoed,
+      reviewSettingsRateTaps,
+      reviewSettingsIssueTaps,
+    },
+    reviewPrompts: {
+      requestedCount: reviewPromptsRequested,
+      vetoedCount: reviewPromptsVetoed,
+      vetoRatioPct: pct(reviewPromptsVetoed, reviewPromptsRequested + reviewPromptsVetoed),
+      promptCoveragePct: pct(reviewPromptsRequested, validMetas.length),
+      avgScore: reviewScoreCount > 0 ? Math.round(reviewScoreSum / reviewScoreCount) : null,
+      settingsRateTaps: reviewSettingsRateTaps,
+      settingsIssueTaps: reviewSettingsIssueTaps,
+      byTier: sortedBreakdown(reviewTierMap),
+      byVetoReason: sortedBreakdown(reviewVetoMap),
     },
     funnel: [
       { step: 0, label: 'Welcome', count: funnelCounts[0] },

@@ -1,6 +1,8 @@
 import ExpoModulesCore
 import Foundation
 import MapKit
+import StoreKit
+import UIKit
 
 internal final class MissingCoordinateFieldException: Exception {
   override var reason: String {
@@ -116,6 +118,18 @@ public final class FuelUpMapKitRoutingModule: Module {
       request.transportType = .automobile
       let eta = try await MKDirections(request: request).calculateETA()
       return eta.expectedTravelTime
+    }
+
+    AsyncFunction("requestStoreReviewAsync") { () async -> [String: Any] in
+      await MainActor.run {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let activeScene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
+        guard let scene = activeScene else {
+          return ["requested": false, "reason": "no_active_scene"]
+        }
+        AppStore.requestReview(in: scene)
+        return ["requested": true]
+      }
     }
 
     AsyncFunction("getDrivingRouteAsync") { (origin: [String: Any], destination: [String: Any], promise: Promise) in

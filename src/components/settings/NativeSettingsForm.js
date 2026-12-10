@@ -19,6 +19,7 @@ import { GlassForm as Form, GlassSection as Section } from '../../../modules/fue
 import React from 'react';
 import { Linking, useWindowDimensions } from 'react-native';
 import { getRemoteConfig } from '../../lib/remoteConfig';
+import { trackInstallationEvent } from '../../lib/installationTelemetry';
 import { nativeResearchOwnsTracking } from '../../lib/drivingResearchPolicy';
 import {
     Button,
@@ -257,6 +258,29 @@ export default function NativeSettingsForm({
                     />
                 </Section>
                 <Section>
+                    <SettingsLink
+                        title={t("Rate Fuel Up")}
+                        systemImage="star"
+                        onPress={() => {
+                            void trackInstallationEvent('review_settings_tap', { action: 'rate_app', surface: 'settings' });
+                            void Linking.openURL(
+                                getRemoteConfig()?.links?.appStoreReviewUrl ||
+                                'itms-apps://apps.apple.com/app/id6759831421?action=write-review'
+                            );
+                        }}
+                        testID="settings-rate-app"
+                    />
+                    <SettingsLink
+                        title={t("Report a Price or Issue")}
+                        systemImage="exclamationmark.bubble"
+                        onPress={() => {
+                            void trackInstallationEvent('review_settings_tap', { action: 'report_issue', surface: 'settings' });
+                            void Linking.openURL(
+                                getRemoteConfig()?.links?.supportUrl || 'https://sites.google.com/view/fuel-up-gas/support'
+                            );
+                        }}
+                        testID="settings-report-issue"
+                    />
                     <SettingsLink title={t("Support")} systemImage="questionmark.circle"
                         onPress={() => Linking.openURL(getRemoteConfig()?.links?.supportUrl || 'https://sites.google.com/view/fuel-up-gas/support')}
                         testID="settings-support" />

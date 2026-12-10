@@ -9,6 +9,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { openStationNavigation } from '../../lib/openNavigation';
 import { recordResearchInteraction } from '../../lib/researchInteractions';
 import { trackInstallationEvent } from '../../lib/installationTelemetry';
+import { reviewPromptController } from '../../lib/reviewPromptEngine';
+import useReviewPrompt from '../../hooks/useReviewPrompt';
 import {
     buildLineupSnapshot,
     buildStationChoiceMetrics,
@@ -45,7 +47,7 @@ export default function HomeScreen() {
     const { preferences, isLoading: preferencesLoading } = usePreferences();
     const insets = useSafeAreaInsets();
     const headerStyle = useMemo(() => [styles.header, { paddingTop: insets.top }], [insets.top]);
-    const { origin, stations: nearbyStations, loaded, error } = useClusterLabStations(active);
+    const { origin, stations: nearbyStations, loaded, error, loadMs } = useClusterLabStations(active);
     const { manualLocationOverride } = useAppState();
     const highway = useHighwayCorridor({
         active,
@@ -69,6 +71,21 @@ export default function HomeScreen() {
     const maxRankViewedRef = useRef(1);
     const lastSelectionPathRef = useRef('direct_rank1');
     const pendingShowAllRef = useRef(null);
+    const lastGestureAtRef = useRef(0);
+    useReviewPrompt({
+        active,
+        revealed,
+        loaded,
+        error,
+        unavailable,
+        stations,
+        preferences,
+        highwayActive: Boolean(highway.corridor.active),
+        highwayStationCount: highway.corridorStations?.length || 0,
+        speedMph: highway.corridor.speedMph || 0,
+        loadMs,
+        lastGestureAtRef,
+    });
     const selection = !overview && stations.some(station => station.id === selectedId) ? selectedId : stations[0]?.id;
     const selectedIndex = stations.findIndex(station => station.id === selection);
     useEffect(() => {
@@ -98,6 +115,7 @@ export default function HomeScreen() {
         const station = index >= 0 ? stations[index] : null;
         const rank = index >= 0 ? index + 1 : undefined;
         if (station) {
+            lastGestureAtRef.current = Date.now();
             viewedStationIdsRef.current.add(station.id);
             if (rank && rank > maxRankViewedRef.current) maxRankViewedRef.current = rank;
             lastSelectionPathRef.current = 'carousel_swipe';
@@ -152,6 +170,7 @@ export default function HomeScreen() {
         if (index < 0) return;
         const station = stations[index];
         const rank = index + 1;
+        lastGestureAtRef.current = Date.now();
         viewedStationIdsRef.current.add(station.id);
         if (rank > maxRankViewedRef.current) maxRankViewedRef.current = rank;
         lastSelectionPathRef.current = 'map_pin';
@@ -190,6 +209,10 @@ export default function HomeScreen() {
                 fuelGrade: preferences.preferredOctane,
             } : {}),
         });
+        void reviewPromptController.recordPriceAlertOpened({
+            stationStillAvailable: Boolean(foundStation),
+            displayedRank: index + 1,
+        });
         if (index < 0) return;
         lastSelectionPathRef.current = 'price_alert';
         setOverview(false);
@@ -209,7 +232,12 @@ export default function HomeScreen() {
         const motion = classifyMotionAndHeading({ origin, station });
         const msFromLoaded = stationsLoadedAtRef.current > 0 ? Math.max(0, now - stationsLoadedAtRef.current) : undefined;
         const bounce = recordGoAndCheckBounce({ stationId: station?.id, rank, now });
-        if (bounce) void trackInstallationEvent('go_return_bounce', bounce);
+        if (bounce) {
+            void trackInstallationEvent('go_return_bounce', bounce);
+            void reviewPromptController.recordGoBounce({ now });
+        } else {
+            void reviewPromptController.recordStationGo({ rank, now });
+        }
         const lineup = buildLineupSnapshot({
             stations, chosenStationId: station?.id, fuelGrade,
             preferredBrands: preferences.preferredBrands, now,
@@ -235,6 +263,7 @@ export default function HomeScreen() {
     }, [stations, origin, preferences.preferredBrands, preferences.fuelMemberships, preferences.searchRadiusMiles]);
 
     const handleMapInteraction = useCallback(event => {
+        lastGestureAtRef.current = Date.now();
         const native = event.nativeEvent || {};
         const distMi = Number(native.viewportCenterDistanceFromUserMiles);
         const radiusMi = Number(preferences.searchRadiusMiles);

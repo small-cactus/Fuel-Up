@@ -922,6 +922,7 @@
                   <button type="button" data-rmode="nav">Devices by Navigation App</button>
                   <button type="button" data-rmode="regions">Devices by US Region</button>
                   <button type="button" data-rmode="actions">In-App Actions</button>
+                  <button type="button" data-rmode="reviews">Review Prompts</button>
                 </div>
               </div>
               <button id="rightCycle" class="blue-link" type="button">Next</button>
@@ -968,12 +969,13 @@
       ? 'https://fuel-up-api-alpha.antmannacho.workers.dev/v1/dashboard'
       : '/v1/dashboard';
     const POLL_MS = 15000;
-    const RIGHT_ORDER = ['fuel', 'nav', 'regions', 'actions'];
+    const RIGHT_ORDER = ['fuel', 'nav', 'regions', 'actions', 'reviews'];
     const RIGHT_TITLES = {
       fuel: 'Devices by Fuel Grade',
       nav: 'Devices by Navigation App',
       regions: 'Devices by US Region',
-      actions: 'In-App Actions'
+      actions: 'In-App Actions',
+      reviews: 'Review Prompts'
     };
 
     const $ = (id) => document.getElementById(id);
@@ -1175,6 +1177,16 @@
         renderBarRows($('rightRows'), d.breakdowns?.navigationApp || []);
       } else if (state.rightMode === 'regions') {
         renderBarRows($('rightRows'), d.breakdowns?.region || []);
+      } else if (state.rightMode === 'reviews') {
+        const rp = d.reviewPrompts || {};
+        renderKvRows($('rightRows'), [
+          ['Prompts Requested', Number(rp.requestedCount || 0).toLocaleString()],
+          ['Prompts Vetoed', Number(rp.vetoedCount || 0).toLocaleString()],
+          ['Veto Ratio', pctStr(rp.vetoRatioPct)],
+          ['Prompt Coverage', pctStr(rp.promptCoveragePct)],
+          ['Avg Satisfaction Score', rp.avgScore != null ? String(rp.avgScore) : '—'],
+          ['Settings Rate / Issue Taps', Number(rp.settingsRateTaps || 0) + ' / ' + Number(rp.settingsIssueTaps || 0)]
+        ]);
       } else {
         renderKvRows($('rightRows'), [
           ['Station Taps', Number(s.stationSelects || 0).toLocaleString()],

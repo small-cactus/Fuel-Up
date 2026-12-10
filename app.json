@@ -3,7 +3,7 @@
     "name": "Fuel Up",
     "slug": "fuel-up",
     "scheme": "fuelup",
-    "version": "1.0.6",
+    "version": "1.0.7",
     "plugins": [
       [
         "expo-build-properties",
@@ -108,7 +108,7 @@
           "fr"
         ]
       },
-      "buildNumber": "72"
+      "buildNumber": "73"
     },
     "android": {
       "package": "com.anthonyh.fuelup",

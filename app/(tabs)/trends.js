@@ -22,6 +22,7 @@ import FuelUpHeaderLogo from '../../src/components/FuelUpHeaderLogo';
 import { getFuelGradeMeta, normalizeFuelGrade } from '../../src/lib/fuelGrade';
 import { buildResolvedFuelSearchContext } from '../../src/lib/fuelSearchState';
 import { trackInstallationEvent } from '../../src/lib/installationTelemetry';
+import { reviewPromptController } from '../../src/lib/reviewPromptEngine';
 import { firstSessionTracker } from '../../src/lib/productTelemetry';
 
 const CHART_HEIGHT = 220;
@@ -144,6 +145,7 @@ export default function TrendsScreen() {
     const lastLoadedSigRef = useRef('');
     useEffect(() => {
         firstSessionTracker.markTrends();
+        void reviewPromptController.recordTrendsViewed();
     }, []);
     const { isDark, themeColors } = useTheme();
     const {

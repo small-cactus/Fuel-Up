@@ -249,7 +249,9 @@
     "Know when\ngas drops.": "Entérate cuando\nbaje la gasolina.",
     "Know when gas drops.": "Entérate cuando baje la gasolina.",
     "Get an occasional daytime alert when nearby prices fall.": "Recibe un aviso ocasional durante el día cuando bajen los precios cercanos.",
-    "%@ %@ · 0.6 mi away": "%@ %@ · a 0.6 mi"
+    "%@ %@ · 0.6 mi away": "%@ %@ · a 0.6 mi",
+    "Rate Fuel Up": "Calificar Fuel Up",
+    "Report a Price or Issue": "Reportar un precio o problema"
   },
   "zh-Hans": {
     "Home": "首页",
@@ -501,7 +503,9 @@
     "Know when\ngas drops.": "油价下跌，\n及时知道。",
     "Know when gas drops.": "油价下跌，及时知道。",
     "Get an occasional daytime alert when nearby prices fall.": "附近油价明显下跌时，仅在白天偶尔提醒你。",
-    "%@ %@ · 0.6 mi away": "%@ %@ · 距你 0.6 英里"
+    "%@ %@ · 0.6 mi away": "%@ %@ · 距你 0.6 英里",
+    "Rate Fuel Up": "为 Fuel Up 评分",
+    "Report a Price or Issue": "报告价格或问题"
   },
   "zh-Hant": {
     "Home": "首頁",
@@ -753,7 +757,9 @@
     "Know when\ngas drops.": "油價下跌，\n及時知道。",
     "Know when gas drops.": "油價下跌，及時知道。",
     "Get an occasional daytime alert when nearby prices fall.": "附近油價明顯下跌時，僅在白天偶爾提醒你。",
-    "%@ %@ · 0.6 mi away": "%@ %@ · 距你 0.6 英里"
+    "%@ %@ · 0.6 mi away": "%@ %@ · 距你 0.6 英里",
+    "Rate Fuel Up": "為 Fuel Up 評分",
+    "Report a Price or Issue": "回報價格或問題"
   },
   "fil": {
     "Home": "Home",
@@ -1005,7 +1011,9 @@
     "Know when\ngas drops.": "Alamin kapag\nbumaba ang gas.",
     "Know when gas drops.": "Alamin kapag bumaba ang gas.",
     "Get an occasional daytime alert when nearby prices fall.": "Makatanggap ng paminsan-minsang abiso sa araw kapag bumaba ang presyo malapit sa iyo.",
-    "%@ %@ · 0.6 mi away": "%@ %@ · 0.6 mi ang layo"
+    "%@ %@ · 0.6 mi away": "%@ %@ · 0.6 mi ang layo",
+    "Rate Fuel Up": "I-rate ang Fuel Up",
+    "Report a Price or Issue": "Mag-ulat ng Presyo o Isyu"
   },
   "vi": {
     "Home": "Trang chủ",
@@ -1257,7 +1265,9 @@
     "Know when\ngas drops.": "Biết ngay khi\ngiá xăng giảm.",
     "Know when gas drops.": "Biết ngay khi giá xăng giảm.",
     "Get an occasional daytime alert when nearby prices fall.": "Nhận thông báo ban ngày thỉnh thoảng khi giá xăng gần bạn giảm.",
-    "%@ %@ · 0.6 mi away": "%@ %@ · cách 0,6 dặm"
+    "%@ %@ · 0.6 mi away": "%@ %@ · cách 0,6 dặm",
+    "Rate Fuel Up": "Đánh giá Fuel Up",
+    "Report a Price or Issue": "Báo giá sai hoặc sự cố"
   },
   "fr": {
     "Home": "Accueil",
@@ -1509,6 +1519,8 @@
     "Know when\ngas drops.": "Sachez quand\nl’essence baisse.",
     "Know when gas drops.": "Sachez quand l’essence baisse.",
     "Get an occasional daytime alert when nearby prices fall.": "Recevez une alerte occasionnelle en journée quand les prix chutent près de vous.",
-    "%@ %@ · 0.6 mi away": "%@ %@ · à 0,6 mi"
+    "%@ %@ · 0.6 mi away": "%@ %@ · à 0,6 mi",
+    "Rate Fuel Up": "Noter Fuel Up",
+    "Report a Price or Issue": "Signaler un prix ou un problème"
   }
 }

@@ -11,6 +11,7 @@ import { buildLabStations } from './stationCardModel';
 import { buildResolvedFuelSearchContext } from '../../lib/fuelSearchState';
 import { localizeStationSnapshot, stationContinuityKey, stationExpiryDelay } from './stationContinuity';
 import { trackInstallationEvent } from '../../lib/installationTelemetry';
+import { reviewPromptController } from '../../lib/reviewPromptEngine';
 import { buildSearchCoverageSummary, classifyEmptySearchReason } from '../../lib/productTelemetry';
 
 const PROCESS_LAUNCH_MS = Date.now();
@@ -29,6 +30,7 @@ export default function useClusterLabStations(active) {
     const lastEmptySignatureRef = useRef('');
     const lastResetTokenRef = useRef(fuelResetToken);
     const prevPricesBeforeResetRef = useRef(new Map());
+    const lastLoadMsRef = useRef(0);
     const latitude = manualLocationOverride?.latitude ?? resolvedFuelSearchContext?.latitude;
     const longitude = manualLocationOverride?.longitude ?? resolvedFuelSearchContext?.longitude;
     const fuelType = preferences.preferredOctane;
@@ -144,6 +146,7 @@ export default function useClusterLabStations(active) {
                 const freshStations = publish(origin, fresh.snapshot, cachedE85 || getRetained()?.e85Snapshot);
                 const nowMs = Date.now();
                 const msToFreshStations = Math.max(0, nowMs - refreshStartMs);
+                lastLoadMsRef.current = msToFreshStations;
                 const launchType = hasEmittedColdHomeLoad ? 'warm' : 'cold';
                 if (!hasEmittedColdHomeLoad || isManualReset) {
                     hasEmittedColdHomeLoad = true;
@@ -196,6 +199,7 @@ export default function useClusterLabStations(active) {
                     const emptySig = `${scope}:${emptyReason}`;
                     if (emptySig !== lastEmptySignatureRef.current) {
                         lastEmptySignatureRef.current = emptySig;
+                        void reviewPromptController.recordVeto('empty_search');
                         void trackInstallationEvent('search_empty_state', {
                             reason: emptyReason,
                             radiusMiles,
@@ -218,6 +222,7 @@ export default function useClusterLabStations(active) {
             } catch (error) {
                 if (!cancelled) {
                     console.warn('[Home] Station load failed:', error.message);
+                    void reviewPromptController.recordVeto('error');
                     void trackInstallationEvent('client_error', {
                         surface: 'home_stations',
                         stage: 'refresh',
@@ -246,10 +251,10 @@ export default function useClusterLabStations(active) {
     return useMemo(() => {
         const origin = Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } :
             mapOrigin?.scope === scope ? { latitude: mapOrigin.latitude, longitude: mapOrigin.longitude } : null;
-        if (result?.continuityKey !== continuityKey) return { origin, stations: [], loaded: false };
-        if (!active) return { ...result, origin: result.origin || origin };
+        if (result?.continuityKey !== continuityKey) return { origin, stations: [], loaded: false, loadMs: lastLoadMsRef.current };
+        if (!active) return { ...result, origin: result.origin || origin, loadMs: lastLoadMsRef.current };
         // Rebase and re-filter synchronously, before an asynchronous cache read.
         // Stable station IDs keep native chips and the selected card mounted.
-        return { ...result, origin, stations: result.loaded && origin ? project(origin, result.snapshot, result.e85Snapshot) : [] };
+        return { ...result, origin, loadMs: lastLoadMsRef.current, stations: result.loaded && origin ? project(origin, result.snapshot, result.e85Snapshot) : [] };
     }, [result, mapOrigin, scope, continuityKey, latitude, longitude, active, project]);
 }

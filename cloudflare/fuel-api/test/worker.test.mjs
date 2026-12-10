@@ -1096,6 +1096,9 @@ test('install-count and dashboard enforce DASHBOARD_SECRET auth, deduplicate ins
         { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5', kind: 'onboarding_complete', payload: '{}' },
         { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa6', kind: 'ui_action', payload: JSON.stringify({ action: 'station_go' }) },
         { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa7', kind: 'api_fetch_summary', payload: JSON.stringify({ durationMs: 220 }) },
+        { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa8', kind: 'review_prompt_vetoed', payload: JSON.stringify({ reviewScore: 75, vetoReasons: ['recent_error'], triggerTier: 'post_go_return' }) },
+        { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa9', kind: 'review_prompt_requested', payload: JSON.stringify({ reviewScore: 85, triggerTier: 'post_go_return', requested: true }) },
+        { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa10', kind: 'review_settings_tap', payload: JSON.stringify({ action: 'rate_app' }) },
       ],
     }),
   });
@@ -1117,6 +1120,12 @@ test('install-count and dashboard enforce DASHBOARD_SECRET auth, deduplicate ins
   assert.equal(dash.breakdowns.fuelGrade[0].label, 'Diesel');
   assert.equal(dash.breakdowns.region[0].label, 'Central');
   assert.ok(Array.isArray(dash.hourlySeries) && dash.hourlySeries.length >= 1);
+  assert.equal(dash.reviewPrompts.requestedCount, 1);
+  assert.equal(dash.reviewPrompts.vetoedCount, 1);
+  assert.equal(dash.reviewPrompts.vetoRatioPct, 50);
+  assert.equal(dash.reviewPrompts.settingsRateTaps, 1);
+  assert.equal(dash.reviewPrompts.byTier[0].label, 'post_go_return');
+  assert.equal(dash.reviewPrompts.byVetoReason[0].label, 'recent_error');
 
   const logoutRes = await worker.fetch(
     new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/dashboard/logout', { method: 'POST' }),

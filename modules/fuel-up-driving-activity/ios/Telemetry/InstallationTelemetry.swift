@@ -11,7 +11,8 @@ import CoreLocation
   private static let maxTotalPerMinute = 200
   private static let criticalKinds: Set<String> = [
     "app_launch", "app_foreground", "app_background", "lineup_snapshot",
-    "onboarding_complete", "price_alert_opened", "client_error", "nav_handoff", "go_return_bounce"
+    "onboarding_complete", "price_alert_opened", "client_error", "nav_handoff", "go_return_bounce",
+    "review_prompt_requested", "review_prompt_vetoed", "review_settings_tap"
   ]
   private static let deviceHealthKinds: Set<String> = [
     "app_launch", "app_foreground", "home_load_timing", "cluster_perf_sample"
@@ -37,6 +38,7 @@ import CoreLocation
   private var recentEventTimestamps: [TimeInterval] = []
   private var droppedRateLimitedCount = 0
   private var droppedPolicyCount = 0
+  private var previousSessionWasUnclean = false
   private let defaults = UserDefaults.standard
 
   func start() {
@@ -53,6 +55,7 @@ import CoreLocation
         Task { @MainActor in self?.track(kind, fields) }
       }
       let hadPreviousUncleanSession = defaults.bool(forKey: Self.sessionActiveKey)
+      previousSessionWasUnclean = hadPreviousUncleanSession
       defaults.set(true, forKey: Self.sessionActiveKey)
       record("app_launch", ["reason": "process_start", "previousSessionCleanExit": !hadPreviousUncleanSession])
       if UIApplication.shared.applicationState == .active { foreground() }
@@ -85,6 +88,7 @@ import CoreLocation
       "uploadFailures": uploader?.uploadFailures ?? 0,
       "lastBatchEventCount": uploader?.lastBatchEventCount ?? 0,
       "debounceSeconds": InstallationTelemetryUpload.defaultDebounceSeconds,
+      "previousSessionUnclean": previousSessionWasUnclean,
       "recentKinds": recent.map(\.kind),
     ]
   }

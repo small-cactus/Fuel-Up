@@ -1,4 +1,5 @@
 import { trackInstallationEvent } from '../../src/lib/installationTelemetry';
+import { reviewPromptController } from '../../src/lib/reviewPromptEngine';
 import { checkRefreshAfterGoBounce, firstSessionTracker } from '../../src/lib/productTelemetry';
 import { t } from '../../src/localization';
 import React, { useEffect, useRef, useState } from 'react';
@@ -180,7 +181,11 @@ export default function SettingsScreen() {
 
     const handleFuelReset = async () => {
         const bounce = checkRefreshAfterGoBounce();
-        if (bounce) void trackInstallationEvent('go_return_bounce', bounce);
+        if (bounce) {
+            void trackInstallationEvent('go_return_bounce', bounce);
+            void reviewPromptController.recordGoBounce();
+        }
+        void reviewPromptController.recordVeto('manual_refresh');
         void trackInstallationEvent('ui_action', {
             action: 'handleFuelReset',
             surface: 'settings',
