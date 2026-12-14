@@ -1,0 +1,21 @@
+{
+  "name": "fuel-up-scraper",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-12-14",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "vars": {
+    "MODE": "shadow",
+    "GASBUDDY_CSRF": "1.Y2RjCddx4SvvGneh"
+  },
+  "r2_buckets": [
+    {
+      "binding": "FUEL_TILES",
+      "bucket_name": "fuel-up-tiles"
+    }
+  ]
+}

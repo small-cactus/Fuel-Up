@@ -1135,3 +1135,60 @@ test('install-count and dashboard enforce DASHBOARD_SECRET auth, deduplicate ins
   assert.equal(logoutRes.status, 302);
   assert.match(logoutRes.headers.get('set-cookie') || '', /Max-Age=0/);
 });
+
+test('dashboard and install-count use O(1) telemetry/dashboard-index.json with zero R2 ListObjects calls', async () => {
+  resetTelemetryRateLimitsForTest();
+  const r2 = makeMemoryR2();
+  let listCalls = 0;
+  const origList = r2.list.bind(r2);
+  r2.list = async (...args) => {
+    listCalls += 1;
+    return origList(...args);
+  };
+  const secret = 'test-secret-0123456789abcdef0123456789abcdef';
+  const env = { FUEL_TILES: r2, DASHBOARD_SECRET: secret };
+  const authHeaders = { Authorization: `Bearer ${secret}` };
+
+  const devId = '55555555-5555-4555-8555-555555555555';
+  await r2.put('telemetry/baseline-install-ids.json', JSON.stringify({ ids: [] }));
+  await r2.put(
+    'telemetry/dashboard-index.json',
+    JSON.stringify({
+      version: 1,
+      updatedAt: '2026-12-14T20:00:00.000Z',
+      devices: {
+        [devId]: {
+          id: devId,
+          firstSeenAt: '2026-12-14T19:00:00.000Z',
+          lastSeenAt: '2026-12-14T19:30:00.000Z',
+          isSimulator: false,
+          profile: { isSimulator: false, appVersion: '1.0.7', timeZone: 'America/New_York' },
+          latestPreferences: { fuelGrade: 'regular', hasCompletedOnboarding: true, priceAlertsEnabled: true },
+          stats: { onboardingCompleted: true, stationGoCount: 2, stationSelectCount: 5 },
+          eventCount: 12,
+        },
+      },
+      watchIds: [devId],
+    })
+  );
+
+  const countRes = await worker.fetch(
+    new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/v1/install-count', { headers: authHeaders }),
+    env,
+    {}
+  );
+  assert.equal(countRes.status, 200);
+  assert.equal((await countRes.json()).count, 1);
+
+  const dashRes = await worker.fetch(
+    new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/v1/dashboard', { headers: authHeaders }),
+    env,
+    {}
+  );
+  assert.equal(dashRes.status, 200);
+  const dash = await dashRes.json();
+  assert.equal(dash.summary.newInstalls, 1);
+  assert.equal(dash.summary.activePriceWatches, 1);
+  assert.equal(dash.summary.stationGoTrips, 2);
+  assert.equal(listCalls, 0, 'warm index path must execute zero R2 ListObjects Class A ops');
+});

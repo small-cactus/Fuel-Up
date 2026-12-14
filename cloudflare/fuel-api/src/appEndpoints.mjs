@@ -316,6 +316,66 @@ async function updateInstallationMetaAtomic({
   throw new ServiceError('META_CONTENTION', 503);
 }
 
+const DASHBOARD_INDEX_KEY = 'telemetry/dashboard-index.json';
+const DASHBOARD_INDEX_SYNC_MS = 300_000;
+
+function compactMetaForIndex(id, meta) {
+  if (!meta || typeof meta !== 'object') return null;
+  const profile = meta.profile && typeof meta.profile === 'object' ? meta.profile : {};
+  return {
+    id,
+    firstSeenAt: meta.firstSeenAt || null,
+    lastSeenAt: meta.lastSeenAt || null,
+    isSimulator: Boolean(profile.isSimulator),
+    profile: {
+      isSimulator: Boolean(profile.isSimulator),
+      appVersion: profile.appVersion || null,
+      timeZone: profile.timeZone || null,
+      appearance: profile.appearance || null,
+      contentSizeCategory: profile.contentSizeCategory || null,
+    },
+    latestPreferences: meta.latestPreferences && typeof meta.latestPreferences === 'object' ? meta.latestPreferences : {},
+    stats: meta.stats && typeof meta.stats === 'object' ? meta.stats : {},
+    eventCount: Number(meta.eventCount || 0),
+  };
+}
+
+async function upsertDashboardIndex({ env, id, meta = null, watchState = null, nowIso }) {
+  if (!env?.FUEL_TILES || typeof env.FUEL_TILES.get !== 'function' || typeof env.FUEL_TILES.put !== 'function') {
+    return;
+  }
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const existingObj = await env.FUEL_TILES.get(DASHBOARD_INDEX_KEY);
+    if (!existingObj) return; // Only maintain once seeded so cold test buckets stay minimal
+    let idx;
+    try {
+      idx = await existingObj.json();
+    } catch {
+      return;
+    }
+    if (!idx || typeof idx !== 'object') return;
+    const devices = idx.devices && typeof idx.devices === 'object' ? { ...idx.devices } : {};
+    const watchSet = new Set(Array.isArray(idx.watchIds) ? idx.watchIds : []);
+    if (meta) {
+      devices[id] = compactMetaForIndex(id, meta);
+    }
+    if (watchState === true) watchSet.add(id);
+    else if (watchState === false) watchSet.delete(id);
+
+    const nextIdx = {
+      version: 1,
+      updatedAt: nowIso,
+      devices,
+      watchIds: [...watchSet],
+    };
+    const putRes = await env.FUEL_TILES.put(DASHBOARD_INDEX_KEY, JSON.stringify(nextIdx), {
+      ...(existingObj.etag ? { onlyIf: { etagMatches: existingObj.etag } } : {}),
+      httpMetadata: { contentType: 'application/json', cacheControl: 'no-store' },
+    });
+    if (putRes !== null || !existingObj.etag) return;
+  }
+}
+
 export async function handleInstallationTelemetry({ request, env, fetchImpl = fetch }) {
   const token = request.headers.get('x-installation-token') || '';
   if (!TOKEN_HEX_RE.test(token)) throw new ServiceError('UNAUTHORIZED', 401);
@@ -403,11 +463,15 @@ export async function handleInstallationTelemetry({ request, env, fetchImpl = fe
       );
     }
     if (!meta) {
+      const freshMeta = { id, tokenHash, firstSeenAt: nowIso, lastSeenAt: nowIso, eventCount: 0, recentEventIds: [] };
       await env.FUEL_TILES.put(
         metaKey,
-        JSON.stringify({ id, tokenHash, firstSeenAt: nowIso, lastSeenAt: nowIso, eventCount: 0, recentEventIds: [] }),
+        JSON.stringify(freshMeta),
         { httpMetadata: { contentType: 'application/json' }, customMetadata: { isSimulator: 'false' } }
       );
+      await upsertDashboardIndex({ env, id, meta: freshMeta, watchState: stationIds.length > 0, nowIso }).catch(() => {});
+    } else {
+      await upsertDashboardIndex({ env, id, watchState: stationIds.length > 0, nowIso }).catch(() => {});
     }
     return { ok: true, watching: stationIds.length, ...(upstream && typeof upstream === 'object' ? upstream : {}) };
   }
@@ -516,6 +580,11 @@ export async function handleInstallationTelemetry({ request, env, fetchImpl = fe
       JSON.stringify({ installationId: id, deliveryId, openedAt: nowIso }),
       { httpMetadata: { contentType: 'application/json' } }
     );
+  }
+
+  const prevIndexSyncMs = Number(meta?.metaUpdatedAtMs || 0);
+  if (!meta || nowMs - prevIndexSyncMs >= DASHBOARD_INDEX_SYNC_MS) {
+    await upsertDashboardIndex({ env, id, meta: nextMeta, nowIso }).catch(() => {});
   }
 
   return { ids, metaWritten: true, eventCount: nextMeta.eventCount };
@@ -822,28 +891,42 @@ export async function handleInstallCount({ env, cache = null }) {
 
   const { ids: baselineIds } = await loadBaselineInstallConfig({ env, cache });
   const seenNew = new Set();
-  let cursor = undefined;
-  let pages = 0;
 
-  while (pages < 50 && env.FUEL_TILES && typeof env.FUEL_TILES.list === 'function') {
-    pages += 1;
-    const listed = await env.FUEL_TILES.list({
-      prefix: 'telemetry/installs/',
-      limit: 1000,
-      include: ['customMetadata'],
-      ...(cursor ? { cursor } : {}),
-    });
-    for (const obj of listed?.objects || []) {
-      const key = String(obj?.key || '');
-      if (!key.startsWith('telemetry/installs/') || !key.endsWith('.json')) continue;
-      const id = key.slice('telemetry/installs/'.length, -'.json'.length).toLowerCase();
+  // Fast O(1) path: read single maintained index object (0 R2 Class A ListObjects!)
+  const idxObj = env.FUEL_TILES ? await env.FUEL_TILES.get(DASHBOARD_INDEX_KEY).catch(() => null) : null;
+  const idx = idxObj ? await idxObj.json().catch(() => null) : null;
+  if (idx && idx.devices && typeof idx.devices === 'object') {
+    for (const [rawId, dev] of Object.entries(idx.devices)) {
+      const id = String(rawId || '').toLowerCase();
       if (!UUID_RE.test(id)) continue;
-      if (obj?.customMetadata?.isSimulator === 'true') continue;
+      if (dev?.isSimulator || dev?.profile?.isSimulator) continue;
       if (baselineIds.has(id)) continue;
       seenNew.add(id);
     }
-    if (!listed?.truncated || !listed?.cursor) break;
-    cursor = listed.cursor;
+  } else {
+    let cursor = undefined;
+    let pages = 0;
+
+    while (pages < 50 && env.FUEL_TILES && typeof env.FUEL_TILES.list === 'function') {
+      pages += 1;
+      const listed = await env.FUEL_TILES.list({
+        prefix: 'telemetry/installs/',
+        limit: 1000,
+        include: ['customMetadata'],
+        ...(cursor ? { cursor } : {}),
+      });
+      for (const obj of listed?.objects || []) {
+        const key = String(obj?.key || '');
+        if (!key.startsWith('telemetry/installs/') || !key.endsWith('.json')) continue;
+        const id = key.slice('telemetry/installs/'.length, -'.json'.length).toLowerCase();
+        if (!UUID_RE.test(id)) continue;
+        if (obj?.customMetadata?.isSimulator === 'true') continue;
+        if (baselineIds.has(id)) continue;
+        seenNew.add(id);
+      }
+      if (!listed?.truncated || !listed?.cursor) break;
+      cursor = listed.cursor;
+    }
   }
 
   const payload = {
@@ -857,7 +940,7 @@ export async function handleInstallCount({ env, cache = null }) {
     await cache.put(
       cacheUrl,
       new Response(JSON.stringify(payload), {
-        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=10' },
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' },
       })
     );
   }
@@ -914,59 +997,85 @@ export async function handleTelemetryDashboard({ env, cache = null }) {
 
   const { legacyIds, preReleaseIds, releaseCutoff } = await loadBaselineInstallConfig({ env, cache });
 
-  const newEntries = [];
-  const upgradedEntries = [];
-  let cursor = undefined;
-  let pages = 0;
+  let validMetas = [];
+  let newInstallsCount = 0;
+  let upgradedUsersCount = 0;
+  const watchIds = new Set();
+  let manifest = null;
 
-  while (pages < 50 && env.FUEL_TILES && typeof env.FUEL_TILES.list === 'function') {
-    pages += 1;
-    const listed = await env.FUEL_TILES.list({
-      prefix: 'telemetry/installs/',
-      limit: 1000,
-      include: ['customMetadata'],
-      ...(cursor ? { cursor } : {}),
-    });
-    for (const obj of listed?.objects || []) {
-      const key = String(obj?.key || '');
-      if (!key.startsWith('telemetry/installs/') || !key.endsWith('.json')) continue;
-      const id = key.slice('telemetry/installs/'.length, -'.json'.length).toLowerCase();
-      if (!UUID_RE.test(id)) continue;
-      if (obj?.customMetadata?.isSimulator === 'true') continue;
-      if (preReleaseIds.has(id)) continue;
-      const entry = { id, key, uploaded: obj?.uploaded ? new Date(obj.uploaded).getTime() : 0 };
-      if (legacyIds.has(id)) {
-        upgradedEntries.push(entry);
-      } else {
-        newEntries.push(entry);
+  // Fast O(1) path: read single dashboard index + manifest (2 R2 Class B reads, 0 ListObjects, never exceeds 50 subrequests!)
+  const [idxObj, manifestObj] = await Promise.all([
+    env.FUEL_TILES ? env.FUEL_TILES.get(DASHBOARD_INDEX_KEY).catch(() => null) : Promise.resolve(null),
+    env.FUEL_TILES ? env.FUEL_TILES.get('manifest.json').catch(() => null) : Promise.resolve(null),
+  ]);
+  manifest = manifestObj ? await manifestObj.json().catch(() => null) : null;
+  const idx = idxObj ? await idxObj.json().catch(() => null) : null;
+
+  if (idx && idx.devices && typeof idx.devices === 'object') {
+    for (const wid of Array.isArray(idx.watchIds) ? idx.watchIds : []) {
+      const id = String(wid || '').toLowerCase();
+      if (UUID_RE.test(id) && !preReleaseIds.has(id)) watchIds.add(id);
+    }
+    for (const [rawId, dev] of Object.entries(idx.devices)) {
+      const id = String(rawId || '').toLowerCase();
+      if (!UUID_RE.test(id) || preReleaseIds.has(id)) continue;
+      if (dev?.isSimulator || dev?.profile?.isSimulator) continue;
+      const cohort = legacyIds.has(id) ? 'upgrade' : 'new_install';
+      if (cohort === 'new_install') newInstallsCount += 1;
+      else upgradedUsersCount += 1;
+      validMetas.push({ ...dev, id, cohort });
+    }
+  } else {
+    const newEntries = [];
+    const upgradedEntries = [];
+    let cursor = undefined;
+    let pages = 0;
+
+    while (pages < 50 && env.FUEL_TILES && typeof env.FUEL_TILES.list === 'function') {
+      pages += 1;
+      const listed = await env.FUEL_TILES.list({
+        prefix: 'telemetry/installs/',
+        limit: 1000,
+        include: ['customMetadata'],
+        ...(cursor ? { cursor } : {}),
+      });
+      for (const obj of listed?.objects || []) {
+        const key = String(obj?.key || '');
+        if (!key.startsWith('telemetry/installs/') || !key.endsWith('.json')) continue;
+        const id = key.slice('telemetry/installs/'.length, -'.json'.length).toLowerCase();
+        if (!UUID_RE.test(id)) continue;
+        if (obj?.customMetadata?.isSimulator === 'true') continue;
+        if (preReleaseIds.has(id)) continue;
+        const entry = { id, key, uploaded: obj?.uploaded ? new Date(obj.uploaded).getTime() : 0 };
+        if (legacyIds.has(id)) {
+          upgradedEntries.push(entry);
+        } else {
+          newEntries.push(entry);
+        }
+      }
+      if (!listed?.truncated || !listed?.cursor) break;
+      cursor = listed.cursor;
+    }
+
+    if (env.FUEL_TILES && typeof env.FUEL_TILES.list === 'function') {
+      const wList = await env.FUEL_TILES.list({ prefix: 'watches/v1/', limit: 1000 });
+      for (const obj of wList?.objects || []) {
+        const key = String(obj?.key || '');
+        if (!key.startsWith('watches/v1/') || !key.endsWith('.json')) continue;
+        const id = key.slice('watches/v1/'.length, -'.json'.length).toLowerCase();
+        if (!UUID_RE.test(id) || preReleaseIds.has(id)) continue;
+        watchIds.add(id);
       }
     }
-    if (!listed?.truncated || !listed?.cursor) break;
-    cursor = listed.cursor;
-  }
 
-  // Active watches on 1.0.6 (excluding pre-release test devices)
-  const watchIds = new Set();
-  if (env.FUEL_TILES && typeof env.FUEL_TILES.list === 'function') {
-    const wList = await env.FUEL_TILES.list({ prefix: 'watches/v1/', limit: 1000 });
-    for (const obj of wList?.objects || []) {
-      const key = String(obj?.key || '');
-      if (!key.startsWith('watches/v1/') || !key.endsWith('.json')) continue;
-      const id = key.slice('watches/v1/'.length, -'.json'.length).toLowerCase();
-      if (!UUID_RE.test(id) || preReleaseIds.has(id)) continue;
-      watchIds.add(id);
-    }
-  }
+    // Strictly cap cold fallback reads at 30 so Workers Free's 50-subrequest limit can never be exceeded.
+    const combined = [
+      ...newEntries.map((e) => ({ ...e, cohort: 'new_install' })),
+      ...upgradedEntries.map((e) => ({ ...e, cohort: 'upgrade' })),
+    ].sort((a, b) => b.uploaded - a.uploaded);
 
-  // Read up to 100 most recent consumer 1.0.6 meta records in parallel
-  const combined = [
-    ...newEntries.map((e) => ({ ...e, cohort: 'new_install' })),
-    ...upgradedEntries.map((e) => ({ ...e, cohort: 'upgrade' })),
-  ].sort((a, b) => b.uploaded - a.uploaded);
-
-  const sample = combined.slice(0, 100);
-  const [metas, manifestObj] = await Promise.all([
-    Promise.all(
+    const sample = combined.slice(0, 30);
+    const metas = await Promise.all(
       sample.map(async (item) => {
         try {
           const obj = await env.FUEL_TILES.get(item.key);
@@ -977,16 +1086,14 @@ export async function handleTelemetryDashboard({ env, cache = null }) {
           return null;
         }
       })
-    ),
-    env.FUEL_TILES ? env.FUEL_TILES.get('manifest.json').catch(() => null) : Promise.resolve(null),
-  ]);
+    );
 
-  const validMetas = metas.filter((m) => m && !m.profile?.isSimulator);
-  const simCountInSampleNew = metas.filter((m) => m && m.profile?.isSimulator && m.cohort === 'new_install').length;
-  const simCountInSampleUpg = metas.filter((m) => m && m.profile?.isSimulator && m.cohort === 'upgrade').length;
-  const newInstallsCount = Math.max(0, newEntries.length - simCountInSampleNew);
-  const upgradedUsersCount = Math.max(0, upgradedEntries.length - simCountInSampleUpg);
-  const manifest = manifestObj ? await manifestObj.json().catch(() => null) : null;
+    validMetas = metas.filter((m) => m && !m.profile?.isSimulator);
+    const simCountInSampleNew = metas.filter((m) => m && m.profile?.isSimulator && m.cohort === 'new_install').length;
+    const simCountInSampleUpg = metas.filter((m) => m && m.profile?.isSimulator && m.cohort === 'upgrade').length;
+    newInstallsCount = Math.max(0, newEntries.length - simCountInSampleNew);
+    upgradedUsersCount = Math.max(0, upgradedEntries.length - simCountInSampleUpg);
+  }
 
   const fuelMap = new Map();
   const navMap = new Map();
@@ -1273,7 +1380,7 @@ export async function handleTelemetryDashboard({ env, cache = null }) {
     await cache.put(
       cacheUrl,
       new Response(JSON.stringify(payload), {
-        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=15' },
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' },
       })
     );
   }
