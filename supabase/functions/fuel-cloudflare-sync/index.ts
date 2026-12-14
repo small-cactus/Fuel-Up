@@ -192,20 +192,27 @@ Deno.serve(async (request: Request) => {
       }
     }
 
+    const gzipJsonBytes = async (obj: unknown): Promise<Uint8Array> => {
+      const stream = new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream('gzip'));
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    };
+
     const postTile = async (payload: TilePayload): Promise<boolean> => {
       try {
+        const gzBody = await gzipJsonBytes({
+          observedAt: latestObservedAt,
+          ...(payload.stations ? { stations: payload.stations } : {}),
+          ...(payload.dailySnapshots ? { dailySnapshots: payload.dailySnapshots } : {}),
+          skipUnchanged: true,
+        });
         const res = await fetch(`${cfUrl}/internal/ingest-batch`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
+            'Content-Encoding': 'gzip',
             'x-fuel-ingest-key': ingestSecret,
           },
-          body: JSON.stringify({
-            observedAt: latestObservedAt,
-            ...(payload.stations ? { stations: payload.stations } : {}),
-            ...(payload.dailySnapshots ? { dailySnapshots: payload.dailySnapshots } : {}),
-            skipUnchanged: true,
-          }),
+          body: gzBody,
           signal: AbortSignal.timeout(15000),
         });
         if (!res.ok) return false;

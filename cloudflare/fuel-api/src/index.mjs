@@ -27,6 +27,7 @@ import {
   verifyDashboardSecret,
 } from './dashboardAuth.mjs';
 import { clearRuntimeConfigCache, handleConfig, handleUnifiedHealth } from './config.mjs';
+import { gunzipJson } from './tiles.mjs';
 
 const BASE_HEADERS = {
   'Content-Type': 'application/json',
@@ -326,7 +327,12 @@ export default {
         if (!expected || !timingSafeEqual(provided, expected)) {
           return jsonResponse({ error: 'UNAUTHORIZED' }, { status: 401 });
         }
-        const body = await request.json();
+        const rawBuf = await request.arrayBuffer();
+        const bytes = new Uint8Array(rawBuf);
+        const isGz = bytes.byteLength >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
+        const body = isGz
+          ? await gunzipJson(rawBuf)
+          : JSON.parse(new TextDecoder().decode(bytes));
         const result = await handleIngestBatch({ body, env, cache });
         return jsonResponse(result);
       }

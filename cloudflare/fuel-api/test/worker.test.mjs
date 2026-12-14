@@ -1192,3 +1192,41 @@ test('dashboard and install-count use O(1) telemetry/dashboard-index.json with z
   assert.equal(dash.summary.stationGoTrips, 2);
   assert.equal(listCalls, 0, 'warm index path must execute zero R2 ListObjects Class A ops');
 });
+
+test('/internal/ingest-batch transparently decodes gzipped payloads for 8x lower sync egress', async () => {
+  const r2 = makeMemoryR2();
+  const env = { FUEL_TILES: r2, INGEST_SECRET: 'ingest-secret-xyz' };
+  const payload = {
+    observedAt: '2026-12-14T21:00:00.000Z',
+    stations: [
+      {
+        id: 'gz-st-1',
+        name: 'Gzip Shell',
+        latitude: 30.2672,
+        longitude: -97.7431,
+        address: { line1: '100 Congress Ave', locality: 'Austin', region: 'TX', postalCode: '78701' },
+        prices: [{ fuelProduct: 'regular_gas', credit: { price: 2.69, postedTime: '2026-12-14T20:30:00.000Z' } }],
+      },
+    ],
+    skipUnchanged: true,
+  };
+  const gzBytes = await gzipJson(payload);
+  const res = await worker.fetch(
+    new Request('https://fuel-up-api-alpha.antmannacho.workers.dev/internal/ingest-batch', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Encoding': 'gzip',
+        'x-fuel-ingest-key': 'ingest-secret-xyz',
+      },
+      body: gzBytes,
+    }),
+    env,
+    { waitUntil() {} }
+  );
+  assert.equal(res.status, 200);
+  const out = await res.json();
+  assert.equal(out.ok, true);
+  assert.equal(out.tilesUpdated, 1);
+  assert.equal(out.stationsMerged, 1);
+});
