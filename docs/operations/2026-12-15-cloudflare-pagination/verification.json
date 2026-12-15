@@ -1,0 +1,241 @@
+{
+  "operational_slots": {
+    "complete": 192,
+    "current_absent": 0,
+    "expected": 192,
+    "expired_absent": 0,
+    "expired_running": 0,
+    "partial": 0
+  },
+  "projection_backlog": {
+    "completed_at": "2026-12-15T18:15:26.850664+00:00",
+    "missing_batches": 0,
+    "run_id": 105801,
+    "slot_at": "2026-12-15T18:00:00+00:00"
+  },
+  "trends_cache": {
+    "age_minutes": 0.8043171833333334,
+    "behind_latest_complete": false,
+    "published_at": "2026-12-15T18:20:00.108428+00:00",
+    "run_id": 105801,
+    "scopes": 10
+  },
+  "retention": {
+    "eligible_objects": 0
+  },
+  "retention_metadata": {
+    "oldest_deadline": null,
+    "past_age_threshold_runs": 0
+  },
+  "accounted_archive_bytes": 739002403,
+  "storage_bytes": 743277351,
+  "maintenance_indexes": [
+    {
+      "bytes": 15745024,
+      "name": "fuel_national_price_order",
+      "ready": true,
+      "valid": true
+    },
+    {
+      "bytes": 14016512,
+      "name": "fuel_station_price_lookup_pkey",
+      "ready": true,
+      "valid": true
+    },
+    {
+      "bytes": 3874816,
+      "name": "fuel_station_retention_reference_compact",
+      "ready": true,
+      "valid": true
+    }
+  ],
+  "cron": [
+    {
+      "active": true,
+      "name": "fuel-national-dispatch",
+      "schedule": "* * * * *"
+    },
+    {
+      "active": true,
+      "name": "fuel-national-watchdog",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "active": true,
+      "name": "fuel-national-trends-cache",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "active": true,
+      "name": "fuel-national-projection-repair",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "active": true,
+      "name": "fuel-national-retention",
+      "schedule": "*/10 * * * *"
+    },
+    {
+      "active": true,
+      "name": "fuel-local-history-retention",
+      "schedule": "17 * * * *"
+    }
+  ],
+  "hour": {
+    "archive_bytes": 3499985,
+    "completed_at": "2026-12-15T18:15:26.850664+00:00",
+    "expected_batches": 72,
+    "expected_stations": 141660,
+    "id": 105801,
+    "missed_batches": 0,
+    "observed_stations": 141660,
+    "priced_stations": 88936,
+    "slot_at": "2026-12-15T18:00:00+00:00",
+    "status": "complete",
+    "succeeded_batches": 72
+  },
+  "regional_hours": [
+    {
+      "execution_region": "us-west-2",
+      "expected_batches": 4,
+      "observed_stations": 6213,
+      "run_id": 105801,
+      "slot_at": "2026-12-15T18:00:00+00:00",
+      "succeeded_batches": 4,
+      "wrong_region_jobs": 0
+    },
+    {
+      "execution_region": "us-west-1",
+      "expected_batches": 9,
+      "observed_stations": 17747,
+      "run_id": 105801,
+      "slot_at": "2026-12-15T18:00:00+00:00",
+      "succeeded_batches": 9,
+      "wrong_region_jobs": 0
+    },
+    {
+      "execution_region": "us-east-1",
+      "expected_batches": 59,
+      "observed_stations": 117700,
+      "run_id": 105801,
+      "slot_at": "2026-12-15T18:00:00+00:00",
+      "succeeded_batches": 59,
+      "wrong_region_jobs": 0
+    }
+  ],
+  "archive_samples": [
+    {
+      "jobId": 7611277,
+      "executionRegion": "us-east-1",
+      "sha256": "312dd0c95822b36c59243b27af2f0be04891e061c69ab76df16469fc4a3a1805",
+      "bytes": 38254,
+      "stations": 1700,
+      "priced": 1023,
+      "observedAt": "2026-12-15T18:15:26.466Z"
+    },
+    {
+      "jobId": 7611286,
+      "executionRegion": "us-west-1",
+      "sha256": "40d534cdec632cdd4d14b2f83798eb7d7a00f73afa0c174a646f52f5f6828d93",
+      "bytes": 55816,
+      "stations": 1747,
+      "priced": 1262,
+      "observedAt": "2026-12-15T18:03:38.033Z"
+    },
+    {
+      "jobId": 7611290,
+      "executionRegion": "us-west-2",
+      "sha256": "e0863bed62348b4d9408ecb8f10bad1202b56e5c91141429a7bcc41378e59c1b",
+      "bytes": 6287,
+      "stations": 213,
+      "priced": 140,
+      "observedAt": "2026-12-15T18:00:37.183Z"
+    }
+  ],
+  "audit_verified": true,
+  "audited_at": "2026-12-15T18:16:29.267Z",
+  "syncs": [
+    {
+      "syncedAt": "2026-12-15T18:20:52.833Z",
+      "runId": 105801,
+      "slotAt": "2026-12-15T18:00:00+00:00",
+      "stationsChanged": 14709,
+      "stationsMerged": 14706,
+      "tilesUpdated": 714,
+      "tilesSkipped": 0,
+      "dailyRollover": false,
+      "nationalScopesUpdated": 10,
+      "r2Writes": 726,
+      "errors": 0,
+      "durationMs": 51414
+    },
+    {
+      "syncedAt": "2026-12-15T17:20:48.900Z",
+      "runId": 105741,
+      "slotAt": "2026-12-15T17:00:00+00:00",
+      "stationsChanged": 12623,
+      "stationsMerged": 12616,
+      "tilesUpdated": 685,
+      "tilesSkipped": 0,
+      "dailyRollover": false,
+      "nationalScopesUpdated": 10,
+      "r2Writes": 697,
+      "errors": 0,
+      "durationMs": 46601
+    }
+  ],
+  "checkpoint": {
+    "runId": 105801,
+    "tilesUpdated": 714,
+    "tilesSkipped": 0,
+    "r2Writes": 726,
+    "durationMs": 51414,
+    "errors": 0,
+    "checkpointAdvanced": true
+  },
+  "host_sample": {
+    "sampledAt": "2026-12-15T18:09:48.947Z",
+    "elapsedSeconds": 62.636,
+    "rebooted": false,
+    "countersAdvanced": true,
+    "limitation": null,
+    "memoryBytes": {
+      "total": 431304704,
+      "available": 115261440,
+      "free": 4984832,
+      "cached": 146268160,
+      "buffers": 385024,
+      "swapTotal": 1073737728,
+      "swapFree": 559108096
+    },
+    "swapInPages": 81929,
+    "swapOutPages": 72943,
+    "swapInBytesAt4KiB": 335581184,
+    "swapOutBytesAt4KiB": 298774528,
+    "majorFaults": 34101,
+    "oomKills": 0,
+    "cpuModePercent": {
+      "idle": 76.95242734210262,
+      "iowait": 17.88439681766384,
+      "irq": 0,
+      "nice": 0,
+      "softirq": 0.05682740704659791,
+      "steal": 0,
+      "system": 1.7372950154244584,
+      "user": 3.3690534177624794
+    },
+    "cpuIoWaitPercent": 17.88439681766384,
+    "disks": {
+      "nvme0n1": {
+        "written_bytes": 305459200,
+        "io_time_seconds": 18.420999999998457,
+        "read_bytes": 559947776
+      },
+      "nvme1n1": {
+        "written_bytes": 34283520,
+        "io_time_seconds": 2.2470000000002983,
+        "read_bytes": 53297152
+      }
+    }
+  }
+}
