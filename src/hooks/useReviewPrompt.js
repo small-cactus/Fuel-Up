@@ -5,7 +5,7 @@ import { getRemoteConfig } from '../lib/remoteConfig';
 import { getTelemetryDiagnostics } from '../lib/installationTelemetry';
 import { reviewPromptController } from '../lib/reviewPromptEngine';
 
-const APP_VERSION = String(Constants.expoConfig?.version || Constants.nativeAppVersion || '1.0.7');
+const APP_VERSION = String(Constants.expoConfig?.version || Constants.nativeAppVersion || '1.0.8');
 
 export default function useReviewPrompt({
     active,

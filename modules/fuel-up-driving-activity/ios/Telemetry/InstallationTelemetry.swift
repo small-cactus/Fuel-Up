@@ -24,6 +24,7 @@ import CoreLocation
   var currentSessionId: String { session }
   private var uploader: InstallationTelemetryUpload?
   private var observer: NSObjectProtocol?
+  private var lifecycleObservers: [NSObjectProtocol] = []
   private let location = CLLocationManager()
   private var session = UUID().uuidString.lowercased()
   private var screen = "launch"
@@ -54,9 +55,23 @@ import CoreLocation
         guard let info = note.userInfo, let kind = info["kind"] as? String, let fields = info["fields"] as? [String: Any] else { return }
         Task { @MainActor in self?.track(kind, fields) }
       }
+      // Clear active-session marker on resign-active and termination so normal iOS app-switcher
+      // force-quits and background wakeups (silent pushes / syncs) never register as crashes.
+      lifecycleObservers = [
+        NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+          Task { @MainActor in self?.markSessionInactive() }
+        },
+        NotificationCenter.default.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+          Task { @MainActor in self?.markSessionInactive() }
+        },
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+          Task { @MainActor in self?.markSessionActiveIfForeground() }
+        },
+      ]
       let hadPreviousUncleanSession = defaults.bool(forKey: Self.sessionActiveKey)
       previousSessionWasUnclean = hadPreviousUncleanSession
-      defaults.set(true, forKey: Self.sessionActiveKey)
+      // Only mark active when genuinely entering foreground; background launches stay false.
+      defaults.set(false, forKey: Self.sessionActiveKey)
       record("app_launch", ["reason": "process_start", "previousSessionCleanExit": !hadPreviousUncleanSession])
       if UIApplication.shared.applicationState == .active { foreground() }
       checkPermissions(reason: "launch")
@@ -126,11 +141,19 @@ import CoreLocation
     }
     uploader?.schedule()
   }
+  private func markSessionInactive() {
+    defaults.set(false, forKey: Self.sessionActiveKey)
+  }
+  private func markSessionActiveIfForeground() {
+    if active && UIApplication.shared.applicationState == .active {
+      defaults.set(true, forKey: Self.sessionActiveKey)
+    }
+  }
   func background() {
+    defaults.set(false, forKey: Self.sessionActiveKey)
     guard active else { return }
     record("screen_exit", duration()); screenStarted = nil
     record("app_background", [:]); active = false; heartbeat?.cancel(); heartbeat = nil
-    defaults.set(false, forKey: Self.sessionActiveKey)
     uploader?.flush()
   }
   func setScreen(_ name: String) {

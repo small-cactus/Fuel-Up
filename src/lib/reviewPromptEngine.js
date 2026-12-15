@@ -4,6 +4,7 @@ import { getRemoteConfig } from './remoteConfig';
 import { flushTelemetry, trackInstallationEvent } from './installationTelemetry';
 
 const STORAGE_KEY = '@fuelup_review_state_v1';
+const CURRENT_SCHEMA_VERSION = 2;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
@@ -18,7 +19,7 @@ function localDayKey(nowMs) {
 
 export function createDefaultReviewState(nowMs = Date.now()) {
     return {
-        schemaVersion: 1,
+        schemaVersion: CURRENT_SCHEMA_VERSION,
         firstSeenAtMs: nowMs,
         activeDays: [],
         completedGoTrips: 0,
@@ -278,6 +279,23 @@ function getNativeReviewModule() {
     return cachedNativeModule;
 }
 
+export function migrateReviewState(parsed, nowMs = Date.now()) {
+    const base = createDefaultReviewState(nowMs);
+    if (!parsed || typeof parsed !== 'object') {
+        return { state: base, migrated: false };
+    }
+    const merged = { ...base, ...parsed };
+    const prevVersion = Number(parsed.schemaVersion || 1);
+    if (prevVersion < CURRENT_SCHEMA_VERSION) {
+        // v1 -> v2: clear stale false-positive crash vetoes caused by background launches / app-switcher kills
+        merged.lastCrashAtMs = 0;
+        merged.schemaVersion = CURRENT_SCHEMA_VERSION;
+        return { state: merged, migrated: true };
+    }
+    merged.schemaVersion = CURRENT_SCHEMA_VERSION;
+    return { state: merged, migrated: false };
+}
+
 class ReviewPromptController {
     constructor() {
         this.state = null;
@@ -293,9 +311,11 @@ class ReviewPromptController {
             try {
                 const raw = await AsyncStorage.getItem(STORAGE_KEY);
                 const parsed = raw ? JSON.parse(raw) : null;
-                this.state = parsed && typeof parsed === 'object'
-                    ? { ...createDefaultReviewState(nowMs), ...parsed }
-                    : createDefaultReviewState(nowMs);
+                const { state, migrated } = migrateReviewState(parsed, nowMs);
+                this.state = state;
+                if (migrated) {
+                    await this.persist();
+                }
             } catch {
                 this.state = createDefaultReviewState(nowMs);
             }

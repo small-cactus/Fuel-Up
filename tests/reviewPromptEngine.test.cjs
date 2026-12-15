@@ -13,7 +13,7 @@ function loadPureEngine() {
     .replace(/export function /g, 'function ')
     .replace(/export const /g, 'const ')
     .replace(/export default .*?;\s*$/gm, '');
-  code += '\nmodule.exports = { createDefaultReviewState, normalizeReviewConfig, computePriceSpreadCents, computeSatisfactionScore, selectCandidateTriggerTier, evaluateReviewPromptEligibility };';
+  code += '\nmodule.exports = { createDefaultReviewState, migrateReviewState, normalizeReviewConfig, computePriceSpreadCents, computeSatisfactionScore, selectCandidateTriggerTier, evaluateReviewPromptEligibility };';
 
   const sandbox = {
     module: { exports: {} },
@@ -168,4 +168,30 @@ test('computePriceSpreadCents ignores single extreme outlier via p75 spread', ()
     { price: 5.99 },
   ]);
   assert.equal(spread, 30); // 3.19 - 2.89 = 30 cents (not 310 from $5.99 outlier)
+});
+
+test('migrateReviewState v1 -> v2 clears stale false-positive crash veto while keeping user history', () => {
+  const now = Date.parse('2026-12-15T18:00:00Z');
+  const v1State = {
+    schemaVersion: 1,
+    firstSeenAtMs: now - 4 * DAY,
+    activeDays: ['2026-12-12', '2026-12-14', '2026-12-15'],
+    completedGoTrips: 1,
+    lastCompletedGoAtMs: now - 2 * HOUR,
+    lastCrashAtMs: now - 1 * DAY,
+    promptTimestampsMs: [],
+    promptedVersions: [],
+  };
+  const migrated = engine.migrateReviewState(v1State, now);
+  assert.equal(migrated.migrated, true);
+  assert.equal(migrated.state.schemaVersion, 2);
+  assert.equal(migrated.state.lastCrashAtMs, 0);
+  assert.equal(migrated.state.completedGoTrips, 1);
+  assert.deepEqual(migrated.state.activeDays, v1State.activeDays);
+
+  // Subsequent v2 real crashes remain preserved
+  const v2WithRealCrash = { ...migrated.state, lastCrashAtMs: now - 1 * HOUR };
+  const afterReload = engine.migrateReviewState(v2WithRealCrash, now);
+  assert.equal(afterReload.migrated, false);
+  assert.equal(afterReload.state.lastCrashAtMs, now - 1 * HOUR);
 });

@@ -23,6 +23,7 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
   private var lastHighwayActive = false
   private var highwayRefitPending = false
   private var highwayDisplayMiles: Double = 0
+  private var lastHighwayHeadingUpdateAt: CFTimeInterval = 0
   private var overview = true
   private var overviewDestination: MKMapCamera?
   private var fittedOverview: (stations: [ClusterLabStation], bounds: CGRect, location: CGPoint?, camera: MKMapCamera)?
@@ -252,6 +253,9 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
     }
     if overview && !cameraMoving && focusedStationId == nil {
       highwayRefitPending = true
+      needsCameraFit = true
+      animateDeferredFit = true
+      refresh()
     }
   }
 
@@ -342,9 +346,25 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
 
   func mapView(_ mapView: MKMapView, didUpdate userLocation: MKUserLocation) {
     // The location dot moves independently after the initial presentation.
-    // Explicit station selection and Show All remain the camera controls.
+    // Explicit station selection and Show All remain the camera controls;
+    // while cruising in Highway Mode overview, keep the map oriented heading-up.
     if active && probe == nil, let location = userLocation.location {
       highwayCorridor.ingest(location)
+      if highwayModeEnabled && highwayCorridor.isActive && overview && !cameraMoving && focusedStationId == nil {
+        let now = CACurrentMediaTime()
+        if let targetHeading = highwayCorridor.headingDegrees,
+           circularHeadingDelta(map.camera.heading, targetHeading) >= 6.0,
+           now - lastHighwayHeadingUpdateAt >= 1.2 {
+          needsCameraFit = true
+          animateDeferredFit = true
+        } else if let coordinate = framingLocation {
+          let pt = map.convert(coordinate, toPointTo: map)
+          if !fitBounds.insetBy(dx: 28, dy: 28).contains(pt) {
+            needsCameraFit = true
+            animateDeferredFit = true
+          }
+        }
+      }
     }
     if !hasPresentedStations && !reportedMapReady && overview && !cameraMoving && probe == nil,
        let coordinate = framingLocation {
@@ -352,6 +372,11 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
       if !fitBounds.insetBy(dx: 16, dy: 16).contains(point) { needsCameraFit = true }
     }
     refresh()
+  }
+
+  private func circularHeadingDelta(_ a: CLLocationDirection, _ b: CLLocationDirection) -> Double {
+    let diff = abs((a - b).truncatingRemainder(dividingBy: 360.0))
+    return min(diff, 360.0 - diff)
   }
 
   private var framingLocation: CLLocationCoordinate2D? {
@@ -367,9 +392,10 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
       let actual = CLLocation(latitude: camera.centerCoordinate.latitude, longitude: camera.centerCoordinate.longitude)
       // A gesture may interrupt the overview flight. Only the completed target
       // counts as overview; otherwise keep the return action available.
-      if actual.distance(from: target) > 1 ||
+      let positionTolerance = max(2.0, destination.centerCoordinateDistance * 0.001)
+      if actual.distance(from: target) > positionTolerance ||
           abs(camera.centerCoordinateDistance / destination.centerCoordinateDistance - 1) > 0.005 ||
-          abs(camera.heading - destination.heading) > 0.1 {
+          circularHeadingDelta(camera.heading, destination.heading) > 0.25 {
         renderer.endOverview()
         setOverview(false)
       }
@@ -732,46 +758,57 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
 
   @discardableResult
   private func fitHighwayCorridorCamera(stations: [ClusterLabStation], animated: Bool) -> Bool {
-    guard !isFittingCamera else { return false }
+    guard !isFittingCamera, bounds.width > 0, bounds.height > 0 else { return false }
     let corridorCoords = highwayCorridor.displayedCoordinates
     guard corridorCoords.count >= 2 else { return fitCamera(to: stations, animated: animated) }
 
-    // Adaptive Show-All framing for Highway Mode:
-    // Frames the driver's blue dot + the entire active blue horizon (through its blur-fade tip)
-    // + all displayed corridor stations, with generous Liquid Glass safe padding and a minimum
-    // span floor so N-S, E-W, and diagonal highways all read cleanly on every iPhone aspect ratio.
-    var rect = MKMapRect.null
-    if let user = framingLocation {
-      let pt = MKMapPoint(user)
-      rect = rect.union(MKMapRect(x: pt.x, y: pt.y, width: 1, height: 1))
+    // Heading-up framing for Highway Mode:
+    // Always orients the map so the user's current travel direction points straight UP,
+    // fitting the blue location dot, active forward corridor horizon, and displayed corridor
+    // stations inside the unobscured Liquid Glass viewport.
+    let targetHeading = highwayCorridor.headingDegrees ?? 0.0
+    let theta = targetHeading * .pi / 180.0
+    let cosT = cos(theta)
+    let sinT = sin(theta)
+
+    let anchor = framingLocation ?? corridorCoords[0]
+    let metersPerDegLat = 111_320.0
+    let metersPerDegLon = max(1_000.0, 111_320.0 * cos(anchor.latitude * .pi / 180.0))
+
+    var minRight = Double.infinity
+    var maxRight = -Double.infinity
+    var minUp = Double.infinity
+    var maxUp = -Double.infinity
+
+    func includeCoordinate(_ coord: CLLocationCoordinate2D) {
+      guard CLLocationCoordinate2DIsValid(coord) else { return }
+      let dEast = (coord.longitude - anchor.longitude) * metersPerDegLon
+      let dNorth = (coord.latitude - anchor.latitude) * metersPerDegLat
+      let right = dEast * cosT - dNorth * sinT
+      let up = dEast * sinT + dNorth * cosT
+      if right < minRight { minRight = right }
+      if right > maxRight { maxRight = right }
+      if up < minUp { minUp = up }
+      if up > maxUp { maxUp = up }
     }
+
+    if let user = framingLocation { includeCoordinate(user) }
     let step = max(1, corridorCoords.count / 24)
     for i in stride(from: 0, to: corridorCoords.count, by: step) {
-      let pt = MKMapPoint(corridorCoords[i])
-      rect = rect.union(MKMapRect(x: pt.x, y: pt.y, width: 1, height: 1))
+      includeCoordinate(corridorCoords[i])
     }
-    if let last = corridorCoords.last {
-      let pt = MKMapPoint(last)
-      rect = rect.union(MKMapRect(x: pt.x, y: pt.y, width: 1, height: 1))
-    }
+    if let last = corridorCoords.last { includeCoordinate(last) }
     for station in stations.prefix(16) {
-      let pt = station.mapPoint
-      rect = rect.union(MKMapRect(x: pt.x, y: pt.y, width: 1, height: 1))
+      includeCoordinate(station.coordinate)
     }
-    guard !rect.isNull, rect.width > 0 || rect.height > 0 else { return false }
+    guard minRight.isFinite, maxRight.isFinite, minUp.isFinite, maxUp.isFinite else { return false }
 
-    // Enforce a comfortable minimum corridor span (~3.0 mi) so tight E-W or short segments
-    // never over-zoom or clip pill clusters against the viewport edges.
-    let refLat = framingLocation?.latitude ?? corridorCoords[0].latitude
-    let minSpanMapPoints = 4_800.0 * MKMapPointsPerMeterAtLatitude(refLat)
-    if rect.width < minSpanMapPoints {
-      let pad = (minSpanMapPoints - rect.width) * 0.5
-      rect = MKMapRect(x: rect.minX - pad, y: rect.minY, width: minSpanMapPoints, height: rect.height)
-    }
-    if rect.height < minSpanMapPoints {
-      let pad = (minSpanMapPoints - rect.height) * 0.5
-      rect = MKMapRect(x: rect.minX, y: rect.minY - pad, width: rect.width, height: minSpanMapPoints)
-    }
+    // Enforce a comfortable minimum span (~3.0 mi) so short/tight segments never over-zoom.
+    let minSpanMeters = 4_800.0
+    let spanRight = max(minSpanMeters, maxRight - minRight)
+    let spanUp = max(minSpanMeters, maxUp - minUp)
+    let midRight = (minRight + maxRight) * 0.5
+    let midUp = (minUp + maxUp) * 0.5
 
     let insets = UIEdgeInsets(
       top: safeAreaInsets.top + 108,
@@ -779,19 +816,65 @@ final class ClusterLabMapView: ExpoView, MKMapViewDelegate {
       bottom: max(safeAreaInsets.bottom + 36, min(overlayBottomInset + 26, bounds.height - safeAreaInsets.top - 128)),
       right: safeAreaInsets.right + 38
     )
+    let usableWidth = max(120.0, Double(bounds.width - insets.left - insets.right))
+    let usableHeight = max(120.0, Double(bounds.height - insets.top - insets.bottom))
+    let metersPerPoint = max(spanRight / usableWidth, spanUp / usableHeight)
+    guard metersPerPoint.isFinite, metersPerPoint > 0 else { return false }
+
+    // Shift camera target so the corridor midpoint sits at the center of the unobscured viewport
+    // (above the bottom station card and below the top highway pill).
+    let usableMidX = Double(insets.left) + usableWidth * 0.5
+    let usableMidY = Double(insets.top) + usableHeight * 0.5
+    let offsetRightPoints = Double(bounds.width) * 0.5 - usableMidX
+    let offsetUpPoints = usableMidY - Double(bounds.height) * 0.5
+
+    let camRight = midRight + offsetRightPoints * metersPerPoint
+    let camUp = midUp + offsetUpPoints * metersPerPoint
+    let camEast = camRight * cosT + camUp * sinT
+    let camNorth = -camRight * sinT + camUp * cosT
+    let targetCoord = CLLocationCoordinate2D(
+      latitude: max(-85.0, min(85.0, anchor.latitude + camNorth / metersPerDegLat)),
+      longitude: anchor.longitude + camEast / metersPerDegLon
+    )
+    guard CLLocationCoordinate2DIsValid(targetCoord) else { return false }
+
+    // Convert desired screen scale (meters/pt) to MapKit centerCoordinateDistance independently
+    // of current heading and latitude using the live map projection.
+    let world = MKMapRect.world.width
+    let curCam = map.camera
+    let centerPt = map.convert(curCam.centerCoordinate, toPointTo: map)
+    let pA = MKMapPoint(map.convert(centerPt, toCoordinateFrom: map))
+    let pB = MKMapPoint(map.convert(CGPoint(x: centerPt.x + 100, y: centerPt.y), toCoordinateFrom: map))
+    let dx = min(abs(pB.x - pA.x), world - abs(pB.x - pA.x))
+    let currentMetersPerPoint = (hypot(dx, pB.y - pA.y) / 100.0) * MKMetersPerMapPointAtLatitude(curCam.centerCoordinate.latitude)
+    let rawDistance: CLLocationDistance
+    if currentMetersPerPoint.isFinite, currentMetersPerPoint > 0, curCam.centerCoordinateDistance.isFinite, curCam.centerCoordinateDistance > 0 {
+      rawDistance = curCam.centerCoordinateDistance * (metersPerPoint / currentMetersPerPoint)
+    } else {
+      rawDistance = (metersPerPoint * Double(bounds.height)) / (2.0 * tan(15.0 * .pi / 180.0))
+    }
+    let minZoom = map.cameraZoomRange?.minCenterCoordinateDistance ?? 600.0
+    let targetDistance = max(max(600.0, minZoom), min(180_000.0, rawDistance))
+
+    let nextCamera = MKMapCamera(
+      lookingAtCenter: targetCoord,
+      fromDistance: targetDistance,
+      pitch: 0,
+      heading: targetHeading
+    )
+
     isFittingCamera = true
     defer { isFittingCamera = false }
-    let camera = map.camera.copy() as! MKMapCamera
-    camera.heading = 0; camera.pitch = 0
     if !animated {
-      map.setCamera(camera, animated: false)
-      mapAnchor.prepareForCameraJump(to: MKMapPoint(x: rect.midX, y: rect.midY).coordinate)
+      mapAnchor.prepareForCameraJump(to: targetCoord)
     }
-    map.setVisibleMapRect(rect, edgePadding: insets, animated: animated)
-    lastProgrammaticCameraAt = CACurrentMediaTime()
-    lastCameraMode = "highway_corridor"
-    overviewDestination = nil
+    overviewDestination = animated ? (nextCamera.copy() as? MKMapCamera) : nil
     setOverview(true)
+    map.setCamera(nextCamera, animated: animated)
+    let now = CACurrentMediaTime()
+    lastProgrammaticCameraAt = now
+    lastHighwayHeadingUpdateAt = now
+    lastCameraMode = "highway_corridor"
     fittedSize = bounds.size; fittedInsets = safeAreaInsets
     needsCameraFit = false; needsReconcile = true
     return true

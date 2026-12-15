@@ -84,6 +84,32 @@ final class ClusterLabHighwayCorridor {
   }
   private var trimmedAhead: [CLLocationCoordinate2D] = []
   private var displayHorizonMiles: Double?
+  private(set) var smoothedHeadingDegrees: Double?
+
+  var headingDegrees: Double? {
+    if let smoothed = smoothedHeadingDegrees, smoothed.isFinite {
+      return ((smoothed.truncatingRemainder(dividingBy: 360.0)) + 360.0).truncatingRemainder(dividingBy: 360.0)
+    }
+    let coords = displayedCoordinates
+    if coords.count >= 2, let initial = Self.initialRouteBearing(coords, minMeters: 120.0) {
+      return initial
+    }
+    return nil
+  }
+
+  private func updateSmoothedHeading(_ rawCourse: Double) {
+    guard rawCourse.isFinite else { return }
+    let normalized = ((rawCourse.truncatingRemainder(dividingBy: 360.0)) + 360.0).truncatingRemainder(dividingBy: 360.0)
+    guard let prev = smoothedHeadingDegrees else {
+      smoothedHeadingDegrees = normalized
+      return
+    }
+    var signedDelta = (normalized - prev).truncatingRemainder(dividingBy: 360.0)
+    if signedDelta > 180.0 { signedDelta -= 360.0 }
+    if signedDelta <= -180.0 { signedDelta += 360.0 }
+    let blended = prev + signedDelta * 0.35
+    smoothedHeadingDegrees = ((blended.truncatingRemainder(dividingBy: 360.0)) + 360.0).truncatingRemainder(dividingBy: 360.0)
+  }
 
   func setDisplayHorizonMiles(_ miles: Double?) {
     let normalized: Double? = (miles != nil && miles!.isFinite && miles! > 0) ? miles : nil
@@ -120,6 +146,9 @@ final class ClusterLabHighwayCorridor {
 
     let smoothedSpeed = computeSmoothedSpeed()
     let currentCourse = derived.courseDeg ?? samples.last(where: { $0.courseDeg != nil })?.courseDeg
+    if let currentCourse, smoothedSpeed >= stopSpeedMps {
+      updateSmoothedHeading(currentCourse)
+    }
     let steady = isHeadingSteady(now: now)
 
     if isLocked {
@@ -203,6 +232,7 @@ final class ClusterLabHighwayCorridor {
     offCorridorSince = nil
     slowSince = nil
     lastEmitCoordinate = nil
+    smoothedHeadingDegrees = nil
     onOverlayUpdate?(nil)
     if emit && lastEmittedActive {
       lastEmittedActive = false
@@ -428,6 +458,9 @@ final class ClusterLabHighwayCorridor {
     lockedTotalMeters = candidate.totalMeters
     offCorridorSince = nil
     slowSince = nil
+    if smoothedHeadingDegrees == nil {
+      updateSmoothedHeading(courseDeg)
+    }
 
     let snap = snapToPolyline(origin, polyline: lockedCoordinates)
     trimmedAhead = sliceAhead(from: snap, polyline: lockedCoordinates)
