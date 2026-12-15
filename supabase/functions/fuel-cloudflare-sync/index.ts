@@ -69,29 +69,45 @@ Deno.serve(async (request: Request) => {
       return new Response(JSON.stringify({ status: 'idle', runId: run.id, slotAt: run.slot_at }), { headers });
     }
 
-    // 2. Fetch ONLY stations that actually changed in this completed run (paginated by 1000).
+    async function rpcWithRetry<T>(fn: string, params: Record<string, unknown>, maxAttempts = 3): Promise<T[]> {
+      let lastErr: Error | null = null;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        const { data, error } = await db.rpc(fn, params);
+        if (!error) return Array.isArray(data) ? (data as T[]) : [];
+        lastErr = new Error(`${fn}:${error.message}`);
+        if (attempt < maxAttempts) {
+          await new Promise((r) => setTimeout(r, attempt * 600));
+        }
+      }
+      throw lastErr || new Error(`${fn}:UNKNOWN_ERROR`);
+    }
+
+    // 2. Fetch ONLY stations that actually changed in this completed run, paginated by job_id
+    // (eliminates full-run external disk sorts on Supabase Free Nano).
     const tileGroups = new Map<string, Record<string, unknown>[]>();
-    let afterStation = '';
+    let afterJobId = 0;
     let stationsChanged = 0;
     let latestObservedAt = run.completed_at || new Date().toISOString();
 
     for (let page = 0; page < 80; page++) {
-      const { data: rows, error } = await db.rpc('cloudflare_sync_run_changes', {
+      const rows = await rpcWithRetry<Record<string, unknown>>('cloudflare_sync_run_changes_by_job', {
         p_run_id: run.id,
-        p_after_station: afterStation,
-        p_limit: 1000,
+        p_after_job_id: afterJobId,
+        p_job_limit: 5,
       });
-      if (error) throw new Error(`RUN_CHANGES_FAILED:${error.message}`);
-      if (!Array.isArray(rows) || rows.length === 0) break;
+      if (rows.length === 0) break;
 
+      let maxJobId = afterJobId;
       for (const r of rows) {
-        afterStation = String(r.station_id);
+        const jid = Number(r.job_id);
+        if (Number.isFinite(jid) && jid > maxJobId) maxJobId = jid;
+        const stationId = String(r.station_id);
         const lat = Number(r.latitude);
         const lon = Number(r.longitude);
         if (!Number.isFinite(lat) || !Number.isFinite(lon) || !r.station) continue;
         const st = {
-          ...r.station,
-          id: afterStation,
+          ...(r.station as Record<string, unknown>),
+          id: stationId,
           latitude: lat,
           longitude: lon,
           offersE85: Boolean(r.offers_e85),
@@ -108,7 +124,8 @@ Deno.serve(async (request: Request) => {
           latestObservedAt = r.observed_at;
         }
       }
-      if (rows.length < 1000) break;
+      if (maxJobId <= afterJobId) break;
+      afterJobId = maxJobId;
     }
 
     let tilesUpdated = 0;
@@ -117,28 +134,33 @@ Deno.serve(async (request: Request) => {
     let errors = 0;
 
     // 3. Once per UTC day (when slot_at's UTC day is not yet in manifest.days),
-    // fetch today's first-observation daily snapshots and combine them into the SAME
-    // per-tile Worker payload as changed stations (1 R2 read + 1 R2 write per tile instead of 2).
+    // fetch today's first-observation daily snapshots paginated by job_id and combine them
+    // into the SAME per-tile Worker payload as changed stations (1 R2 read + 1 R2 write per tile).
     const slotDay = String(run.slot_at).slice(0, 10);
     const knownDays: string[] = Array.isArray(manifest?.days) ? manifest.days : [];
     const needsDailyRollover = Boolean(body.dailyRollover) || (knownDays.length > 0 && !knownDays.includes(slotDay));
     const dailyByTile = new Map<string, Record<string, unknown>[]>();
 
     if (needsDailyRollover) {
-      let afterDaily = '';
-      for (let page = 0; page < 140; page++) {
-        const { data: rows, error } = await db.rpc('cloudflare_sync_daily_page', {
-          p_day: slotDay,
-          p_after_station: afterDaily,
-          p_limit: 1000,
-        });
-        if (error) {
+      let afterDailyJobId = 0;
+      for (let page = 0; page < 150; page++) {
+        let rows: Record<string, unknown>[];
+        try {
+          rows = await rpcWithRetry<Record<string, unknown>>('cloudflare_sync_daily_page_by_job', {
+            p_day: slotDay,
+            p_after_job_id: afterDailyJobId,
+            p_job_limit: 4,
+          });
+        } catch {
           errors += 1;
           break;
         }
-        if (!Array.isArray(rows) || rows.length === 0) break;
+        if (rows.length === 0) break;
+        let maxDailyJobId = afterDailyJobId;
         for (const r of rows) {
-          afterDaily = String(r.station_id);
+          const jid = Number(r.job_id);
+          if (Number.isFinite(jid) && jid > maxDailyJobId) maxDailyJobId = jid;
+          const stationId = String(r.station_id);
           const lat = Number(r.latitude);
           const lon = Number(r.longitude);
           if (!Number.isFinite(lat) || !Number.isFinite(lon) || !r.prices) continue;
@@ -149,7 +171,7 @@ Deno.serve(async (request: Request) => {
             dailyByTile.set(tKey, list);
           }
           list.push({
-            station_id: afterDaily,
+            station_id: stationId,
             latitude: lat,
             longitude: lon,
             day: slotDay,
@@ -157,7 +179,8 @@ Deno.serve(async (request: Request) => {
             prices: r.prices,
           });
         }
-        if (rows.length < 1000) break;
+        if (maxDailyJobId <= afterDailyJobId) break;
+        afterDailyJobId = maxDailyJobId;
       }
     }
 
