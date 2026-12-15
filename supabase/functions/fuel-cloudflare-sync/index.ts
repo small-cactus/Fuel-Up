@@ -4,6 +4,8 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
 import { authorizedResearchRequest } from '../_shared/researchCollector.mjs';
+import { jobPages } from './jobPages.ts';
+import { tileBatches, type TilePayload } from './tileBatches.ts';
 import { getNationalLeaderboard } from '../_shared/nationalLeaderboard.mjs';
 
 const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
@@ -23,6 +25,19 @@ async function runPool<T>(items: T[], concurrency: number, fn: (item: T) => Prom
     }
   }
   await Promise.all(Array.from({ length: Math.min(concurrency, items.length || 1) }, () => worker()));
+}
+
+function stationPages(fn: string, params: Record<string, unknown>) {
+  return jobPages(async (afterJobId, offset) => {
+    const args = { ...params, p_after_job_id: afterJobId };
+    for (let attempt = 1; ; attempt++) {
+      const { data, error, count } = await db.rpc(fn, args, { count: 'exact' })
+        .order('job_id').order('station_id').range(offset, offset + 999);
+      if (!error && Array.isArray(data) && count !== null) return { rows: data, count };
+      if (attempt >= 3) throw new Error(`${fn}:${error?.message ?? 'INVALID_PAGE'}`);
+      await new Promise((resolve) => setTimeout(resolve, attempt * 600));
+    }
+  });
 }
 
 Deno.serve(async (request: Request) => {
@@ -69,42 +84,19 @@ Deno.serve(async (request: Request) => {
       return new Response(JSON.stringify({ status: 'idle', runId: run.id, slotAt: run.slot_at }), { headers });
     }
 
-    async function rpcWithRetry<T>(fn: string, params: Record<string, unknown>, maxAttempts = 3): Promise<T[]> {
-      let lastErr: Error | null = null;
-      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        const { data, error } = await db.rpc(fn, params);
-        if (!error) return Array.isArray(data) ? (data as T[]) : [];
-        lastErr = new Error(`${fn}:${error.message}`);
-        if (attempt < maxAttempts) {
-          await new Promise((r) => setTimeout(r, attempt * 600));
-        }
-      }
-      throw lastErr || new Error(`${fn}:UNKNOWN_ERROR`);
-    }
-
     // 2. Fetch ONLY stations that actually changed in this completed run, paginated by job_id
     // (eliminates full-run external disk sorts on Supabase Free Nano).
     const tileGroups = new Map<string, Record<string, unknown>[]>();
-    let afterJobId = 0;
     let stationsChanged = 0;
     let latestObservedAt = run.completed_at || new Date().toISOString();
 
-    for (let page = 0; page < 80; page++) {
-      const rows = await rpcWithRetry<Record<string, unknown>>('cloudflare_sync_run_changes_by_job', {
-        p_run_id: run.id,
-        p_after_job_id: afterJobId,
-        p_job_limit: 5,
-      });
-      if (rows.length === 0) break;
-
-      let maxJobId = afterJobId;
+    const changes = stationPages('cloudflare_sync_run_changes_by_job', { p_run_id: run.id, p_job_limit: 5 });
+    for await (const rows of changes) {
       for (const r of rows) {
-        const jid = Number(r.job_id);
-        if (Number.isFinite(jid) && jid > maxJobId) maxJobId = jid;
         const stationId = String(r.station_id);
         const lat = Number(r.latitude);
         const lon = Number(r.longitude);
-        if (!Number.isFinite(lat) || !Number.isFinite(lon) || !r.station) continue;
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) || !r.station) throw new Error('INVALID_STATION');
         const st = {
           ...(r.station as Record<string, unknown>),
           id: stationId,
@@ -124,8 +116,6 @@ Deno.serve(async (request: Request) => {
           latestObservedAt = r.observed_at;
         }
       }
-      if (maxJobId <= afterJobId) break;
-      afterJobId = maxJobId;
     }
 
     let tilesUpdated = 0;
@@ -142,82 +132,46 @@ Deno.serve(async (request: Request) => {
     const dailyByTile = new Map<string, Record<string, unknown>[]>();
 
     if (needsDailyRollover) {
-      let afterDailyJobId = 0;
-      for (let page = 0; page < 150; page++) {
-        let rows: Record<string, unknown>[];
-        try {
-          rows = await rpcWithRetry<Record<string, unknown>>('cloudflare_sync_daily_page_by_job', {
-            p_day: slotDay,
-            p_after_job_id: afterDailyJobId,
-            p_job_limit: 4,
-          });
-        } catch {
-          errors += 1;
-          break;
-        }
-        if (rows.length === 0) break;
-        let maxDailyJobId = afterDailyJobId;
-        for (const r of rows) {
-          const jid = Number(r.job_id);
-          if (Number.isFinite(jid) && jid > maxDailyJobId) maxDailyJobId = jid;
-          const stationId = String(r.station_id);
-          const lat = Number(r.latitude);
-          const lon = Number(r.longitude);
-          if (!Number.isFinite(lat) || !Number.isFinite(lon) || !r.prices) continue;
-          const tKey = tileBucketKey(lat, lon);
-          let list = dailyByTile.get(tKey);
-          if (!list) {
-            list = [];
-            dailyByTile.set(tKey, list);
+      const snapshots = stationPages('cloudflare_sync_daily_page_by_job', { p_day: slotDay, p_job_limit: 4 });
+      try {
+        for await (const rows of snapshots) {
+          for (const r of rows) {
+            const stationId = String(r.station_id);
+            const lat = Number(r.latitude);
+            const lon = Number(r.longitude);
+            if (!Number.isFinite(lat) || !Number.isFinite(lon) || !r.prices) throw new Error('INVALID_SNAPSHOT');
+            const tKey = tileBucketKey(lat, lon);
+            let list = dailyByTile.get(tKey);
+            if (!list) {
+              list = [];
+              dailyByTile.set(tKey, list);
+            }
+            list.push({
+              station_id: stationId,
+              latitude: lat,
+              longitude: lon,
+              day: slotDay,
+              observed_at: r.observed_at,
+              prices: r.prices,
+            });
           }
-          list.push({
-            station_id: stationId,
-            latitude: lat,
-            longitude: lon,
-            day: slotDay,
-            observed_at: r.observed_at,
-            prices: r.prices,
-          });
         }
-        if (maxDailyJobId <= afterDailyJobId) break;
-        afterDailyJobId = maxDailyJobId;
+      } catch (error) {
+        // Keep publishing current prices. A failed history read must leave the
+        // checkpoint pending so the next scheduled sync retries the rollover.
+        console.error('Daily history pagination failed', error instanceof Error ? error.message : 'UNKNOWN');
+        errors += 1;
       }
     }
 
     // 4. Build 1 combined payload per dirty tile (1 tile per Worker call stays safely inside
     // Workers Free CPU limits) and immediately retry any transient tile failures at lower
     // concurrency instead of waiting 20 minutes for the :40 safety cron.
-    type TilePayload = {
-      key: string;
-      stations?: Record<string, unknown>[];
-      dailySnapshots?: Record<string, unknown>[];
-    };
-    const allTileKeys = new Set<string>([...tileGroups.keys(), ...dailyByTile.keys()]);
-    const tilePayloads: TilePayload[] = [];
-    for (const key of allTileKeys) {
-      const stList = tileGroups.get(key);
-      const dailyList = dailyByTile.get(key);
-      if ((!stList || stList.length === 0) && (!dailyList || dailyList.length === 0)) continue;
-      // Respect Worker per-request caps (2500 stations, 5000 dailySnapshots).
-      if (stList && stList.length > 2500) {
-        for (let i = 0; i < stList.length; i += 2500) {
-          tilePayloads.push({ key, stations: stList.slice(i, i + 2500) });
-        }
-        if (dailyList && dailyList.length > 0) {
-          tilePayloads.push({ key, dailySnapshots: dailyList.slice(0, 5000) });
-        }
-      } else {
-        tilePayloads.push({
-          key,
-          ...(stList && stList.length > 0 ? { stations: stList } : {}),
-          ...(dailyList && dailyList.length > 0 ? { dailySnapshots: dailyList.slice(0, 5000) } : {}),
-        });
-      }
-    }
+    const allTileKeys = new Set([...tileGroups.keys(), ...dailyByTile.keys()]);
 
-    const gzipJsonBytes = async (obj: unknown): Promise<Uint8Array> => {
+    const gzipJsonBytes = (obj: unknown): Promise<ArrayBuffer> => {
       const stream = new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream('gzip'));
-      return new Uint8Array(await new Response(stream).arrayBuffer());
+      return new Response(stream).arrayBuffer();
     };
 
     const postTile = async (payload: TilePayload): Promise<boolean> => {
@@ -249,16 +203,20 @@ Deno.serve(async (request: Request) => {
       }
     };
 
-    let pending: TilePayload[] = tilePayloads;
+    let pending = [...allTileKeys];
     const waveConcurrencies = [12, 4, 2];
     for (let wave = 0; wave < waveConcurrencies.length && pending.length > 0; wave++) {
       if (wave > 0) {
         await new Promise((r) => setTimeout(r, wave * 600));
       }
-      const nextFailed: TilePayload[] = [];
-      await runPool(pending, waveConcurrencies[wave], async (payload) => {
-        const ok = await postTile(payload);
-        if (!ok) nextFailed.push(payload);
+      const nextFailed: string[] = [];
+      await runPool(pending, waveConcurrencies[wave], async (key) => {
+        for (const batch of tileBatches(tileGroups.get(key), dailyByTile.get(key))) {
+          if (!await postTile(batch)) {
+            nextFailed.push(key);
+            break;
+          }
+        }
       });
       pending = nextFailed;
     }
