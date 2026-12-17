@@ -1,5 +1,5 @@
 // Safe, bounded Tier-2 live refresh for active 1.0° compact tiles via GasBuddy GraphQL batch API.
-import { buildGasBuddyGraphQLRequest } from '../../../supabase/functions/_shared/core.mjs';
+import { buildUpstreamStationGraphQLRequest as buildGasBuddyGraphQLRequest } from '../../../supabase/functions/_shared/upstreamRequest.mjs';
 import { priceQuery, validatePriceBatch } from '../../../supabase/functions/_shared/nationalPriceBatch.mjs';
 import { gunzipJson, gzipJson, packStationEntry, unpackStationRow } from './tiles.mjs';
 

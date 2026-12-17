@@ -1,6 +1,6 @@
 // Fuel Up 100% Cloudflare Free-Tier Shadow Scraper & R2-Native Price Alert Evaluator.
 // In MODE="shadow" (default), writes ONLY under shadow/ prefix and sends ZERO APNs pushes.
-import { buildGasBuddyGraphQLRequest } from '../../../supabase/functions/_shared/core.mjs';
+import { buildUpstreamStationGraphQLRequest as buildGasBuddyGraphQLRequest } from '../../../supabase/functions/_shared/upstreamRequest.mjs';
 import { priceQuery, validatePriceBatch } from '../../../supabase/functions/_shared/nationalPriceBatch.mjs';
 import { isFreshReportedPrice } from '../../../supabase/functions/_shared/reportedPrices.mjs';
 import {

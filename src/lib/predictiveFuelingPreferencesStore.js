@@ -9,7 +9,7 @@ const DEFAULT_PREDICTIVE_PREFERENCES = Object.freeze({
   hasCompletedOnboarding: false,
   navigationApp: 'apple-maps',
   preferredOctane: 'regular',
-  preferredProvider: 'gasbuddy',
+  preferredProvider: 'fuelup',
   preferredBrands: [],
   requiresE85: false,
   searchRadiusMiles: 10,

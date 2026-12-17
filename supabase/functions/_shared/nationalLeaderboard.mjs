@@ -1,4 +1,4 @@
-import { normalizeGasBuddyResponse } from './core.mjs';
+import { normalizeFuelUpStationResponse } from './core.mjs';
 import { freshReportedStation, isFreshReportedQuote } from './reportedPrices.mjs';
 import { sanitizeStationQuotesForFuelType } from './stationData.mjs';
 import { ServiceError } from './gasPrices.mjs';
@@ -18,7 +18,7 @@ export async function getNationalLeaderboard({
   const rows = result?.stations;
   if (error || !Array.isArray(rows)) throw new ServiceError('CACHE_UNAVAILABLE', 503);
   const now = Date.now();
-  const quotes = sanitizeStationQuotesForFuelType(normalizeGasBuddyResponse({
+  const quotes = sanitizeStationQuotesForFuelType(normalizeFuelUpStationResponse({
     origin: {
       latitude: 0,
       longitude: 0

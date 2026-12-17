@@ -3,7 +3,7 @@
     "name": "Fuel Up",
     "slug": "fuel-up",
     "scheme": "fuelup",
-    "version": "1.0.8",
+    "version": "1.0.9",
     "plugins": [
       [
         "expo-build-properties",
@@ -34,19 +34,10 @@
         {
           "groupIdentifier": "group.com.anthonyh.fuelup",
           "enablePushNotifications": true,
-          "widgets": [
-            {
-              "name": "PriceDropActivity",
-              "displayName": "Fuel Price Drop",
-              "description": "Live fuel price updates and timers",
-              "supportedFamilies": [
-                "systemSmall",
-                "systemMedium"
-              ]
-            }
-          ]
+          "widgets": []
         }
       ],
+      "./plugins/withFuelUpWidgets",
       "expo-router",
       "./plugins/withIosBuildCompatibility",
       "./plugins/withIosSceneLifecycle",
@@ -108,7 +99,7 @@
           "fr"
         ]
       },
-      "buildNumber": "79"
+      "buildNumber": "80"
     },
     "android": {
       "package": "com.anthonyh.fuelup",

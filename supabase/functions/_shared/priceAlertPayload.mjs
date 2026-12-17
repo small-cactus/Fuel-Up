@@ -1,3 +1,5 @@
+import { encodePublicStationId } from './publicStationId.mjs';
+
 const grades = {regular_gas:'Regular',midgrade_gas:'Midgrade',premium_gas:'Premium',diesel:'Diesel',e85:'E85'};
 
 export function applePriceAlert(claim) {
@@ -14,7 +16,7 @@ export function applePriceAlert(claim) {
         'apns-id':id,'apns-collapse-id':'fuelup-price-drop','apns-expiration':String(Math.floor(expiresAt))};
     const payload = JSON.stringify({aps:{alert:{title:`${grades[product]} dropped ${saving} nearby`,
         body:`${String(station || 'A nearby station').slice(0,100)} reported $${Number(price).toFixed(2)}/gal (${payment}).`},
-        sound:'default','thread-id':'fuelup-price-drops'}, type:'fuelup.price-drop.v1', stationId, deliveryId:id});
+        sound:'default','thread-id':'fuelup-price-drops'}, type:'fuelup.price-drop.v1', stationId: encodePublicStationId(stationId), deliveryId:id});
     return {host,path,headers,payload};
 }
 
@@ -43,7 +45,7 @@ export function applePriceSpikeAlert(claim) {
         },
         type:'fuelup.price-drop.v1',
         alertKind:'price-spike',
-        stationId:String(stationId),
+        stationId:encodePublicStationId(stationId),
         deliveryId:id
     });
     return {host,path,headers,payload};

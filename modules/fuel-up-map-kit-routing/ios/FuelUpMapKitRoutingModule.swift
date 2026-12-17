@@ -3,6 +3,7 @@ import Foundation
 import MapKit
 import StoreKit
 import UIKit
+import WidgetKit
 
 internal final class MissingCoordinateFieldException: Exception {
   override var reason: String {
@@ -131,6 +132,15 @@ public final class FuelUpMapKitRoutingModule: Module {
         AppStore.requestReview(in: scene)
         return ["requested": true]
       }
+    }
+
+    AsyncFunction("updateWidgetSnapshotAsync") { (payloadJson: String) -> [String: Any] in
+      guard let defaults = UserDefaults(suiteName: "group.com.anthonyh.fuelup") else {
+        return ["saved": false, "reason": "missing_app_group"]
+      }
+      defaults.set(payloadJson, forKey: "fuelup.widget.snapshot.v1")
+      WidgetCenter.shared.reloadTimelines(ofKind: "CheapestGasWidget")
+      return ["saved": true]
     }
 
     AsyncFunction("getDrivingRouteAsync") { (origin: [String: Any], destination: [String: Any], promise: Promise) in

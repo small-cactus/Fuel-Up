@@ -243,7 +243,7 @@ function normalizePreferences(preferences = {}) {
     preferredOctane: String(preferences?.preferredOctane || 'regular'),
     preferredBrands: normalizePreferredBrands(preferences.preferredBrands),
     requiresE85: Boolean(preferences.requiresE85),
-    preferredProvider: String(preferences?.preferredProvider || 'gasbuddy'),
+    preferredProvider: String(preferences?.preferredProvider || 'fuelup'),
     searchRadiusMiles: Math.max(2, Math.min(15, Math.round(Number(preferences?.searchRadiusMiles) || 10))),
     navigationApp: String(preferences?.navigationApp || 'apple-maps'),
   };

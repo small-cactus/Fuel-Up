@@ -1,5 +1,6 @@
 // Core edge serving for Fuel Up on Cloudflare Workers + R2 (1.0° compact v2 tiles).
-import { normalizeGasBuddyResponse, calculateDistanceMiles } from '../../../supabase/functions/_shared/core.mjs';
+import { normalizeFuelUpStationResponse, calculateDistanceMiles } from '../../../supabase/functions/_shared/core.mjs';
+import { encodePublicStationId } from '../../../supabase/functions/_shared/publicStationId.mjs';
 import { sanitizeStationQuotesForFuelType } from '../../../supabase/functions/_shared/stationData.mjs';
 import { freshReportedStation, visibleReportedQuote, isFreshReportedPrice } from '../../../supabase/functions/_shared/reportedPrices.mjs';
 import { ServiceError, validateInput } from '../../../supabase/functions/_shared/gasPrices.mjs';
@@ -172,11 +173,11 @@ function buildLocalTrendRowsFromEntries(matchedEntries, fuelType, now, maxAgeMs 
       if (!Number.isFinite(observedMs) || observedMs < cutoffMs || observedMs > now) continue;
       if (!isFreshWithin(price, postedTime, observedMs, maxAgeMs)) continue;
       rows.push({
-        station_id: String(station.id),
+        station_id: encodePublicStationId(station.id),
         station_name: station.name || '',
         latitude: station.latitude,
         longitude: station.longitude,
-        provider_id: 'gasbuddy',
+        provider_id: 'fuelup',
         fuel_type: fuelType,
         price: Number(price),
         created_at: observedAt,
@@ -312,7 +313,7 @@ export async function handleNearby({ input: rawInput, env, ctx = null, cache = n
 
   const observed = new Map(matched.map(({ entry }) => [String(entry.station.id), entry.observedAt]));
   const normalized =
-    normalizeGasBuddyResponse({
+    normalizeFuelUpStationResponse({
       origin: input,
       fuelType: input.fuelType,
       payload: {
@@ -327,11 +328,17 @@ export async function handleNearby({ input: rawInput, env, ctx = null, cache = n
     }) || [];
 
   const quotes = sanitizeStationQuotesForFuelType(normalized, input.fuelType)
-    .map((quote) => ({
-      ...quote,
-      observedAt: observed.get(quote.stationId) || null,
-      distanceMiles: calculateDistanceMiles(input, quote),
-    }))
+    .map((quote) => {
+      const rawId = String(quote.stationId || '');
+      return {
+        ...quote,
+        stationId: encodePublicStationId(rawId),
+        providerId: !quote.providerId || String(quote.providerId).toLowerCase() === 'gasbuddy' ? 'fuelup' : quote.providerId,
+        sourceLabel: !quote.sourceLabel || /gasbuddy/i.test(String(quote.sourceLabel)) ? 'Fuel Up' : quote.sourceLabel,
+        observedAt: observed.get(rawId) || null,
+        distanceMiles: calculateDistanceMiles(input, quote),
+      };
+    })
     .map((quote) => {
       if (priceMaxAgeMs === DEFAULT_PRICE_MAX_AGE_MS) return visibleReportedQuote(quote, now);
       if (quote?.providerTier === 'station' && !quote.isEstimated && isFreshWithin(quote.price, quote.updatedAt, now, priceMaxAgeMs)) {
@@ -572,7 +579,7 @@ export async function handleCorridor({ input: rawInput, env, cache = null, now =
   );
 
   const normalized =
-    normalizeGasBuddyResponse({
+    normalizeFuelUpStationResponse({
       origin,
       fuelType,
       payload: {
@@ -588,14 +595,18 @@ export async function handleCorridor({ input: rawInput, env, cache = null, now =
 
   const quotes = sanitizeStationQuotesForFuelType(normalized, fuelType)
     .map((quote) => {
-      const proj = projectionById.get(String(quote.stationId)) || {
+      const rawId = String(quote.stationId || '');
+      const proj = projectionById.get(rawId) || {
         corridorAlongMiles: 0,
         corridorOffRouteMiles: 0,
       };
       return {
         ...quote,
         ...proj,
-        observedAt: observed.get(quote.stationId) || null,
+        stationId: encodePublicStationId(rawId),
+        providerId: !quote.providerId || String(quote.providerId).toLowerCase() === 'gasbuddy' ? 'fuelup' : quote.providerId,
+        sourceLabel: !quote.sourceLabel || /gasbuddy/i.test(String(quote.sourceLabel)) ? 'Fuel Up' : quote.sourceLabel,
+        observedAt: observed.get(rawId) || null,
         distanceMiles: calculateDistanceMiles(origin, quote),
       };
     })
@@ -626,6 +637,24 @@ export async function handleCorridor({ input: rawInput, env, cache = null, now =
   };
 }
 
+function sanitizePublicNationalPayload(value) {
+  if (Array.isArray(value)) return value.map(sanitizePublicNationalPayload);
+  if (!value || typeof value !== 'object') return value;
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (k === 'stationId' || k === 'station_id') {
+      out[k] = encodePublicStationId(v);
+    } else if ((k === 'providerId' || k === 'provider_id' || k === 'provider') && typeof v === 'string' && v.toLowerCase() === 'gasbuddy') {
+      out[k] = 'fuelup';
+    } else if ((k === 'sourceLabel' || k === 'source_label') && typeof v === 'string' && /gasbuddy/i.test(v)) {
+      out[k] = 'Fuel Up';
+    } else {
+      out[k] = sanitizePublicNationalPayload(v);
+    }
+  }
+  return out;
+}
+
 export async function handleNational({ input, env, cache = null }) {
   const fuelType = input?.fuelType || 'regular';
   const requiresE85 = input?.requiresE85 === true;
@@ -639,11 +668,11 @@ export async function handleNational({ input, env, cache = null }) {
   const cacheUrl = `${TILE_CACHE_URL_PREFIX}${key}`;
   if (cache) {
     const cached = await cache.match(cacheUrl);
-    if (cached) return await cached.json();
+    if (cached) return sanitizePublicNationalPayload(await cached.json());
   }
   const obj = await env.FUEL_TILES.get(key);
   if (!obj) throw new ServiceError('CACHE_UNAVAILABLE', 503);
-  const payload = await obj.json();
+  const payload = sanitizePublicNationalPayload(await obj.json());
   if (cache) {
     await cache.put(
       cacheUrl,

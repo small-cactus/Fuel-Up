@@ -5,6 +5,7 @@ import { handleCorridor, handleIngestBatch, handleLocalHistory, handleNational, 
 import { refreshTileLive } from '../src/liveRefresh.mjs';
 import worker from '../src/index.mjs';
 import { handleDrivingResearch, handleInstallationTelemetry, resetTelemetryRateLimitsForTest } from '../src/appEndpoints.mjs';
+import { decodePublicStationId, encodePublicStationId } from '../../../supabase/functions/_shared/publicStationId.mjs';
 
 function makeMemoryR2() {
   const store = new Map();
@@ -134,7 +135,10 @@ test('nearby returns quotes + pre-computed localTrends in one call and enforces 
   assert.equal(nearby.version, 1);
   assert.equal(nearby.source, 'national-cache');
   assert.equal(nearby.quotes.length, 1);
-  assert.equal(nearby.quotes[0].stationId, '1001');
+  assert.equal(nearby.quotes[0].stationId, encodePublicStationId('1001'));
+  assert.equal(nearby.quotes[0].providerId, 'fuelup');
+  assert.equal(nearby.quotes[0].sourceLabel, 'Fuel Up');
+  assert.equal(/gasbuddy/i.test(JSON.stringify(nearby)), false, 'nearby payload must never leak upstream provider name');
   assert.equal(nearby.quotes[0].price, 2.89);
   assert.equal(nearby.localTrends.averagePricesByDay.length, 3);
   assert.equal(nearby.localTrends.overallTrend.isDecrease, true);
@@ -324,8 +328,8 @@ test('normalizes Postgres space-separated +00 timestamps to strict Hermes-compat
     env,
     now,
   });
-  assert.equal(nearby.localHistoryByStation['75'].length, 3);
-  assert.equal(nearby.localHistoryByStation['75'][0][1], '2026-12-04T00:13:13.787Z');
+  assert.equal(nearby.localHistoryByStation[encodePublicStationId('75')].length, 3);
+  assert.equal(nearby.localHistoryByStation[encodePublicStationId('75')][0][1], '2026-12-04T00:13:13.787Z');
   assert.equal(nearby.localTrends.averagePricesByDay[0].date, '2026-12-04T00:00:00.000Z');
   assert.equal(nearby.localTrends.averagePricesByDay[0].latestObservedAt, '2026-12-04T00:13:13.787Z');
   assert.equal(nearby.quotes[0].observedAt, '2026-12-06T05:55:00.123Z');
@@ -402,7 +406,7 @@ test('/v1/config and /v1/health honor R2 config/v1.json overrides and dynamic pr
     now,
   });
   assert.equal(nearby.quotes.length, 1);
-  assert.equal(nearby.quotes[0].stationId, '5555');
+  assert.equal(nearby.quotes[0].stationId, encodePublicStationId('5555'));
   assert.equal(nearby.summary.priceMaxAgeMs, 48 * 3600 * 1000);
 });
 
@@ -742,9 +746,11 @@ test('Blocker #4 & #5: forceRefresh honors provider kill switch, and live refres
     now: now + 1000,
   });
   assert.equal(afterNearby.quotes.length, 2, 'concurrently added station 1002 must survive live refresh');
-  const q1001 = afterNearby.quotes.find((q) => q.stationId === '1001');
+  const pub1001 = encodePublicStationId('1001');
+  const q1001 = afterNearby.quotes.find((q) => q.stationId === pub1001);
   assert.equal(q1001.price, 2.75, 'newer hourly-sync price ($2.75) must NOT be overwritten by older live quote ($2.95)');
-  assert.equal(afterNearby.localHistoryByStation['1001'].length, 2, 'daily history must survive live refresh');
+  assert.equal(afterNearby.localHistoryByStation[pub1001].length, 2, 'daily history must survive live refresh');
+  assert.equal(decodePublicStationId(pub1001), '1001');
 
   const afterDiesel = await handleNearby({
     input: { latitude: 28.5383, longitude: -81.3792, radiusMiles: 5, fuelType: 'diesel' },

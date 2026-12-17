@@ -4,7 +4,7 @@ const USD = 'USD';
 const TOMTOM_PETROL_CATEGORY_ID = '7311';
 
 const PROVIDER_LABELS = {
-    gasbuddy: 'GasBuddy',
+    fuelup: 'Fuel Up',
     tomtom: 'TomTom Fuel Prices',
     barchart: 'Barchart OnDemand',
     google: 'Google Places Fuel Options',
@@ -14,7 +14,7 @@ const PROVIDER_LABELS = {
     fred: 'FRED Retail Gasoline',
 };
 
-const GASBUDDY_FUEL_MAP = {
+const FUEL_UP_FUEL_MAP = {
     regular: { fuelProduct: 'regular_gas', fuelId: 1 },
     midgrade: { fuelProduct: 'midgrade_gas', fuelId: 2 },
     premium: { fuelProduct: 'premium_gas', fuelId: 3 },
@@ -48,11 +48,11 @@ function normalizeCoordinate(value) {
     return String(Number(value));
 }
 
-function buildCacheKey({ latitude, longitude, radiusMiles, fuelType, requiresE85 = false, preferredProvider = 'gasbuddy' }) {
+function buildCacheKey({ latitude, longitude, radiusMiles, fuelType, requiresE85 = false, preferredProvider = 'fuelup' }) {
     return [
         'fuel-national-reported-v5',
         normalizeFuelTypeName(fuelType),
-        'gasbuddy',
+        'fuelup',
         Math.max(1, toFiniteNumber(radiusMiles) || 10),
         normalizeCoordinate(latitude),
         normalizeCoordinate(longitude),
@@ -595,62 +595,14 @@ function normalizeFredResponse({ origin, fuelType, payload }) {
     });
 }
 
-function buildGasBuddyGraphQLRequest({ latitude, longitude, fuelType = 'regular' }) {
-    const fuelEntry = GASBUDDY_FUEL_MAP[normalizeFuelTypeName(fuelType)] || GASBUDDY_FUEL_MAP.regular;
-
-    const query = `query LocationBySearchTerm($brandId: Int, $cursor: String, $fuel: Int, $lat: Float, $lng: Float, $maxAge: Int, $search: String) {
-  locationBySearchTerm(lat: $lat lng: $lng search: $search priority: "locality") {
-    countryCode displayName latitude longitude regionCode
-    stations(brandId: $brandId cursor: $cursor fuel: $fuel lat: $lat lng: $lng maxAge: $maxAge priority: "locality") {
-      count
-      results {
-        address { line1 locality region postalCode __typename }
-        brands { name __typename }
-        distance id name latitude longitude
-        prices {
-          cash { postedTime price __typename }
-          credit { postedTime price __typename }
-          fuelProduct __typename
-        }
-        ratingsCount starRating __typename
-      }
-      __typename
-    }
-    __typename
-  }
-}`;
-
-    return {
-        url: 'https://www.gasbuddy.com/graphql',
-        body: {
-            operationName: 'LocationBySearchTerm',
-            variables: {
-                fuel: fuelEntry.fuelId,
-                maxAge: 0,
-                lat: Number(latitude),
-                lng: Number(longitude),
-            },
-            query,
-        },
-        headers: {
-            'Content-Type': 'application/json',
-            'Origin': 'https://www.gasbuddy.com',
-            'Referer': 'https://www.gasbuddy.com/home',
-            'apollo-require-preflight': 'true',
-            'gbcsrf': '1.Y2RjCddx4SvvGneh',
-        },
-        fuelProduct: fuelEntry.fuelProduct,
-    };
-}
-
-function normalizeGasBuddyResponse({ origin, fuelType, payload }) {
+function normalizeFuelUpStationResponse({ origin, fuelType, payload }) {
     const stations = payload?.data?.locationBySearchTerm?.stations?.results;
 
     if (!Array.isArray(stations) || !stations.length) {
         return null;
     }
 
-    const fuelEntry = GASBUDDY_FUEL_MAP[normalizeFuelTypeName(fuelType)] || GASBUDDY_FUEL_MAP.regular;
+    const fuelEntry = FUEL_UP_FUEL_MAP[normalizeFuelTypeName(fuelType)] || FUEL_UP_FUEL_MAP.regular;
     const targetProduct = fuelEntry.fuelProduct;
 
     const quotes = stations
@@ -710,7 +662,7 @@ function normalizeGasBuddyResponse({ origin, fuelType, payload }) {
             }
 
             return createQuote({
-                providerId: ['afdc', 'e85prices', 'thorntons'].includes(station.availabilitySource) ? station.availabilitySource : 'gasbuddy',
+                providerId: ['afdc', 'e85prices', 'thorntons'].includes(station.availabilitySource) ? station.availabilitySource : 'fuelup',
                 providerTier: 'station',
                 stationId: String(station.id || ''),
                 stationName: station.name || (station.brands?.[0]?.name) || 'Gas station',
@@ -725,7 +677,7 @@ function normalizeGasBuddyResponse({ origin, fuelType, payload }) {
                 updatedAt: postedTime,
                 currency: USD,
                 isEstimated: false,
-                sourceLabel: ({ afdc: 'DOE AFDC', e85prices: 'E85Prices / RFA', thorntons: 'Thorntons' })[station.availabilitySource] || PROVIDER_LABELS.gasbuddy,
+                sourceLabel: ({ afdc: 'DOE AFDC', e85prices: 'E85Prices / RFA', thorntons: 'Thorntons' })[station.availabilitySource] || PROVIDER_LABELS.fuelup,
                 origin,
                 rating: typeof station.starRating === 'number' ? station.starRating : null,
                 userRatingCount: typeof station.ratingsCount === 'number' ? station.ratingsCount : null,
@@ -770,7 +722,7 @@ function getFuelFailureMessage({ reason, debugState } = {}) {
     const hasLiveFetchPolicyBlock = enabledProviders.some(provider => provider.failureCategory === 'policy');
 
     if (hasLiveFetchPolicyBlock) {
-        return 'No cached nearby GasBuddy prices are available yet. Try again after the next hourly refresh.';
+        return 'No cached nearby Fuel Up prices are available yet. Try again after the next hourly refresh.';
     }
 
     if (hasLocationIssue) {
@@ -781,12 +733,11 @@ function getFuelFailureMessage({ reason, debugState } = {}) {
 }
 
 module.exports = {
-    GASBUDDY_FUEL_MAP,
+    FUEL_UP_FUEL_MAP,
     PROVIDER_LABELS,
     buildBarchartUrl,
     buildCacheKey,
     buildCardogUrl,
-    buildGasBuddyGraphQLRequest,
     buildGoogleNearbySearchRequest,
     buildTomTomFuelPriceUrl,
     buildTomTomPlaceUrl,
@@ -801,7 +752,7 @@ module.exports = {
     normalizeCardogResponse,
     normalizeEiaResponse,
     normalizeFredResponse,
-    normalizeGasBuddyResponse,
+    normalizeFuelUpStationResponse,
     normalizeGooglePlacesResponse,
     normalizeTomTomStationBundle,
     pickFirstDefined,

@@ -19,7 +19,7 @@ function buildCooldownKey({
         Math.round(Number(radiusMiles) || 10),
         String(fuelType || 'regular'),
         requiresE85 ? 'with-e85' : 'any-station',
-        String(preferredProvider || 'gasbuddy'),
+        String(preferredProvider || 'fuelup'),
     ].join(':');
 }
 

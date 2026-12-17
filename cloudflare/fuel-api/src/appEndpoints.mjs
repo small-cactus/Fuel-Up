@@ -2,6 +2,7 @@
 // price watches, driving research, push tokens), with synchronous Postgres mirroring for alert & research state.
 import { ServiceError } from '../../../supabase/functions/_shared/gasPrices.mjs';
 import { calculateDistanceMiles } from '../../../supabase/functions/_shared/core.mjs';
+import { decodePublicStationId } from '../../../supabase/functions/_shared/publicStationId.mjs';
 import { gzipJson, tilesForCircle } from './tiles.mjs';
 import { loadTile } from './serving.mjs';
 
@@ -431,17 +432,18 @@ export async function handleInstallationTelemetry({ request, env, fetchImpl = fe
 
   if (action === 'priceWatch') {
     if (!Array.isArray(body?.stationIds)) throw new ServiceError('INVALID_WATCH', 400);
-    const stationIds = [...new Set(body.stationIds.map(String))];
+    const rawStationIds = [...new Set(body.stationIds.map(String))];
     const product = String(body?.product || 'regular_gas');
     const zone = String(body?.zone || 'America/New_York');
     if (
-      stationIds.length > 40 ||
-      !stationIds.every((sid) => STATION_ID_RE.test(sid)) ||
+      rawStationIds.length > 40 ||
+      !rawStationIds.every((sid) => STATION_ID_RE.test(sid)) ||
       !WATCH_PRODUCTS.has(product) ||
       !ZONE_RE.test(zone)
     ) {
       throw new ServiceError('INVALID_WATCH', 400);
     }
+    const stationIds = [...new Set(rawStationIds.map(decodePublicStationId))];
     // Synchronously mirror registrations AND opt-outs (stationIds: []) to Supabase Postgres
     // so claim_price_alert() immediately honors new watches and opt-outs.
     const upstream = await forwardToSupabase({

@@ -65,7 +65,7 @@ const GROUNDED_SIM_STATIONS = Object.freeze(
     latitude: Number(station.latitude),
     longitude: Number(station.longitude),
     price: Number(station.price),
-    providerId: station.providerId || 'gasbuddy',
+    providerId: station.providerId || 'fuelup',
     updatedAt: station.updatedAt || null,
     fetchedAt: station.fetchedAt || null,
     currency: station.currency || 'USD',

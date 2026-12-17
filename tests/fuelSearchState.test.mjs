@@ -23,7 +23,7 @@ test('normalizeFuelSearchPreferences preserves diesel and normalizes defaults', 
     assert.deepEqual(normalized, {
         preferredOctane: 'diesel',
         searchRadiusMiles: 15,
-        preferredProvider: 'gasbuddy',
+        preferredProvider: 'fuelup',
         minimumRating: 4.5,
         navigationApp: 'apple-maps',
         preferredBrands: [],
@@ -36,7 +36,7 @@ test('normalizeFuelSearchPreferences accepts google-maps as navigationApp', () =
     const normalized = normalizeFuelSearchPreferences({
         preferredOctane: 'regular',
         searchRadiusMiles: 5,
-        preferredProvider: 'gasbuddy',
+        preferredProvider: 'fuelup',
         minimumRating: 0,
         navigationApp: 'google-maps',
     });
@@ -48,7 +48,7 @@ test('normalizeFuelSearchPreferences falls back to apple-maps for unknown naviga
     const normalized = normalizeFuelSearchPreferences({
         preferredOctane: 'regular',
         searchRadiusMiles: 5,
-        preferredProvider: 'gasbuddy',
+        preferredProvider: 'fuelup',
         minimumRating: 0,
         navigationApp: 'waze-something-invalid',
     });
@@ -62,7 +62,7 @@ test('fuel search request keys change for location and every request-affecting p
         origin,
         fuelGrade: 'regular',
         radiusMiles: 10,
-        preferredProvider: 'gasbuddy',
+        preferredProvider: 'fuelup',
         minimumRating: 0,
     });
 
@@ -70,14 +70,14 @@ test('fuel search request keys change for location and every request-affecting p
         origin,
         fuelGrade: 'diesel',
         radiusMiles: 10,
-        preferredProvider: 'gasbuddy',
+        preferredProvider: 'fuelup',
         minimumRating: 0,
     }));
     assert.notEqual(baseKey, buildFuelSearchRequestKey({
         origin,
         fuelGrade: 'regular',
         radiusMiles: 25,
-        preferredProvider: 'gasbuddy',
+        preferredProvider: 'fuelup',
         minimumRating: 0,
     }));
     assert.equal(baseKey, buildFuelSearchRequestKey({
@@ -91,14 +91,14 @@ test('fuel search request keys change for location and every request-affecting p
         origin,
         fuelGrade: 'regular',
         radiusMiles: 10,
-        preferredProvider: 'gasbuddy',
+        preferredProvider: 'fuelup',
         minimumRating: 4,
     }));
     assert.notEqual(baseKey, buildFuelSearchRequestKey({
         origin: { latitude: 37.3646, longitude: -122.009 },
         fuelGrade: 'regular',
         radiusMiles: 10,
-        preferredProvider: 'gasbuddy',
+        preferredProvider: 'fuelup',
         minimumRating: 0,
     }));
 });
@@ -114,7 +114,7 @@ test('resolved fuel search context carries a full request key and criteria signa
         locationSource: 'device',
         fuelGrade: 'diesel',
         radiusMiles: 15,
-        preferredProvider: 'gasbuddy',
+        preferredProvider: 'fuelup',
         minimumRating: 2.5,
     });
 
@@ -124,7 +124,7 @@ test('resolved fuel search context carries a full request key and criteria signa
         buildFuelSearchCriteriaSignature({
             fuelGrade: 'diesel',
             radiusMiles: 15,
-            preferredProvider: 'gasbuddy',
+            preferredProvider: 'fuelup',
             minimumRating: 2.5,
         })
     );

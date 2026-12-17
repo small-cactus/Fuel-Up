@@ -14,7 +14,7 @@ const {
     sanitizeSnapshotForFuelType,
     buildLatestQuotesFromRows,
 } = require('./stationData');
-const { fetchGasBuddyQuote } = require('./remote');
+const { fetchFuelUpQuote } = require('./remote');
 const { filterReportedSnapshot, visibleReportedQuote } = require('./reportedPrices');
 const {
     annotateStationWithRouteContext,
@@ -229,10 +229,10 @@ function findUsableCachedFuelWindow({
     }
 
     const normFuelType = String(fuelType || '').trim().toLowerCase();
-    const normProvider = 'gasbuddy';
+    const normProvider = 'fuelup';
     const bufferFraction = Math.max(0, Math.min(0.95, Number(edgeBufferFraction) || 0));
     const requestedRadius = Number(radiusMiles);
-    preferredProvider = 'gasbuddy';
+    preferredProvider = 'fuelup';
     const config = getFuelServiceConfig();
     const stationTtlMs = Number(config.stationCacheTtlMs) || 0;
     const areaTtlMs = Number(config.areaCacheTtlMs) || 0;
@@ -312,7 +312,7 @@ async function findUsableCachedFuelSnapshot({
     radiusMiles,
     fuelType,
     requiresE85 = false,
-    preferredProvider = 'gasbuddy',
+    preferredProvider = 'fuelup',
     edgeBufferFraction = DEFAULT_CACHE_EDGE_BUFFER_FRACTION,
 }) {
     const window = findUsableCachedFuelWindow({
@@ -335,7 +335,7 @@ async function findUsableCachedFuelSnapshot({
         return null;
     }
 
-    preferredProvider = 'gasbuddy';
+    preferredProvider = 'fuelup';
     const config = getFuelServiceConfig();
     const ttlMs = cacheEntry.quote?.isEstimated ? config.areaCacheTtlMs : config.stationCacheTtlMs;
 
@@ -373,7 +373,7 @@ async function findUsableCachedFuelSnapshot({
     }, fuelType));
 }
 
-async function getCachedFuelPriceSnapshot({ latitude, longitude, radiusMiles, fuelType, requiresE85 = false, preferredProvider = 'gasbuddy' }) {
+async function getCachedFuelPriceSnapshot({ latitude, longitude, radiusMiles, fuelType, requiresE85 = false, preferredProvider = 'fuelup' }) {
     // First try the spatial lookup so we can reuse an already-fetched window
     // when the user is still inside the safe portion of it. Falling back to
     // the exact cache key keeps the existing behavior intact when the spatial
@@ -444,7 +444,7 @@ function getInFlightFuelPriceSnapshot({ latitude, longitude, radiusMiles, fuelTy
     const config = getFuelServiceConfig();
     return inflightRequests.get(buildCacheKey({ latitude, longitude,
         radiusMiles: radiusMiles || config.defaultRadiusMiles,
-        fuelType: fuelType || config.defaultFuelType, requiresE85, preferredProvider: 'gasbuddy' })) || null;
+        fuelType: fuelType || config.defaultFuelType, requiresE85, preferredProvider: 'fuelup' })) || null;
 }
 
 async function refreshFuelPriceSnapshot({
@@ -455,15 +455,9 @@ async function refreshFuelPriceSnapshot({
     fuelType,
     requiresE85 = false,
     preferredProvider,
-    forceLiveGasBuddy = false,
-    // `allowLiveGasBuddy` is accepted for backwards compatibility with the
-    // dev tab and any external callers that still pass it, but it is a
-    // no-op now: the cache-miss path inside `fetchGasBuddyQuote` always
-    // triggers a live fetch regardless of this flag.
-    // eslint-disable-next-line no-unused-vars
-    allowLiveGasBuddy = false,
+    forceLive = false,
 }) {
-    preferredProvider = 'gasbuddy';
+    preferredProvider = 'fuelup';
     const config = getFuelServiceConfig();
     const normalizedFuelType = fuelType || config.defaultFuelType;
     const normalizedRadius = radiusMiles || config.defaultRadiusMiles;
@@ -495,9 +489,9 @@ async function refreshFuelPriceSnapshot({
             requestedAt: new Date().toISOString(),
         };
 
-        const providerResults = [await fetchGasBuddyQuote({
+        const providerResults = [await fetchFuelUpQuote({
             latitude, longitude, radiusMiles: normalizedRadius,
-            fuelType: normalizedFuelType, requiresE85, config, forceLive: forceLiveGasBuddy,
+            fuelType: normalizedFuelType, requiresE85, config, forceLive,
         })];
 
         debugState.providers = providerResults.map(result => result.debugEntry);
@@ -600,8 +594,7 @@ async function refreshFuelPriceSnapshotAlongTrajectory({
     routeProvider,
     lookaheadMeters,
     routeTargetMeters,
-    forceLiveGasBuddy = false,
-    allowLiveGasBuddy = false,
+    forceLive = false,
     snapshotFetcher = refreshFuelPriceSnapshot,
     cacheWriter = setCachedEntry,
 }) {
@@ -648,8 +641,7 @@ async function refreshFuelPriceSnapshotAlongTrajectory({
             radiusMiles: normalizedRadius,
             fuelType: normalizedFuelType, requiresE85,
             preferredProvider,
-            forceLiveGasBuddy,
-            allowLiveGasBuddy,
+            forceLive,
         };
         const aheadQuery = {
             ...baseQuery,

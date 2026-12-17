@@ -47,7 +47,7 @@ function expandBundledLocalHistory(localHistoryByStation, quotes, fuelType) {
                 station_name: quote?.stationName || '',
                 latitude: quote?.latitude ?? null,
                 longitude: quote?.longitude ?? null,
-                provider_id: quote?.providerId || 'gasbuddy',
+                provider_id: quote?.providerId || 'fuelup',
                 fuel_type: fuelType,
                 price: Number(pt[0]),
                 created_at: pt[1],
@@ -66,10 +66,10 @@ function emitFetchTelemetry(kind, fields) {
     } catch { /* Non-fatal in Node unit test environments without native modules. */ }
 }
 
-async function fetchGasBuddyQuote({ latitude, longitude, radiusMiles, fuelType, requiresE85 = false, config, forceLive }) {
+async function fetchFuelUpQuote({ latitude, longitude, radiusMiles, fuelType, requiresE85 = false, config, forceLive }) {
     const startedMs = Date.now();
     const debugEntry = {
-        providerId: 'gasbuddy', providerTier: 'station', enabled: true,
+        providerId: 'fuelup', providerTier: 'station', enabled: true,
         quoteReturned: false, failureCategory: null, requests: [], summary: {}, error: null,
     };
     try {
@@ -104,11 +104,11 @@ async function fetchGasBuddyQuote({ latitude, longitude, radiusMiles, fuelType, 
             output: { source: data.source, count: quotes.length }, error: null,
         });
         if (!quotes.length) {
-            debugEntry.error = 'No nearby GasBuddy prices are available.';
+            debugEntry.error = 'No nearby Fuel Up prices are available.';
             debugEntry.failureCategory = data.summary?.resultCount === 0 ? 'location' : 'price';
         }
         const { incrementApiStat } = require('../../lib/devCounter');
-        incrementApiStat(data.source === 'live' ? 'gasbuddy' : 'supabase');
+        incrementApiStat(data.source === 'live' ? 'fuelup' : 'supabase');
         const rawCount = Array.isArray(data.quotes) ? data.quotes.length : 0;
         const staleDropped = Math.max(0, rawCount - quotes.length);
         emitFetchTelemetry('api_fetch_summary', {
@@ -172,4 +172,4 @@ async function fetchCorridorGasPrices({ points, bufferMiles = 3.5, fuelType = 'r
     }
 }
 
-module.exports = { fetchGasBuddyQuote, fetchCorridorGasPrices };
+module.exports = { fetchFuelUpQuote, fetchCorridorGasPrices };

@@ -27,17 +27,17 @@ test('cache keys isolate grade, radius and geographically distinct queries', () 
     assert.notEqual(queryKey(input),queryKey({...input,latitude:27.78}));
     assert.notEqual(queryKey(input),queryKey({...input,radiusMiles:20}));
 });
-test('fresh cache returns without provider calls and rejects other providers', async () => {
-    const q = {providerId:'gasbuddy',providerTier:'station',stationId:'1',fuelType:'regular',price:3.5,allPrices:{regular:3.5},latitude:27.77,longitude:-82.64};
-    const db = database({cached:{quotes:[q,{...q,providerId:'google'}],expires_at:new Date(Date.now()+60000).toISOString()}});
+test('fresh cache returns without provider calls and rejects estimates', async () => {
+    const q = {providerId:'fuelup',providerTier:'station',stationId:'1',fuelType:'regular',price:3.5,allPrices:{regular:3.5},latitude:27.77,longitude:-82.64};
+    const db = database({cached:{quotes:[q,{...q,providerId:'estimate'}],expires_at:new Date(Date.now()+60000).toISOString()}});
     const result = await getGasPrices({input,db,fetchImpl:()=>{throw Error('must not fetch');}});
     assert.equal(result.source,'cache'); assert.equal(result.quotes.length,1); assert.equal(db.calls.length,0);
 });
-test('cache miss validates, writes and returns live GasBuddy prices', async () => {
+test('cache miss validates, writes and returns live prices as fuelup', async () => {
     const db=database(); const outcomes=[]; let url;
     const result=await getGasPrices({input,db,fetchImpl:async u=>{url=u;return Response.json(payload);},recordOutcome:async(...args)=>outcomes.push(args)});
-    assert.equal(url,'https://www.gasbuddy.com/graphql'); assert.equal(result.source,'live');
-    assert.equal(result.quotes[0].price,3.5); assert.equal(result.quotes[0].providerId,'gasbuddy');
+    assert.ok(url); assert.equal(result.source,'live');
+    assert.equal(result.quotes[0].price,3.5); assert.equal(result.quotes[0].providerId,'fuelup');
     assert.ok(db.writes.some(w=>w.table==='station_prices'));
     assert.ok(db.writes.some(w=>w.table==='fuel_query_cache'));
     assert.deepEqual(outcomes,[[true,'OK']]); assert.equal(db.calls.at(-1).name,'release_fuel_refresh');

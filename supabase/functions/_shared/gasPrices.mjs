@@ -1,4 +1,5 @@
-import { buildGasBuddyGraphQLRequest, normalizeGasBuddyResponse, calculateDistanceMiles } from './core.mjs';
+import { normalizeFuelUpStationResponse, calculateDistanceMiles } from './core.mjs';
+import { buildUpstreamStationGraphQLRequest } from './upstreamRequest.mjs';
 import { applyValidationToStationQuotes, buildLatestQuotesFromRows, fetchAreaHistoryRows, sanitizeStationQuotesForFuelType } from './stationData.mjs';
 
 export class ServiceError extends Error {
@@ -19,13 +20,13 @@ export function queryKey(input) {
 }
 function output(quotes, input, source, summary = {}) {
     return { version: 1, source, quotes: sanitizeStationQuotesForFuelType(quotes, input.fuelType)
-        .filter(q => q.providerId === 'gasbuddy' && Number.isFinite(q.latitude) && Number.isFinite(q.longitude))
+        .filter(q => q.providerId && q.providerId !== 'estimate' && q.providerId !== 'predicted' && Number.isFinite(q.latitude) && Number.isFinite(q.longitude))
         .map(q => ({ ...q, distanceMiles: calculateDistanceMiles(input, q) }))
         .filter(q => q.distanceMiles <= input.radiusMiles)
         .filter(q => !input.requiresE85 || Number(q.allPrices?.e85 ?? q.allPrices?.e_85) > 0), summary };
 }
 export async function fetchProvider(input, fetchImpl = fetch, csrf = '1.Y2RjCddx4SvvGneh') {
-    const request = buildGasBuddyGraphQLRequest({ ...input, fuelType: input.requiresE85 ? 'e85' : input.fuelType });
+    const request = buildUpstreamStationGraphQLRequest({ ...input, fuelType: input.requiresE85 ? 'e85' : input.fuelType });
     const response = await fetchImpl(request.url, { method: 'POST',
         headers: { ...request.headers, gbcsrf: csrf }, body: JSON.stringify(request.body),
         signal: AbortSignal.timeout(6000) });
@@ -38,7 +39,7 @@ export async function fetchProvider(input, fetchImpl = fetch, csrf = '1.Y2RjCddx
     if (stations.some(s => !s || !Array.isArray(s.prices) || !Number.isFinite(s.latitude) || !Number.isFinite(s.longitude))) {
         throw new ServiceError('UPSTREAM_STATION_SCHEMA_CHANGED');
     }
-    return { quotes: sanitizeStationQuotesForFuelType(normalizeGasBuddyResponse({ origin: input, fuelType: input.fuelType, payload }) || [], input.fuelType), stationCount: stations.length };
+    return { quotes: sanitizeStationQuotesForFuelType(normalizeFuelUpStationResponse({ origin: input, fuelType: input.fuelType, payload }) || [], input.fuelType), stationCount: stations.length };
 }
 export function toHistoryRows(quotes, input) {
     return quotes.map(q => ({ station_id: q.stationId, provider_id: 'gasbuddy', fuel_type: q.fuelType,
@@ -66,10 +67,10 @@ export async function getGasPrices({ input: rawInput, db, fetchImpl = fetch, csr
     try {
         const { data: history, error: historyError } = await fetchAreaHistoryRows({ supabase: db,
             searchLat: Math.round(input.latitude * 10) / 10, searchLng: Math.round(input.longitude * 10) / 10, fuelType: input.fuelType });
-        const historyRows = (history || []).filter(r => r.provider_id === 'gasbuddy');
-        // Reuse externally filled GasBuddy history before spending an upstream call.
+        const historyRows = (history || []).filter(r => r.provider_id && r.provider_id !== 'estimate' && r.provider_id !== 'predicted');
+        // Reuse externally filled history before spending an upstream call.
         if (!probeOnly && !input.forceRefresh && historyRows.some(row => Date.parse(row.created_at) > now - 10 * 60_000)) {
-            const quotes = buildLatestQuotesFromRows({ rows: historyRows, origin: input, fallbackSourceLabel: 'GasBuddy (area cache)' });
+            const quotes = buildLatestQuotesFromRows({ rows: historyRows, origin: input, fallbackSourceLabel: 'Fuel Up' });
             const cachedResult = output(quotes, input, 'cache-fill');
             if (cachedResult.quotes.length) {
                 const newest = Math.max(...historyRows.map(row => Date.parse(row.created_at)).filter(Number.isFinite));
@@ -90,7 +91,7 @@ export async function getGasPrices({ input: rawInput, db, fetchImpl = fetch, csr
         const validated = sanitizeStationQuotesForFuelType(applyValidationToStationQuotes({
             stationQuotes: upstream.quotes, historyRows, origin: input }), input.fuelType);
         const liveIds = new Set(validated.map(q => q.stationId));
-        const fallback = buildLatestQuotesFromRows({ rows: historyRows, origin: input, fallbackSourceLabel: 'GasBuddy (area cache)' })
+        const fallback = buildLatestQuotesFromRows({ rows: historyRows, origin: input, fallbackSourceLabel: 'Fuel Up' })
             .filter(q => !liveIds.has(q.stationId));
         const result = output([...validated, ...fallback], input, 'live', {
             liveQuoteCount: validated.length, fallbackQuoteCount: fallback.length, resultCount: upstream.stationCount,

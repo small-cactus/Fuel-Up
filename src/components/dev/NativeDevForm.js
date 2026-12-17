@@ -745,7 +745,7 @@ export default function NativeDevForm({
                     title="Fuel Refresh"
                     footer={(
                         <Footer>
-                            Runs the full hourly refresh pipeline against GasBuddy live. Updates the API counters below on completion.
+                            Runs the full hourly refresh pipeline against Fuel Up live. Updates the API counters below on completion.
                         </Footer>
                     )}
                 >

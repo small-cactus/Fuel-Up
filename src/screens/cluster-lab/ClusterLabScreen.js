@@ -193,6 +193,26 @@ export default function HomeScreen() {
         carousel.current?.scrollTo(index);
     }, [stations, preferences.preferredOctane, preferences.preferredBrands, preferences.fuelMemberships]);
     const openedAlert = useRef(null);
+    const openedWidgetTap = useRef(null);
+    useEffect(() => {
+        const { widgetStationId, widgetTapToken } = probeParams;
+        if (!active || !loaded || !revealed || !widgetTapToken || widgetTapToken === openedWidgetTap.current) return;
+        openedWidgetTap.current = widgetTapToken;
+        const targetId = widgetStationId ? String(widgetStationId) : '';
+        const index = targetId ? stations.findIndex(station => station.id === targetId) : -1;
+        const foundStation = index >= 0 ? stations[index] : null;
+        void trackInstallationEvent('widget_opened', {
+            stationId: targetId.slice(0, 120),
+            stationStillAvailable: Boolean(foundStation),
+            ...(foundStation ? { displayedRank: index + 1, fuelGrade: preferences.preferredOctane } : {}),
+        });
+        if (index < 0) return;
+        lastSelectionPathRef.current = 'widget';
+        setOverview(false);
+        setSelectedId(targetId);
+        carousel.current?.scrollTo(index);
+        void map.current?.focusStation(targetId);
+    }, [active, loaded, revealed, probeParams.widgetStationId, probeParams.widgetTapToken, stations, preferences.preferredOctane]);
     useEffect(() => {
         const { priceDropStation, priceDropId } = probeParams;
         if (!active || !loaded || !revealed || !priceDropId || priceDropId === openedAlert.current) return;

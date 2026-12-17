@@ -70,7 +70,7 @@ export function recommendedSearchRadiusForDensity({
     if (within10 < 3) return 12;
     return 10;
 }
-export const DEFAULT_PREFERRED_PROVIDER = 'gasbuddy';
+export const DEFAULT_PREFERRED_PROVIDER = 'fuelup';
 export const DEFAULT_MINIMUM_RATING = 0;
 export const DEFAULT_NAVIGATION_APP = 'apple-maps';
 export const SUPPORTED_NAVIGATION_APPS = ['apple-maps', 'google-maps'];

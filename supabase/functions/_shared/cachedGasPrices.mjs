@@ -1,4 +1,4 @@
-import { normalizeGasBuddyResponse, calculateDistanceMiles } from './core.mjs';
+import { normalizeFuelUpStationResponse, calculateDistanceMiles } from './core.mjs';
 import { sanitizeStationQuotesForFuelType } from './stationData.mjs';
 import { freshReportedStation, visibleReportedQuote } from './reportedPrices.mjs';
 import { ServiceError, validateInput } from './gasPrices.mjs';
@@ -17,7 +17,7 @@ export async function getCachedGasPrices({ input: rawInput, db, now = Date.now()
     throw new ServiceError('CACHE_UNAVAILABLE', 503);
   }
   const observed = new Map(rows.map(row => [String(row.station.id), row.observedAt]));
-  const normalized = normalizeGasBuddyResponse({ origin: input, fuelType: input.fuelType,
+  const normalized = normalizeFuelUpStationResponse({ origin: input, fuelType: input.fuelType,
     payload: { data: { locationBySearchTerm: { stations: { results: rows.map(row => freshReportedStation(row.station, now)) } } } },
   }) || [];
   // Serving uses reported values only. Research models and raw history remain

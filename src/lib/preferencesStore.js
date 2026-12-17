@@ -12,7 +12,7 @@ export const MAP_STYLE_LABELS = Object.freeze({
 export const DEFAULT_PREFERENCES = {
     searchRadiusMiles: 10,
     preferredOctane: 'regular',
-    preferredProvider: 'gasbuddy',
+    preferredProvider: 'fuelup',
     minimumRating: 0,
     navigationApp: 'apple-maps',
     debugClusterAnimations: false,

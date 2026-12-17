@@ -106,7 +106,7 @@ function createSyntheticStation({
     const coordinate = offsetFromRoute(routeCoordinates, alongDistanceMeters, lateralOffsetMeters);
 
     return {
-        providerId: 'gasbuddy',
+        providerId: 'fuelup',
         providerTier: 'station',
         stationId,
         stationName: brand,
@@ -268,7 +268,7 @@ async function runProbeScenarioAsync({
     const prefetchResult = await controller.handleLocationPayload(locationPayload, {
         radiusMiles: 10,
         fuelType: 'regular',
-        preferredProvider: 'gasbuddy',
+        preferredProvider: 'fuelup',
     });
     const mergedStations = prefetchResult?.result?.snapshot?.topStations || [];
     const window = buildPresentationWindowFromRoute({

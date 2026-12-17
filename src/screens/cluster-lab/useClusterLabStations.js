@@ -13,6 +13,7 @@ import { localizeStationSnapshot, stationContinuityKey, stationExpiryDelay } fro
 import { trackInstallationEvent } from '../../lib/installationTelemetry';
 import { reviewPromptController } from '../../lib/reviewPromptEngine';
 import { buildSearchCoverageSummary, classifyEmptySearchReason } from '../../lib/productTelemetry';
+import { syncCheapestGasWidgetSnapshot } from '../../lib/widgetSnapshotSync';
 
 const PROCESS_LAUNCH_MS = Date.now();
 let hasEmittedColdHomeLoad = false;
@@ -72,6 +73,7 @@ export default function useClusterLabStations(active) {
             committedSnapshot.current = next;
             setResult(next);
             scheduleExpiry(origin, snapshot, e85Snapshot, stations);
+            void syncCheapestGasWidgetSnapshot({ origin, stations, fuelGrade: fuelType, radiusMiles });
             return stations;
         };
         const getRetained = () => committedSnapshot.current?.continuityKey === continuityKey

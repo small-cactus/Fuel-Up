@@ -15,7 +15,7 @@ export default function useNearbyBrands({ coordinate, radiusMiles, fuelGrade, re
     useEffect(() => {
         if (!isActive || !hasLocation) return;
         let cancelled = false;
-        const query = { latitude, longitude, radiusMiles, fuelType: fuelGrade, preferredProvider: 'gasbuddy', requiresE85: Boolean(requiresE85) };
+        const query = { latitude, longitude, radiusMiles, fuelType: fuelGrade, preferredProvider: 'fuelup', requiresE85: Boolean(requiresE85) };
         setResult(previous => ({ key: queryKey, quotes: previous.key === queryKey ? previous.quotes : EMPTY_QUOTES, loading: true, error: null }));
         void (async () => {
             try {

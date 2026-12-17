@@ -6,7 +6,7 @@ import { AppState, Platform, View } from 'react-native';
 import { AppStateProvider, useAppControls } from '../src/AppStateContext';
 import { ThemeProvider, useTheme } from '../src/ThemeContext';
 import { PreferencesProvider, usePreferences } from '../src/PreferencesContext';
-import { Stack, usePathname } from 'expo-router';
+import { Stack, usePathname, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as Linking from 'expo-linking';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -88,6 +88,7 @@ async function writeClusterProbeQueueMarker(payload) {
 
 function AppGate() {
     const pathname = usePathname();
+    const router = useRouter();
     const onboardingPhase = useSyncExternalStore(onboardingHandoff.subscribe, onboardingHandoff.getSnapshot, onboardingHandoff.getSnapshot);
     const launchReady = useLaunchReady();
     const { preferences, isLoading } = usePreferences();
@@ -134,6 +135,7 @@ function AppGate() {
     const predictiveDriveGateRef = useRef(null);
     const lastClusterProbeUrlRef = useRef('');
     const lastPredictiveSystemProbeUrlRef = useRef('');
+    const lastWidgetDeepLinkRef = useRef('');
     const [hasPendingClusterProbeRequest, setHasPendingClusterProbeRequest] = useState(false);
     const [hasPendingLocationProbeOverride, setHasPendingLocationProbeOverride] = useState(false);
     const [hasPendingPredictiveSystemProbe, setHasPendingPredictiveSystemProbe] = useState(false);
@@ -178,6 +180,34 @@ function AppGate() {
         isClusterProbeSessionActive,
         hasLatchedClusterProbeBypass,
     ]);
+
+    // Production-safe deep-link handler for Home/Lock Screen/CarPlay widgets (`fuelup:///?stationId=...&source=widget`).
+    useEffect(() => {
+        const handleWidgetUrl = (url) => {
+            if (!url) return;
+            const parsedUrl = Linking.parse(url);
+            const queryParams = parsedUrl?.queryParams || {};
+            const source = getFirstRouteParamValue(queryParams.source).trim().toLowerCase();
+            const stationId = getFirstRouteParamValue(queryParams.stationId).trim();
+            if (source !== 'widget' && !stationId) return;
+            const sig = `${url}:${Math.floor(Date.now() / 1000)}`;
+            if (lastWidgetDeepLinkRef.current === sig) return;
+            lastWidgetDeepLinkRef.current = sig;
+            router.replace({
+                pathname: '/',
+                params: {
+                    ...(stationId ? { widgetStationId: stationId } : {}),
+                    widgetTapToken: String(Date.now()),
+                },
+            });
+        };
+
+        void Linking.getInitialURL().then(handleWidgetUrl);
+        const sub = Linking.addEventListener('url', (event) => {
+            handleWidgetUrl(event?.url || '');
+        });
+        return () => sub.remove();
+    }, [router]);
 
     useEffect(() => {
         if (!__DEV__) {

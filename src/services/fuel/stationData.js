@@ -662,7 +662,6 @@ async function fetchAreaHistoryRows({ supabase, searchLat, searchLng, fuelType }
         .eq('search_latitude_rounded', searchLat)
         .eq('search_longitude_rounded', searchLng)
         .eq('fuel_type', fuelType)
-        .eq('provider_id', 'gasbuddy')
         .gte('created_at', lookbackStartIso)
         .order('created_at', { ascending: false })
         .limit(MAX_AREA_HISTORY_ROWS);
@@ -699,7 +698,7 @@ function mapStationPriceRowToQuote({ row, origin, fallbackSourceLabel }) {
         : { latitude: origin.latitude, longitude: origin.longitude };
 
     const quote = {
-        providerId: row.provider_id || 'gasbuddy',
+        providerId: row.provider_id || 'fuelup',
         providerTier: 'station',
         stationId: row.station_id ? String(row.station_id) : '',
         stationName: row.station_name,
@@ -718,7 +717,7 @@ function mapStationPriceRowToQuote({ row, origin, fallbackSourceLabel }) {
         fetchedAt: new Date().toISOString(),
         updatedAt: row.updated_at_source || null,
         isEstimated: false,
-        sourceLabel: fallbackSourceLabel || row.source_label || PROVIDER_LABELS.gasbuddy,
+        sourceLabel: fallbackSourceLabel || row.source_label || PROVIDER_LABELS.fuelup,
         rating: row.rating ? Number(row.rating) : null,
         userRatingCount: row.user_rating_count ? Number(row.user_rating_count) : null,
     };

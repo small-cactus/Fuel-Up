@@ -4,17 +4,16 @@ const assert = require('node:assert/strict');
 const {
     buildCacheKey,
     buildBarchartUrl,
-    buildGasBuddyGraphQLRequest,
     buildGoogleNearbySearchRequest,
     buildTomTomSearchUrl,
-    GASBUDDY_FUEL_MAP,
+    FUEL_UP_FUEL_MAP,
     getFuelFailureMessage,
     isCacheEntryFresh,
     normalizeBarchartResponse,
     normalizeBlsResponse,
     normalizeEiaResponse,
     normalizeFredResponse,
-    normalizeGasBuddyResponse,
+    normalizeFuelUpStationResponse,
     normalizeGooglePlacesResponse,
     normalizeTomTomStationBundle,
     selectPreferredQuote,
@@ -385,10 +384,10 @@ test('cache keys preserve exact search centers and freshness respects the ttl', 
         longitude: -74.00591,
         radiusMiles: 10,
         fuelType: 'regular',
-        preferredProvider: 'gasbuddy',
+        preferredProvider: 'fuelup',
     });
 
-    assert.equal(cacheKey, 'fuel-national-reported-v5:regular:gasbuddy:10:40.71288:-74.00591');
+    assert.equal(cacheKey, 'fuel-national-reported-v5:regular:fuelup:10:40.71288:-74.00591');
     assert.equal(
         isCacheEntryFresh(
             {
@@ -411,23 +410,22 @@ test('cache keys preserve exact search centers and freshness respects the ttl', 
     );
 });
 
-test('GasBuddy fuel type mapping covers all app fuel types', () => {
-    assert.ok(GASBUDDY_FUEL_MAP.regular);
-    assert.ok(GASBUDDY_FUEL_MAP.midgrade);
-    assert.ok(GASBUDDY_FUEL_MAP.premium);
-    assert.ok(GASBUDDY_FUEL_MAP.diesel);
-    assert.equal(GASBUDDY_FUEL_MAP.regular.fuelProduct, 'regular_gas');
-    assert.equal(GASBUDDY_FUEL_MAP.premium.fuelId, 3);
-});
+test('Fuel Up fuel type mapping covers all app fuel types and keeps upstream request server-only', async () => {
+    assert.ok(FUEL_UP_FUEL_MAP.regular);
+    assert.ok(FUEL_UP_FUEL_MAP.midgrade);
+    assert.ok(FUEL_UP_FUEL_MAP.premium);
+    assert.ok(FUEL_UP_FUEL_MAP.diesel);
+    assert.equal(FUEL_UP_FUEL_MAP.regular.fuelProduct, 'regular_gas');
+    assert.equal(FUEL_UP_FUEL_MAP.premium.fuelId, 3);
+    assert.equal(require('../src/services/fuel/core').buildGasBuddyGraphQLRequest, undefined);
 
-test('buildGasBuddyGraphQLRequest produces a valid GraphQL POST config', () => {
-    const config = buildGasBuddyGraphQLRequest({
+    const { buildUpstreamStationGraphQLRequest } = await import('../supabase/functions/_shared/upstreamRequest.mjs');
+    const config = buildUpstreamStationGraphQLRequest({
         latitude: origin.latitude,
         longitude: origin.longitude,
         fuelType: 'regular',
     });
 
-    assert.equal(config.url, 'https://www.gasbuddy.com/graphql');
     assert.equal(config.body.operationName, 'LocationBySearchTerm');
     assert.equal(config.body.variables.fuel, 1);
     assert.equal(config.body.variables.lat, origin.latitude);
@@ -437,8 +435,8 @@ test('buildGasBuddyGraphQLRequest produces a valid GraphQL POST config', () => {
     assert.equal(config.fuelProduct, 'regular_gas');
 });
 
-test('GasBuddy GraphQL payload normalizes into station quotes with credit-first fallback to cash', () => {
-    const quotes = normalizeGasBuddyResponse({
+test('Station feed payload normalizes into fuelup station quotes with credit-first fallback to cash', () => {
+    const quotes = normalizeFuelUpStationResponse({
         origin,
         fuelType: 'regular',
         payload: {
@@ -506,7 +504,8 @@ test('GasBuddy GraphQL payload normalizes into station quotes with credit-first 
     assert.equal(quotes.length, 2);
 
     // Sam's Club — credit only
-    assert.equal(quotes[0].providerId, 'gasbuddy');
+    assert.equal(quotes[0].providerId, 'fuelup');
+    assert.equal(quotes[0].sourceLabel, 'Fuel Up');
     assert.equal(quotes[0].providerTier, 'station');
     assert.equal(quotes[0].stationName, "Sam's Club");
     assert.equal(quotes[0].price, 2.61);
@@ -528,7 +527,7 @@ test('GasBuddy GraphQL payload normalizes into station quotes with credit-first 
     assert.equal(quotes[1].allPrices._payment.regular.selected, 'credit');
 });
 
-test('GasBuddy station quote wins preferred selection', () => {
+test('Fuel Up station quote wins preferred selection', () => {
     const bestQuote = selectPreferredQuote([
         {
             providerId: 'bls',
@@ -538,7 +537,7 @@ test('GasBuddy station quote wins preferred selection', () => {
             isEstimated: true,
         },
         {
-            providerId: 'gasbuddy',
+            providerId: 'fuelup',
             providerTier: 'station',
             stationId: '13655',
             price: 2.61,
@@ -547,17 +546,17 @@ test('GasBuddy station quote wins preferred selection', () => {
         },
     ]);
 
-    assert.equal(bestQuote.providerId, 'gasbuddy');
+    assert.equal(bestQuote.providerId, 'fuelup');
     assert.equal(bestQuote.price, 2.61);
 });
 
-test('GasBuddy uses verified diesel and E85 filters with matching product keys', () => {
-    const { buildGasBuddyGraphQLRequest, normalizeGasBuddyResponse } = require('../src/services/fuel/core');
+test('Station normalizer uses verified diesel and E85 filters with matching product keys', async () => {
+    const { buildUpstreamStationGraphQLRequest } = await import('../supabase/functions/_shared/upstreamRequest.mjs');
     for (const [fuelType, filter] of [['diesel', 4], ['e85', 5]]) {
-        const request = buildGasBuddyGraphQLRequest({ latitude: 28, longitude: -82, fuelType });
+        const request = buildUpstreamStationGraphQLRequest({ latitude: 28, longitude: -82, fuelType });
         assert.equal(request.body.variables.fuel, filter);
         assert.equal(request.fuelProduct, fuelType);
-        const response = normalizeGasBuddyResponse({ origin: { latitude: 28, longitude: -82 }, fuelType,
+        const response = normalizeFuelUpStationResponse({ origin: { latitude: 28, longitude: -82 }, fuelType,
             payload: { data: { locationBySearchTerm: { stations: { results: [{ id: 'flex', latitude: 28, longitude: -82,
                 prices: [{ fuelProduct: 'regular_gas', credit: { price: 3.69 } }, { fuelProduct: fuelType, credit: { price: 2.59 } }] }] } } } } });
         assert.equal(response[0].price, 2.59);

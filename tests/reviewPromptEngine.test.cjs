@@ -88,8 +88,8 @@ test('blocks low-rating risk via every hard veto even when score >= 100', () => 
   assert.equal(res.eligible, false);
   assert.ok(res.vetoReasons.includes('recent_empty_search'));
 
-  // Manual settings refresh veto
-  res = engine.evaluateReviewPromptEligibility({ ...happyState, lastManualRefreshAtMs: now - 1 * DAY }, {}, baseCtx);
+  // Manual settings refresh veto (1 day window)
+  res = engine.evaluateReviewPromptEligibility({ ...happyState, lastManualRefreshAtMs: now - 6 * HOUR }, {}, baseCtx);
   assert.equal(res.eligible, false);
   assert.ok(res.vetoReasons.includes('recent_manual_refresh'));
 
@@ -102,8 +102,8 @@ test('blocks low-rating risk via every hard veto even when score >= 100', () => 
   assert.equal(res.eligible, false);
   assert.ok(res.vetoReasons.includes('driving_speed'));
 
-  // Slow load veto
-  res = engine.evaluateReviewPromptEligibility(happyState, {}, { ...baseCtx, loadMs: 3200 });
+  // Slow load veto (> 4000 ms)
+  res = engine.evaluateReviewPromptEligibility(happyState, {}, { ...baseCtx, loadMs: 4500 });
   assert.equal(res.eligible, false);
   assert.ok(res.vetoReasons.includes('slow_load'));
 

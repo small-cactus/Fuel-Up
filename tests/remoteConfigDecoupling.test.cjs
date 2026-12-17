@@ -97,8 +97,8 @@ test('remote.js accepts new server providers and honors server-specified priceMa
         },
     };
     try {
-        const { fetchGasBuddyQuote } = require('../src/services/fuel/remote');
-        const res = await fetchGasBuddyQuote({
+        const { fetchFuelUpQuote } = require('../src/services/fuel/remote');
+        const res = await fetchFuelUpQuote({
             latitude: 27.95,
             longitude: -82.8,
             radiusMiles: 10,

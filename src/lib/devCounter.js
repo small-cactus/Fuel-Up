@@ -11,7 +11,7 @@ async function getApiStats() {
     } catch (e) {
         console.error('Failed to get api stats', e);
     }
-    return { gasbuddy: 0, google: 0, supabase: 0, barchart: 0, tomtom: 0 };
+    return { fuelup: 0, google: 0, supabase: 0, barchart: 0, tomtom: 0 };
 }
 
 async function incrementApiStat(providerId) {
@@ -26,7 +26,7 @@ async function incrementApiStat(providerId) {
 }
 
 async function resetApiStats() {
-    const freshStats = { gasbuddy: 0, google: 0, supabase: 0, barchart: 0, tomtom: 0 };
+    const freshStats = { fuelup: 0, google: 0, supabase: 0, barchart: 0, tomtom: 0 };
     try {
         await AsyncStorage.setItem(DEV_API_STATS_KEY, JSON.stringify(freshStats));
     } catch (e) {

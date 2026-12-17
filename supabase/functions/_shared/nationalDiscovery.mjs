@@ -1,4 +1,4 @@
-import { buildGasBuddyGraphQLRequest } from './core.mjs';
+import { buildUpstreamStationGraphQLRequest as buildGasBuddyGraphQLRequest } from './upstreamRequest.mjs';
 import { providerResponseEvidence } from './providerResponseEvidence.mjs';
 import { executionRegionForState } from './nationalRegions.mjs';
 import { NationalPriceError, readNationalResponse } from './nationalPriceTransport.mjs';

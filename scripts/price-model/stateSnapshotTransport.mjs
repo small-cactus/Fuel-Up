@@ -1,5 +1,5 @@
 import { performance } from 'node:perf_hooks';
-import { buildGasBuddyGraphQLRequest } from '../../supabase/functions/_shared/core.mjs';
+import { buildUpstreamStationGraphQLRequest as buildGasBuddyGraphQLRequest } from '../../supabase/functions/_shared/upstreamRequest.mjs';
 
 const errorWithCode = (message, code) => Object.assign(new Error(message), { code });
 

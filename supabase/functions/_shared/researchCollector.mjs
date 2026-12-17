@@ -1,4 +1,4 @@
-import { buildGasBuddyGraphQLRequest } from './core.mjs';
+import { buildUpstreamStationGraphQLRequest as buildGasBuddyGraphQLRequest } from './upstreamRequest.mjs';
 
 const fuels = { regular_gas: 'regular', midgrade_gas: 'midgrade', premium_gas: 'premium', diesel: 'diesel', e85: 'e85' };
 export class CollectionError extends Error {
