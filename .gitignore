@@ -2,6 +2,9 @@
 
 # dependencies
 node_modules/
+__pycache__/
+.ruff_cache/
+/build/*.ipa
 
 # Expo
 .expo/
@@ -46,7 +49,10 @@ supabase/.branches/
 supabase/functions/gas-prices-candidate/
 .env
 
-# Raw device recordings; reviewed clips live under docs/qa/evidence
+# Archived local captures and other private working files stay off GitHub
+/Old/Local/
+
+# Raw device recordings
 /.argent/recordings/
 
 # Raw repeated color-checkpoint screenshots

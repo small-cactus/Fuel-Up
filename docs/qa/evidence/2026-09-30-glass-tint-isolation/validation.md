@@ -36,7 +36,7 @@ repeated zooms; persistent extra green prices were not observed on this simulato
 The recording begins a few seconds into the rapid probe and also contains the
 following contact fixture; it does not cover every initial camera request.
 It is local and Git-ignored:
-[zoom recording](/Users/anthonyh/Desktop/Fuel%20Up/.argent/recordings/screen-recording-0EE3DFFD-087C-483C-A651-C55C59A719A3-1790784970016.mp4).
+[zoom recording](../../../../Old/Local/Recordings/screen-recording-0EE3DFFD-087C-483C-A651-C55C59A719A3-1790784970016.mp4).
 The React card is not driven by the synthetic native probe prices. The unrelated
 development notification toast is visible in the recording.
 

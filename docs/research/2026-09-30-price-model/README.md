@@ -186,7 +186,7 @@ quotes are safe simply because the unchanged baseline won this sparse sample.
 
 First fix per-grade timestamps, distinct raw/estimated provenance, unconditional
 newer-report acceptance, and recommendation eligibility identified in the
-[backend audit](../2026-09-30-price-reliability/README.md). Collect deduplicated
+[backend audit](../../../Old/docs/research/2026-09-30-price-reliability/README.md). Collect deduplicated
 observations continuously and reserve an entirely new future test period before
 trying age/volatility-aware shrinkage or retraining on the newer market. The useful
 current finding is that automatic price replacement is overcorrecting this test;

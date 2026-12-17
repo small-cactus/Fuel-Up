@@ -57,7 +57,7 @@ supersedes the earlier skip-permission behavior.
 - Dark fuel screen showed light hoses/bases on all five icons. Light appearance
   retains the original artwork. Maximum Dynamic Type uses a scrolling material
   reading surface; the permission action remains reachable above the footer.
-- Visual captures: [Location](onboarding-permission-pinch/location-dark.png),
+- Visual captures: [Location](../../Old/Photos/docs/ui/onboarding-permission-pinch/location-dark.png),
   [Radius](onboarding-permission-pinch/radius-dark.png),
   [Fuel](onboarding-permission-pinch/fuel-dark.png).
 - No physical phone install, live VoiceOver, or live Reduce Motion verification
@@ -78,8 +78,8 @@ the actual footer height so large button text cannot cover the explanation.
 
 - Debug iOS simulator build passed; all 25 targeted onboarding tests passed.
 - Final build rendered on iPhone 13 mini and iPhone 17 Pro Max simulators.
-  [Compact/light](onboarding-location-redesign/compact-light.png) and
-  [large/dark](onboarding-location-redesign/large-dark.png) captures are retained.
+  [Compact/light](../../Old/Photos/docs/ui/onboarding-location-redesign/compact-light.png) and
+  [large/dark](../../Old/Photos/docs/ui/onboarding-location-redesign/large-dark.png) captures are retained.
 - Compact simulator: permission prompt appears only after the action; approval
   advances to Radius, denial changes the action to Open Settings, and Not now
   still advances. Returning with permission granted offers Use my location again

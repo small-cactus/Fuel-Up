@@ -15,7 +15,7 @@ Recorded at 30 fps on iPhone 17 Pro Max simulator, iOS 26.5. Analysis scales eac
 | Fuel Type | Icon y=139 → 149; 10-point jump | y=139 throughout; 0-point vertical range |
 | Station Brands | Logo y=183 → 193; 10-point jump | y=183 throughout; 0-point vertical range |
 
-Videos: [fuel before](fuel-before.mp4), [fuel after](fuel-after.mp4), [brands before](brands-before.mp4), [brands after](brands-after.mp4). The brands comparison uses loaded membership rows so network completion does not affect the measurement. A separate first-load capture also retained the same final position.
+Videos: [fuel before](../../../Old/Photos/docs/qa/2026-10-04-settings-transition/fuel-before.mp4), [fuel after](fuel-after.mp4), [brands before](../../../Old/Photos/docs/qa/2026-10-04-settings-transition/brands-before.mp4), [brands after](brands-after.mp4). The brands comparison uses loaded membership rows so network completion does not affect the measurement. A separate first-load capture also retained the same final position.
 
 Verified native Back, station search typing/filtering, keyboard presentation and dismissal. Search stays visible above the keyboard. All 12 focused Settings lifecycle, preference persistence, and native onboarding checks passed; scoped lint and `git diff --check` passed. No cluster behavior changed, so the live cluster probe was not run.
 

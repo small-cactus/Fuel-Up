@@ -13,7 +13,7 @@ warning and ConnectionBlur together. The blur then animates to intensity 40 over
 - Captured mounted UI and transport status at 0, 1, 5, 10, 19 and 20.5 seconds.
   There was no ConnectionBlur and no warning through 19.014 seconds. At 20.514
   seconds the real timeout had failed, and both blur and warning were mounted.
-- pending.png shows the clear map during the request; failed.png shows the
+- pending.png shows the clear map during the request; [failed.png](../../../Old/Photos/docs/qa/2026-10-05-warning-only/failed.png) shows the
   warning and blur after timeout. Navigation remains available.
 - 13 focused blur/overlay/transport tests passed, including an actual transport
   timeout driving the rendered component; npm test: 160 passed.

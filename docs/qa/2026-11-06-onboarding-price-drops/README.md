@@ -34,7 +34,7 @@ maximum-text-size visual clearance. The simulator text size was restored.
 
 ## Images
 
-- `before-light.png`: original centered page, gray background, divider, stacked actions.
+- [before-light.png](../../../Old/Photos/docs/qa/2026-11-06-onboarding-price-drops/before-light.png): original centered page, gray background, divider, stacked actions.
 - `after-light.png`: corrected iPhone 17 Pro page.
 - `after-dark.png`: corrected dark-theme page.
 - `after-compact.png`: corrected iPhone 13 mini page.

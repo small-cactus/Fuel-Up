@@ -40,5 +40,5 @@ Home's `ENABLE_CLUSTER_MERGE_TRANSITIONS` remains false. This task does not clai
 passing legacy Home gate or change that separate implementation.
 
 The final recording is local and Git-ignored:
-[contact zoom recording](/Users/anthonyh/Desktop/Fuel%20Up/.argent/recordings/screen-recording-0EE3DFFD-087C-483C-A651-C55C59A719A3-1790784293939.mp4).
+[contact zoom recording](../../../../Old/Local/Recordings/screen-recording-0EE3DFFD-087C-483C-A651-C55C59A719A3-1790784293939.mp4).
 The committed image and JSON retain portable evidence without adding video history.

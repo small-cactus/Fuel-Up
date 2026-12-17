@@ -14,7 +14,7 @@ Settings now links to shared native onboarding fuel and station selection pages.
 - Scoped ESLint: no errors; existing component performance/style warnings remain. The new `PreferencePage` passes lint without warnings.
 - Cluster animation code was not changed; the live cluster split/merge probe was not run for this task.
 
-Screenshots: [fuel dark](fuel-dark.png), [fuel light](fuel-light.png), [membership loading](membership-loading.png), [brands light](brands-light.png).
+Screenshots: [fuel dark](fuel-dark.png), [fuel light](../../../Old/Photos/docs/qa/2026-10-04-settings-preferences/fuel-light.png), [membership loading](membership-loading.png), [brands light](../../../Old/Photos/docs/qa/2026-10-04-settings-preferences/brands-light.png).
 
 ## Physical installation
 

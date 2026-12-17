@@ -47,5 +47,5 @@ Cluster rendering was unchanged; its unrelated integration probe was not run.
 - [Dark flow video](onboarding-dark.mp4)
 - [Dark transition contact sheet](all-slides-dark.jpg)
 - [Light welcome transition frames](welcome-slide-frames.jpg)
-- [Location, dark](location-dark.png)
-- [Radius, dark](radius-dark.png)
+- [Location, dark](../../../Old/Photos/docs/qa/2026-10-02-onboarding-pager/location-dark.png)
+- [Radius, dark](../../../Old/Photos/docs/qa/2026-10-02-onboarding-pager/radius-dark.png)

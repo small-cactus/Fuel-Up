@@ -27,12 +27,10 @@ async function main() {
     manifest.push({ file: path.relative(__dirname, target), width, height,
       sha256: crypto.createHash('sha256').update(await fs.readFile(target)).digest('hex') });
     for (const filename of ['02-trends.png', '03-e85.png', '04-brands.png']) {
-      const original = path.join(__dirname, '../2026-10-07-conversion/exports', kind, filename);
-      const copied = path.join(directory, filename);
-      await fs.copyFile(original, copied);
-      manifest.push({ file: path.relative(__dirname, copied), width, height,
+      const original = path.join(__dirname, '../../../Old/Photos/docs/app-store/2026-10-07-conversion/exports', kind, filename);
+      manifest.push({ file: path.relative(__dirname, original), width, height,
         unchanged: true, source: path.relative(__dirname, original),
-        sha256: crypto.createHash('sha256').update(await fs.readFile(copied)).digest('hex') });
+        sha256: crypto.createHash('sha256').update(await fs.readFile(original)).digest('hex') });
     }
   }
   await sharp(source).resize({ width: 400 }).png()
@@ -46,6 +44,6 @@ async function main() {
     scope: 'First screenshot only, English (US), iPhone. Later screenshots and iPad remain unchanged.',
     exports: manifest,
   }, null, 2) + '\n');
-  console.log(`Prepared ${manifest.length} iPhone screenshots; validated all three new exports.`);
+  console.log(`Validated ${manifest.length} screenshots including three new welcome exports.`);
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

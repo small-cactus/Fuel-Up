@@ -45,7 +45,8 @@ With the native app already installed, `npm run ios:sim` starts the Expo develop
 | Legacy Supabase Edge Functions, dual-write sync (`fuel-cloudflare-sync`), shared code and migrations | `supabase/` |
 | Collection, diagnostics, research and build tools | `scripts/` |
 | Automated tests and native QA harness | `tests/`, `qa/ios/` |
-| Historical investigations, QA evidence and release records | `docs/operations/`, `docs/research/`, `docs/qa/`, `docs/releases/` |
+| Current references, research inputs and QA evidence | [docs/](docs/) |
+| Previous builds, investigations, screenshots and release records | [Old/](Old/README.md) |
 
 Other entry points include [predictive fueling](PredictiveFuelingBackend.md), [localization](src/localization/README.md) and [database pressure checks](scripts/operations/README.md).
 

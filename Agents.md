@@ -195,6 +195,16 @@ Check the latest build number in App Store Connect, increment it for the app and
 
 ---
 
+# Keep previous iterations in Old
+
+After each iteration, move superseded files into `Old/` before finishing the task. Keep the latest usable version of each distinct design, screen, state, theme, device size and locale in its working folder. Check the content and revision history to identify replacements. A file's age alone does not establish that it is obsolete.
+
+- Mirror the original path under `Old/` for complete sets such as releases, reports and their supporting files. Put separate images and recordings under `Old/Photos/` with their original subfolders. Add a build number or dated revision folder when a name would collide. Never overwrite or discard an earlier version.
+- Keep local captures and other untracked private material under the ignored `Old/Local/` directory. Keep secrets out of the archive. Leave generated caches to their owning tools.
+- Remove disposable outputs and exact duplicates once you have verified the retained originals and updated all consumers. Keep unique evidence, signed release records and any files needed to reproduce a result.
+- Preserve live dependencies, test fixtures, migrations, recovery inputs and protected research data. Use Git history for edits to the same source file. Archive obsolete standalone versions once callers have migrated.
+- Update links, imports, manifests and documentation affected by the move. Verify the archived files, check that the current version still works and remove empty folders left by the move.
+
 # Commit and Push Changes
 
 The user frequently deletes local project folders. Work that has not been pushed may be permanently lost.
