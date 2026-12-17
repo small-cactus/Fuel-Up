@@ -4,7 +4,7 @@ import { recordResearchInteraction } from '../../lib/researchInteractions';
 import NativePriceText from './NativePriceText';
 import { StationRankSticker, StationWordmark } from './StationStickers';
 import { Platform, useWindowDimensions } from 'react-native';
-import { Host, VStack, HStack, Text, Image, Spacer, Button, ProgressView } from '@expo/ui/swift-ui';
+import { Host, VStack, HStack, Text, Image, Spacer, Button, ProgressView, Divider } from '@expo/ui/swift-ui';
 import {
     accessibilityLabel,
     background,
@@ -13,6 +13,7 @@ import {
     fixedSize,
     font,
     foregroundStyle,
+    frame,
     glassEffect,
     layoutPriority,
     lineLimit,
@@ -47,16 +48,19 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
         foregroundStyle(color),
         fixedSize({ horizontal: false, vertical: true }),
     ];
+    const gradeLabel = t(grade.label);
     const Header = stacked ? VStack : HStack;
-    const showFooter = !compact || stacked;
     const PriceRow = stacked ? VStack : HStack;
     const TitleRow = stacked ? VStack : HStack;
-    const dualPrices = card.hasDualPrices ? { primaryLabel: card.dualPrimaryLabel, primaryPrice: card.dualPrimaryPrice, e85Price: card.dualE85Price } : null;
-    const dualPriceSize = stacked ? Math.min((compact ? 28 : 36) * scale, titleWidth / 3.8) : Math.min(30 * scale, (width - 84) / 9);
-    const priceSize = Math.min((compact ? 26 : 32) * scale, (stacked ? titleWidth - 38 * scale : width - 148) / 3.8);
+    const dualPrices = card.hasDualPrices ? { primaryLabel: gradeLabel || card.dualPrimaryLabel, primaryPrice: card.dualPrimaryPrice, e85Price: card.dualE85Price } : null;
+    const dualPriceSize = stacked ? Math.min((compact ? 26 : 32) * scale, titleWidth / 4.2) : Math.min((compact ? 26 : 30) * scale, (width - 178) / 6.6);
+    const priceSize = Math.min((compact ? 30 : 38) * scale, (stacked ? titleWidth - 38 * scale : width - 148) / 3.5);
     const showRankBadge = Number.isFinite(price) && Boolean(rank);
-    const hasSplitFooter = Boolean(detailsPrefix || ageText);
-    const wrapFooter = stacked || (typeof detailsPrefix === 'string' && detailsPrefix.length > 36);
+    const streetColor = isDark ? 'rgba(255,255,255,0.86)' : 'rgba(0,0,0,0.85)';
+    const e85LabelColor = isDark ? '#FFD60A' : '#B8860B';
+    const metaPrefix = [detailsPrefix, !dualPrices ? gradeLabel : null].filter(Boolean).join(' · ');
+    const hasSplitFooter = Boolean(metaPrefix || ageText);
+    const wrapFooter = stacked || metaPrefix.length > 36;
     const FooterRow = wrapFooter ? VStack : HStack;
 
     const handleGoPress = async () => {
@@ -76,20 +80,11 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
     };
 
     const singlePriceView = Number.isFinite(price) ? (
-        <HStack alignment="center" spacing={5 * deviceScale}>
-            <NativePriceText color={themeColors.text} label={`$${price.toFixed(2)}`} fontSize={priceSize}
-                spokenLabel={t('{price} per gallon', { price: `$${price.toFixed(2)}` })} />
-            <Text modifiers={text(14, 'medium', themeColors.textOpacity)}>/ gal</Text>
-        </HStack>
+        <NativePriceText color={themeColors.text} label={`$${price.toFixed(2)}`} fontSize={priceSize}
+            spokenLabel={t('{price} per gallon', { price: `$${price.toFixed(2)}` })} />
     ) : (
-        <Text modifiers={text(12, 'medium', themeColors.textOpacity)}>
+        <Text modifiers={text(13, 'medium', themeColors.textOpacity)}>
             {card.hasStation ? t('E85 available · Price unavailable') : isRefreshing ? t('Checking nearby prices…') : t('Price unavailable')}
-        </Text>
-    );
-
-    const gradeRow = (
-        <Text modifiers={text(12, 'medium', themeColors.textOpacity)}>
-            {t(grade.label)}{grade.octane !== grade.label ? ` ${grade.octane}` : ''}{card.streetName ? ` · ${card.streetName}` : ''}
         </Text>
     );
 
@@ -114,6 +109,24 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
         </Text>
     );
 
+    const dualPriceView = dualPrices ? (
+        <PriceRow alignment={stacked ? 'leading' : 'center'} spacing={(stacked ? 10 : 14) * deviceScale}>
+            <VStack alignment="leading" spacing={1 * deviceScale}>
+                <NativePriceText color={themeColors.text} label={dualPrices.primaryPrice} fontSize={dualPriceSize} spokenLabel={dualPrices.primaryPrice === '—'
+                    ? `${dualPrices.primaryLabel}: ${t('Price unavailable')}`
+                    : `${dualPrices.primaryLabel}: ${t('{price} per gallon', { price: dualPrices.primaryPrice })}`} />
+                <Text modifiers={text(12, 'semibold', themeColors.textOpacity)}>{dualPrices.primaryLabel}</Text>
+            </VStack>
+            {!stacked && <Divider modifiers={[frame({ height: 36 * scale })]} />}
+            <VStack alignment="leading" spacing={1 * deviceScale}>
+                <NativePriceText color={themeColors.text} label={dualPrices.e85Price} fontSize={dualPriceSize} spokenLabel={dualPrices.e85Price === '—'
+                    ? `E85: ${t('Price unavailable')}`
+                    : `E85: ${t('{price} per gallon', { price: dualPrices.e85Price })}`} />
+                <Text modifiers={text(12, 'semibold', e85LabelColor)}>E85</Text>
+            </VStack>
+        </PriceRow>
+    ) : null;
+
     return (
         <Host
             ignoreSafeArea="all"
@@ -131,9 +144,9 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
                     glassEffect({ glass: { variant: 'regular' }, shape: 'roundedRectangle', cornerRadius: 28 }),
                 ]}
             >
-                <VStack alignment="leading" spacing={(compact ? 4 : 7) * deviceScale} modifiers={[layoutPriority(1)]}>
+                <VStack alignment="leading" spacing={(compact ? 6 : 10) * deviceScale} modifiers={[layoutPriority(1)]}>
                     <Header alignment={stacked ? 'leading' : 'top'} spacing={12 * deviceScale}>
-                        <VStack alignment="leading" spacing={(compact ? 3 : 6) * deviceScale} modifiers={[layoutPriority(1)]}>
+                        <VStack alignment="leading" spacing={(compact ? 5 : 8) * deviceScale} modifiers={[layoutPriority(1)]}>
                             <TitleRow alignment={stacked ? 'leading' : 'center'} spacing={wordmark && !stacked ? stickerSpacing : 7 * deviceScale}>
                                 {!wordmark && rankBadge}
                                 {stationTitle}
@@ -150,13 +163,7 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
                                     </HStack>
                                 )}
                             </TitleRow>
-                            {!dualPrices && (
-                                <VStack alignment="leading" spacing={2 * deviceScale}>
-                                    {gradeRow}
-                                    {singlePriceView}
-                                </VStack>
-                            )}
-                            {dualPrices && gradeRow}
+                            {dualPrices ? dualPriceView : singlePriceView}
                         </VStack>
                         {!stacked && <Spacer minLength={0} />}
                         <HStack alignment="center" spacing={8 * deviceScale} modifiers={[fixedSize({ horizontal: true, vertical: true })]}>
@@ -183,51 +190,48 @@ export default function NativeStationCard({ station, rank, fuelGrade, isDark, th
                         </HStack>
                     </Header>
 
-                    {dualPrices && (
-                        <PriceRow alignment={stacked ? 'leading' : 'top'} spacing={(stacked ? 8 : 20) * deviceScale}>
-                            {[[dualPrices.primaryLabel, dualPrices.primaryPrice], ['E85', dualPrices.e85Price]].map(([label, value]) => (
-                                <VStack key={label} alignment="leading" spacing={2 * deviceScale}>
-                                    <Text modifiers={text(12, 'semibold', themeColors.textOpacity)}>{label}</Text>
-                                    <PriceRow alignment={stacked ? 'leading' : 'center'} spacing={3 * deviceScale}>
-                                        <NativePriceText color={themeColors.text} label={value} fontSize={dualPriceSize} spokenLabel={value === '—'
-                                            ? `${label}: ${t('Price unavailable')}`
-                                            : `${label}: ${t('{price} per gallon', { price: value })}`} />
-                                        {value !== '—' && <Text modifiers={text(12, 'medium', themeColors.textOpacity)}>/ gal</Text>}
-                                    </PriceRow>
-                                </VStack>
-                            ))}
-                        </PriceRow>
-                    )}
-
-                    {showFooter && hasSplitFooter ? (
-                        <FooterRow alignment={wrapFooter ? 'leading' : 'center'} spacing={(wrapFooter ? 3 : 5) * deviceScale}>
-                            {detailsPrefix ? (
-                                <Text modifiers={text(12, 'medium', themeColors.textOpacity)}>{detailsPrefix}</Text>
-                            ) : null}
-                            {!wrapFooter && detailsPrefix && ageText ? (
+                    {(card.streetName || hasSplitFooter || details) ? (
+                        <VStack alignment="leading" spacing={2 * deviceScale}>
+                            {card.streetName ? (
                                 <Text modifiers={[
-                                    font({ size: 12 * scale, weight: 'semibold' }),
-                                    foregroundStyle(themeColors.textOpacity),
-                                    fixedSize({ horizontal: true, vertical: true }),
+                                    font({ size: 14 * scale, weight: 'semibold' }),
+                                    foregroundStyle(streetColor),
+                                    ...(stacked ? [fixedSize({ horizontal: false, vertical: true })] : [lineLimit(1)]),
                                 ]}>
-                                    ·
+                                    {card.streetName}
                                 </Text>
                             ) : null}
-                            {ageText ? (
-                                <HStack alignment="center" spacing={4 * deviceScale} modifiers={[fixedSize({ horizontal: !stacked, vertical: true })]}>
-                                    <Image systemName="clock.fill" size={11 * scale} color={themeColors.textOpacity} />
-                                    <Text modifiers={[
-                                        font({ size: 12 * scale, weight: 'medium' }),
-                                        foregroundStyle(themeColors.textOpacity),
-                                        fixedSize({ horizontal: !stacked, vertical: true }),
-                                    ]}>
-                                        {ageText}
-                                    </Text>
-                                </HStack>
+                            {hasSplitFooter ? (
+                                <FooterRow alignment={wrapFooter ? 'leading' : 'center'} spacing={(wrapFooter ? 3 : 5) * deviceScale}>
+                                    {metaPrefix ? (
+                                        <Text modifiers={text(13, 'medium', themeColors.textOpacity)}>{metaPrefix}</Text>
+                                    ) : null}
+                                    {!wrapFooter && metaPrefix && ageText ? (
+                                        <Text modifiers={[
+                                            font({ size: 13 * scale, weight: 'semibold' }),
+                                            foregroundStyle(themeColors.textOpacity),
+                                            fixedSize({ horizontal: true, vertical: true }),
+                                        ]}>
+                                            ·
+                                        </Text>
+                                    ) : null}
+                                    {ageText ? (
+                                        <HStack alignment="center" spacing={4 * deviceScale} modifiers={[fixedSize({ horizontal: !stacked, vertical: true })]}>
+                                            <Image systemName="clock.fill" size={11 * scale} color={themeColors.textOpacity} />
+                                            <Text modifiers={[
+                                                font({ size: 13 * scale, weight: 'medium' }),
+                                                foregroundStyle(themeColors.textOpacity),
+                                                fixedSize({ horizontal: !stacked, vertical: true }),
+                                            ]}>
+                                                {ageText}
+                                            </Text>
+                                        </HStack>
+                                    ) : null}
+                                </FooterRow>
+                            ) : details ? (
+                                <Text modifiers={text(13, 'medium', themeColors.textOpacity)}>{details}</Text>
                             ) : null}
-                        </FooterRow>
-                    ) : showFooter && details ? (
-                        <Text modifiers={text(12, 'medium', themeColors.textOpacity)}>{details}</Text>
+                        </VStack>
                     ) : null}
 
                     {errorMsg ? <Text modifiers={text(12, 'medium', themeColors.textOpacity)}>{errorMsg}</Text> : null}

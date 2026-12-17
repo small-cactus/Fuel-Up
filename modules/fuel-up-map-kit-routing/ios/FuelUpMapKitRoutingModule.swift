@@ -135,9 +135,48 @@ public final class FuelUpMapKitRoutingModule: Module {
     }
 
     AsyncFunction("updateWidgetSnapshotAsync") { (payloadJson: String) -> [String: Any] in
-      guard let defaults = UserDefaults(suiteName: "group.com.anthonyh.fuelup") else {
+      let appGroupID = "group.com.anthonyh.fuelup"
+      guard let defaults = UserDefaults(suiteName: appGroupID) else {
         return ["saved": false, "reason": "missing_app_group"]
       }
+      if let containerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) {
+        let assetsDir = containerURL.appendingPathComponent("widget-assets", isDirectory: true)
+        try? FileManager.default.createDirectory(at: assetsDir, withIntermediateDirectories: true)
+
+        // Ensure alpha-trimmed Fuel Up script wordmarks exist once in the shared App Group container.
+        for (sourceName, destName) in [
+          ("FuelUp-text-logo-light.png", "fuelup-logo-light-v2.png"),
+          ("FuelUp-text-logo-dark.png", "fuelup-logo-dark-v2.png"),
+        ] {
+          let destURL = assetsDir.appendingPathComponent(destName)
+          if !FileManager.default.fileExists(atPath: destURL.path),
+             let image = OnboardingAssets.image(sourceName),
+             let png = trimTransparentPadding(image).pngData() {
+            try? png.write(to: destURL, options: .atomic)
+          }
+        }
+
+        // Export alpha-trimmed light & dark brand wordmarks for the current top-3 widget stations.
+        if let data = payloadJson.data(using: .utf8),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let stations = json["stations"] as? [[String: Any]] {
+          for station in stations.prefix(3) {
+            guard let artwork = station["wordmark"] as? String, !artwork.isEmpty else { continue }
+            for (sourceName, destName) in [
+              ("wordmark-\(artwork).png", "wm-trim-light-\(artwork).png"),
+              ("dark-wordmark-\(artwork).webp", "wm-trim-dark-\(artwork).png"),
+            ] {
+              let destURL = assetsDir.appendingPathComponent(destName)
+              if !FileManager.default.fileExists(atPath: destURL.path),
+                 let image = OnboardingAssets.image(sourceName),
+                 let png = trimTransparentPadding(image).pngData() {
+                try? png.write(to: destURL, options: .atomic)
+              }
+            }
+          }
+        }
+      }
+
       defaults.set(payloadJson, forKey: "fuelup.widget.snapshot.v1")
       WidgetCenter.shared.reloadTimelines(ofKind: "CheapestGasWidget")
       return ["saved": true]
@@ -246,4 +285,46 @@ private func stepPayload(from step: MKRoute.Step) -> [String: Any]? {
     "coordinate": firstCoordinate,
     "coordinates": coordinates
   ]
+}
+
+private func trimTransparentPadding(_ image: UIImage, alphaThreshold: UInt8 = 12) -> UIImage {
+  guard let cgImage = image.cgImage else { return image }
+  let width = cgImage.width
+  let height = cgImage.height
+  guard width > 0, height > 0 else { return image }
+
+  let bytesPerRow = width * 4
+  var pixels = [UInt8](repeating: 0, count: bytesPerRow * height)
+  guard let context = CGContext(
+    data: &pixels,
+    width: width,
+    height: height,
+    bitsPerComponent: 8,
+    bytesPerRow: bytesPerRow,
+    space: CGColorSpaceCreateDeviceRGB(),
+    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+  ) else {
+    return image
+  }
+  context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+  var minX = width
+  var minY = height
+  var maxX = 0
+  var maxY = 0
+  for y in 0..<height {
+    let rowStart = y * bytesPerRow
+    for x in 0..<width {
+      if pixels[rowStart + x * 4 + 3] > alphaThreshold {
+        if x < minX { minX = x }
+        if x > maxX { maxX = x }
+        if y < minY { minY = y }
+        if y > maxY { maxY = y }
+      }
+    }
+  }
+  guard minX <= maxX, minY <= maxY else { return image }
+  let cropRect = CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)
+  guard let cropped = cgImage.cropping(to: cropRect) else { return image }
+  return UIImage(cgImage: cropped, scale: image.scale, orientation: image.imageOrientation)
 }

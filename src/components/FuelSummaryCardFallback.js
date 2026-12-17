@@ -161,40 +161,26 @@ function FuelSummaryCard({
                     </View>
 
                     <View style={[styles.priceBlock, stacked && { paddingRight: 0 }]}>
-                        <View style={[styles.gradeLabelRow, stacked && { flexWrap: 'wrap' }]}>
-                            <Text
-                                style={[styles.gradeLabelText, { color: themeColors.text }]}
-                                numberOfLines={1}
-                                adjustsFontSizeToFit
-                                minimumFontScale={0.85}
-                                allowFontScaling
-                            >
-                                {selectedGradeMeta.label}
-                            </Text>
-                            <Text
-                                style={[styles.gradeOctaneText, { color: themeColors.text }]}
-                                numberOfLines={1}
-                                adjustsFontSizeToFit
-                                minimumFontScale={0.85}
-                                allowFontScaling
-                            >
-                                {selectedGradeMeta.octane === selectedGradeMeta.label ? '' : selectedGradeMeta.octane}
-                            </Text>
+                        <View style={[styles.priceRow, stacked && styles.vertical]}>
+                            <PriceText color={themeColors.text} label={priceLabel} />
                             <PredictedPriceFlag
                                 validation={quote?.validation}
                                 isDark={isDark}
                                 themeColors={themeColors}
                             />
-                            {streetName && <Text numberOfLines={stacked ? undefined : 1}
-                                style={[styles.street, { color: themeColors.textOpacity }]}>· {streetName}</Text>}
-                        </View>
-                        <View style={[styles.priceRow, stacked && styles.vertical]}>
-                            <PriceText color={themeColors.text} label={priceLabel} />
-                            <Text style={[styles.perGallon, { color: themeColors.text }]}>/ gal</Text>
                         </View>
                     </View>
 
-                    <View style={styles.footerRow}>
+                    <View style={styles.footerBlock}>
+                        {streetName ? (
+                            <Text
+                                numberOfLines={stacked ? undefined : 1}
+                                style={[styles.street, { color: themeColors.text }]}
+                                allowFontScaling
+                            >
+                                {streetName}
+                            </Text>
+                        ) : null}
                         <View style={[styles.metaBlock, stacked && { flexWrap: 'wrap' }]}>
                             <Text
                                 style={[styles.cardMeta, { color: themeColors.text }]}
@@ -203,7 +189,7 @@ function FuelSummaryCard({
                                 minimumFontScale={0.85}
                                 allowFontScaling
                             >
-                                {subtitle || (hasFailureState ? 'No prices returned' : 'Loading your location')}
+                                {[subtitle || (hasFailureState ? 'No prices returned' : 'Loading your location'), selectedGradeMeta.label].filter(Boolean).join(' · ')}
                             </Text>
 
                             {quote?.updatedAt && (
@@ -337,11 +323,8 @@ const styles = StyleSheet.create({
         opacity: 0.45,
         letterSpacing: -0.1,
     },
-    footerRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 10,
+    footerBlock: {
+        gap: 2,
     },
     metaBlock: {
         flexDirection: 'row',
@@ -361,11 +344,11 @@ const styles = StyleSheet.create({
         marginLeft: 2,
     },
     cardMeta: {
-        fontSize: 12,
+        fontSize: 13,
         fontWeight: '500',
         opacity: 0.65,
     },
-    street: { flexShrink: 1, fontSize: 12, fontWeight: '500' },
+    street: { flexShrink: 1, fontSize: 14, fontWeight: '600', opacity: 0.85 },
     cardNotice: {
         fontSize: 12,
         lineHeight: 18,

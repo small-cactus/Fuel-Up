@@ -2,6 +2,8 @@ import { Platform } from 'react-native';
 import { getFuelGradeMeta } from './fuelGrade';
 import { getRemoteConfig } from './remoteConfig';
 
+const { stationWordmark } = require('./stationWordmark.cjs');
+
 let cachedNativeModule;
 let lastPublishedSignature = '';
 
@@ -34,6 +36,8 @@ export function buildWidgetSnapshotPayload({ origin, stations, fuelGrade = 'regu
         .map((s) => ({
             id: String(s.id),
             name: String(s.name || s.stationName || 'Gas Station').slice(0, 48),
+            wordmark: stationWordmark(s) || null,
+            rating: Number.isFinite(Number(s.rating)) && Number(s.rating) > 0 ? Number(Number(s.rating).toFixed(1)) : null,
             price: Number(Number(s.price).toFixed(2)),
             distanceMiles: Number.isFinite(Number(s.distanceMiles)) ? Number(Number(s.distanceMiles).toFixed(1)) : null,
             street: extractStreet(s.street || s.address || ''),
@@ -43,11 +47,14 @@ export function buildWidgetSnapshotPayload({ origin, stations, fuelGrade = 'regu
     if (priced.length === 0) return null;
 
     const meta = getFuelGradeMeta(grade);
+    const label = meta?.label || 'Regular';
+    const octane = meta?.octane && meta.octane !== label ? `${label} ${meta.octane}` : label;
     const remoteCfg = getRemoteConfig();
     return {
         updatedAt: now instanceof Date ? now.toISOString() : new Date(now).toISOString(),
         fuelGrade: grade,
-        fuelLabel: meta?.label || 'Regular',
+        fuelLabel: label,
+        fuelDetail: octane,
         radiusMiles: Number(radiusMiles) || 10,
         latitude: Number.isFinite(Number(origin?.latitude)) ? Number(origin.latitude) : null,
         longitude: Number.isFinite(Number(origin?.longitude)) ? Number(origin.longitude) : null,
@@ -64,7 +71,7 @@ export async function syncCheapestGasWidgetSnapshot({ origin, stations, fuelGrad
     const sig = JSON.stringify({
         fuelGrade: payload.fuelGrade,
         radiusMiles: payload.radiusMiles,
-        stations: payload.stations.map((s) => [s.id, s.price, s.distanceMiles]),
+        stations: payload.stations.map((s) => [s.id, s.wordmark, s.price, s.distanceMiles]),
     });
     if (sig === lastPublishedSignature) return false;
 

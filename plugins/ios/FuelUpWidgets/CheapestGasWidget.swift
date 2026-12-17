@@ -1,6 +1,8 @@
-import WidgetKit
-import SwiftUI
+import CoreText
 import Foundation
+import SwiftUI
+import UIKit
+import WidgetKit
 
 private let widgetAppGroupID = "group.com.anthonyh.fuelup"
 private let widgetSnapshotStorageKey = "fuelup.widget.snapshot.v1"
@@ -8,9 +10,17 @@ private let widgetKindID = "CheapestGasWidget"
 private let defaultApiBaseURL = "https://fuel-up-api-alpha.antmannacho.workers.dev"
 private let refreshIntervalSeconds: TimeInterval = 45 * 60
 
+// Exact Fuel Up visual tokens (from NativeStationCard.js, ThemeContext.js, ClusterLabGlass.swift).
+private let goButtonGreen = Color(red: 52.0 / 255.0, green: 199.0 / 255.0, blue: 89.0 / 255.0) // #34C759
+private let starGold = Color(red: 1.0, green: 184.0 / 255.0, blue: 0.0) // #FFB800
+private let canopyGreenTint = Color(red: 0.0, green: 1.0, blue: 47.0 / 255.0)
+private let canopyE85Tint = Color(red: 1.0, green: 0.8, blue: 0.0)
+
 struct FuelUpWidgetStation: Codable, Hashable, Identifiable {
     let id: String
     let name: String
+    let wordmark: String?
+    let rating: Double?
     let price: Double
     let distanceMiles: Double?
     let street: String?
@@ -24,6 +34,11 @@ struct FuelUpWidgetStation: Codable, Hashable, Identifiable {
         guard let d = distanceMiles, d.isFinite, d >= 0 else { return nil }
         if d < 0.1 { return "Nearby" }
         return String(format: "%.1f mi", d)
+    }
+
+    var formattedRating: String? {
+        guard let r = rating, r.isFinite, r > 0 else { return nil }
+        return String(format: "%.1f", r)
     }
 
     var deepLinkURL: URL {
@@ -43,6 +58,7 @@ struct FuelUpWidgetSnapshot: Codable {
     let updatedAt: String
     let fuelGrade: String
     let fuelLabel: String
+    let fuelDetail: String?
     let radiusMiles: Double
     let latitude: Double?
     let longitude: Double?
@@ -51,6 +67,15 @@ struct FuelUpWidgetSnapshot: Codable {
 
     var updatedDate: Date? {
         FuelUpWidgetDateParser.parse(updatedAt)
+    }
+
+    var displayFuelDetail: String {
+        if let detail = fuelDetail, !detail.isEmpty { return detail }
+        return fuelLabel
+    }
+
+    var isE85: Bool {
+        fuelGrade.lowercased() == "e85"
     }
 }
 
@@ -76,6 +101,129 @@ private enum FuelUpWidgetDateParser {
     }
 }
 
+private enum WidgetSharedAssets {
+    private static var assetsDir: URL? {
+        FileManager.default
+            .containerURL(forSecurityApplicationGroupIdentifier: widgetAppGroupID)?
+            .appendingPathComponent("widget-assets", isDirectory: true)
+    }
+
+    static func wordmarkImage(id: String?, dark: Bool) -> UIImage? {
+        guard let id, !id.isEmpty, let dir = assetsDir else { return nil }
+        let candidates = dark
+            ? ["wm-trim-dark-\(id).png", "wm-trim-light-\(id).png", "wm-dark-\(id).png", "wm-light-\(id).png"]
+            : ["wm-trim-light-\(id).png", "wm-light-\(id).png"]
+        for file in candidates {
+            if let img = UIImage(contentsOfFile: dir.appendingPathComponent(file).path) {
+                return img
+            }
+        }
+        return nil
+    }
+
+    static func fuelUpLogo(dark: Bool) -> UIImage? {
+        guard let dir = assetsDir else { return nil }
+        let candidates = dark
+            ? ["fuelup-logo-dark-v2.png", "fuelup-logo-dark.png"]
+            : ["fuelup-logo-light-v2.png", "fuelup-logo-light.png"]
+        for file in candidates {
+            if let img = UIImage(contentsOfFile: dir.appendingPathComponent(file).path) {
+                return img
+            }
+        }
+        return nil
+    }
+}
+
+// Exact match to Fuel Up's StationRankSticker.swift (AvenirNextCondensed-HeavyItalic, outlined).
+private struct WidgetRankSticker: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let rank: Int
+    let scale: CGFloat
+
+    private var label: String {
+        switch rank {
+        case 1: return "1st"
+        case 2: return "2nd"
+        case 3: return "3rd"
+        default: return "\(rank)th"
+        }
+    }
+
+    var body: some View {
+        let font = UIFont(name: "AvenirNextCondensed-HeavyItalic", size: 25 * scale)
+            ?? .systemFont(ofSize: 25 * scale, weight: .black)
+        let darkInk = UIColor(red: 0.08, green: 0.15, blue: 0.22, alpha: 1)
+        let fill = colorScheme == .dark ? UIColor.white : darkInk
+        let stroke = colorScheme == .dark ? darkInk : UIColor.white
+        let text = NSMutableAttributedString(string: label, attributes: [
+            .font: font,
+            .foregroundColor: fill,
+        ])
+        let suffix = label.drop(while: { $0.isNumber })
+        if !suffix.isEmpty {
+            text.addAttributes([
+                .font: font.withSize(15 * scale),
+                .baselineOffset: 5 * scale,
+            ], range: NSRange(suffix.startIndex..<suffix.endIndex, in: label))
+        }
+        let lettering = CTLineCreateWithAttributedString(NSAttributedString(attributedString: text))
+        let bounds = CTLineGetBoundsWithOptions(lettering, .useGlyphPathBounds)
+        let cut = 1.5 * scale
+        text.addAttributes([.strokeColor: stroke, .strokeWidth: -14], range: NSRange(location: 0, length: text.length))
+        let outline = CTLineCreateWithAttributedString(text)
+        let width = min(42 * scale, ceil(bounds.width + 2 * cut + 2))
+
+        return Canvas { context, size in
+            guard bounds.width > 0, bounds.height > 0 else { return }
+            let fit = min(1, (size.width - 2 * cut - 2) / bounds.width,
+                          (size.height - 2 * cut - 2) / bounds.height)
+            context.withCGContext { cg in
+                cg.translateBy(x: size.width / 2, y: size.height / 2)
+                cg.scaleBy(x: fit, y: -fit)
+                cg.textMatrix = .identity
+                cg.setLineJoin(.round)
+                let origin = CGPoint(x: -bounds.midX, y: -bounds.midY)
+                cg.textPosition = origin
+                CTLineDraw(outline, cg)
+                cg.textPosition = origin
+                CTLineDraw(lettering, cg)
+            }
+        }
+        .frame(width: width, height: 32 * scale)
+        .shadow(color: .black.opacity(0.24), radius: 0.7 * scale, y: 0.8 * scale)
+    }
+}
+
+private struct WidgetStationBrand: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let station: FuelUpWidgetStation
+    let targetInkHeight: CGFloat
+    let maxWidth: CGFloat
+    let fallbackFontSize: CGFloat
+
+    var body: some View {
+        if let image = WidgetSharedAssets.wordmarkImage(id: station.wordmark, dark: colorScheme == .dark) {
+            let ratio = max(0.8, image.size.height > 0 ? image.size.width / image.size.height : 2.5)
+            // Equal optical scale across wide (Chevron 4.6:1) and compact (Exxon/Shell 2.4:1) trimmed wordmarks.
+            let opticalHeight = min(targetInkHeight, max(targetInkHeight * 0.78, targetInkHeight * sqrt(3.0 / ratio)))
+            let fittedWidth = min(maxWidth, opticalHeight * ratio)
+            let fittedHeight = fittedWidth / ratio
+            Image(uiImage: image)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: fittedWidth, height: fittedHeight, alignment: .leading)
+                .shadow(color: .black.opacity(0.20), radius: 0.65, y: 0.55)
+        } else {
+            Text(station.name)
+                .font(.system(size: fallbackFontSize, weight: .bold))
+                .foregroundStyle(colorScheme == .dark ? Color.white : Color.black)
+                .lineLimit(1)
+        }
+    }
+}
+
 struct CheapestGasEntry: TimelineEntry {
     let date: Date
     let snapshot: FuelUpWidgetSnapshot?
@@ -89,14 +237,15 @@ struct CheapestGasEntry: TimelineEntry {
                 updatedAt: nowIso,
                 fuelGrade: "regular",
                 fuelLabel: "Regular",
+                fuelDetail: "Regular 87",
                 radiusMiles: 10,
                 latitude: nil,
                 longitude: nil,
                 apiBaseUrl: nil,
                 stations: [
-                    FuelUpWidgetStation(id: "preview-1", name: "Chevron", price: 2.79, distanceMiles: 1.2, street: "S Lamar Blvd", updatedAt: nowIso),
-                    FuelUpWidgetStation(id: "preview-2", name: "Shell", price: 2.84, distanceMiles: 1.8, street: "Congress Ave", updatedAt: nowIso),
-                    FuelUpWidgetStation(id: "preview-3", name: "Costco", price: 2.89, distanceMiles: 2.6, street: "Research Blvd", updatedAt: nowIso),
+                    FuelUpWidgetStation(id: "preview-1", name: "Chevron", wordmark: "q319642", rating: 4.4, price: 2.79, distanceMiles: 1.2, street: "S Lamar Blvd", updatedAt: nowIso),
+                    FuelUpWidgetStation(id: "preview-2", name: "Shell", wordmark: "q110716465", rating: 4.3, price: 2.84, distanceMiles: 1.8, street: "Congress Ave", updatedAt: nowIso),
+                    FuelUpWidgetStation(id: "preview-3", name: "Costco", wordmark: "q715583", rating: 4.7, price: 2.89, distanceMiles: 2.6, street: "Research Blvd", updatedAt: nowIso),
                 ]
             ),
             isPlaceholder: true
@@ -131,6 +280,7 @@ private struct WorkerGasPricesResponse: Decodable {
 private struct WorkerQuote: Decodable {
     let stationId: String?
     let stationName: String?
+    let rating: Double?
     let price: Double?
     let distanceMiles: Double?
     let address: String?
@@ -168,6 +318,12 @@ private enum WidgetBackgroundRefresher {
         }
         request.httpBody = bodyData
 
+        let existingWordmarks = Dictionary(
+            uniqueKeysWithValues: current.stations.compactMap { s in
+                s.wordmark.map { (s.name.lowercased(), $0) }
+            }
+        )
+
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
@@ -180,10 +336,13 @@ private enum WidgetBackgroundRefresher {
                           let price = q.price, price.isFinite, price > 0 else {
                         return nil
                     }
+                    let name = (q.stationName?.isEmpty == false ? q.stationName! : "Gas Station")
                     let street = q.address?.split(separator: ",").first.map { String($0).trimmingCharacters(in: .whitespaces) }
                     return FuelUpWidgetStation(
                         id: id,
-                        name: (q.stationName?.isEmpty == false ? q.stationName! : "Gas Station"),
+                        name: name,
+                        wordmark: existingWordmarks[name.lowercased()],
+                        rating: q.rating,
                         price: price,
                         distanceMiles: q.distanceMiles,
                         street: street,
@@ -200,6 +359,7 @@ private enum WidgetBackgroundRefresher {
                 updatedAt: ISO8601DateFormatter().string(from: now),
                 fuelGrade: current.fuelGrade,
                 fuelLabel: current.fuelLabel,
+                fuelDetail: current.fuelDetail,
                 radiusMiles: current.radiusMiles,
                 latitude: lat,
                 longitude: lon,
@@ -251,26 +411,31 @@ private struct CheapestGasWidgetView: View {
     @Environment(\.colorScheme) private var colorScheme
     let entry: CheapestGasEntry
 
-    private var accentGreen: Color {
-        colorScheme == .dark
-            ? Color(red: 0.19, green: 0.82, blue: 0.35)
-            : Color(red: 0.09, green: 0.64, blue: 0.29)
-    }
+    private var isDark: Bool { colorScheme == .dark }
+    private var primaryInk: Color { isDark ? .white : .black }
+    private var secondaryInk: Color { isDark ? .white.opacity(0.64) : .black.opacity(0.60) }
+    private var stations: [FuelUpWidgetStation] { entry.snapshot?.stations ?? [] }
+    private var topStation: FuelUpWidgetStation? { stations.first }
+    private var fuelDetail: String { entry.snapshot?.displayFuelDetail ?? "Regular 87" }
+    private var fuelLabel: String { entry.snapshot?.fuelLabel ?? "Regular" }
+    private var isE85: Bool { entry.snapshot?.isE85 ?? false }
 
-    private var stations: [FuelUpWidgetStation] {
-        entry.snapshot?.stations ?? []
-    }
-
-    private var topStation: FuelUpWidgetStation? {
-        stations.first
-    }
-
-    private var fuelLabel: String {
-        entry.snapshot?.fuelLabel ?? "Regular"
-    }
-
-    private var ageLabel: String? {
+    private var topAge: String? {
         FuelUpWidgetDateParser.relativeAge(from: topStation?.updatedAt ?? entry.snapshot?.updatedAt, now: entry.date)
+    }
+
+    private var canopyWash: LinearGradient {
+        let baseTint = isE85 ? canopyE85Tint : canopyGreenTint
+        let topAlpha = isE85 ? (isDark ? 0.25 : 0.24) : (isDark ? 0.20 : 0.16)
+        return LinearGradient(
+            colors: [
+                baseTint.opacity(topAlpha),
+                baseTint.opacity(topAlpha * 0.20),
+                .clear,
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
     }
 
     var body: some View {
@@ -291,181 +456,181 @@ private struct CheapestGasWidgetView: View {
             }
         }
         .widgetURL(topStation?.deepLinkURL ?? URL(string: "fuelup:///")!)
-        .containerBackground(.fill.tertiary, for: .widget)
+        .containerBackground(for: .widget) {
+            ZStack {
+                (isDark ? Color.black : Color(red: 242.0 / 255.0, green: 241.0 / 255.0, blue: 246.0 / 255.0))
+                canopyWash
+            }
+        }
     }
 
-    private var emptySmallView: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 5) {
-                Image(systemName: "fuelpump.fill")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(accentGreen)
-                Text("Fuel Up")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.secondary)
+    private var emptyView: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let logo = WidgetSharedAssets.fuelUpLogo(dark: isDark) {
+                Image(uiImage: logo)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 26, alignment: .leading)
+            } else {
+                Text("Fuel Up!")
+                    .font(.system(size: 20, weight: .black, design: .rounded))
+                    .italic()
+                    .foregroundStyle(primaryInk)
             }
-            Spacer(minLength: 0)
-            Text("Find cheap gas")
-                .font(.system(size: 17, weight: .bold, design: .rounded))
-                .foregroundStyle(.primary)
-            Text("Open Fuel Up to load nearby prices.")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
+
+            Spacer(minLength: 4)
+
+            Text("No prices yet")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(primaryInk)
+                .lineLimit(2)
+
+            Text("Open Fuel Up to refresh")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(secondaryInk)
                 .lineLimit(2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
+    // Small (170x170): Iconic 1st sticker + equal-scale brand wordmark, commanding 40pt hero price, clean footer.
     private var smallView: some View {
         Group {
             if let top = topStation {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "fuelpump.fill")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(accentGreen)
-                        Text(fuelLabel)
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        Spacer(minLength: 2)
-                        if let age = ageLabel {
-                            Text(age)
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(.tertiary)
-                                .lineLimit(1)
-                        }
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .center, spacing: 5) {
+                        WidgetRankSticker(rank: 1, scale: 0.88)
+                        WidgetStationBrand(station: top, targetInkHeight: 20, maxWidth: 96, fallbackFontSize: 17)
+                        Spacer(minLength: 0)
                     }
 
-                    Spacer(minLength: 2)
+                    Spacer(minLength: 4)
 
-                    HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text(top.formattedPrice)
-                            .font(.system(size: 32, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(accentGreen)
-                            .minimumScaleFactor(0.75)
-                            .lineLimit(1)
-                        Text("/gal")
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Spacer(minLength: 2)
-
-                    Text(top.name)
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.primary)
+                    // Hero price dominates the square
+                    Text(top.formattedPrice)
+                        .font(.system(size: 40, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
+                        .tracking(-1.0)
+                        .foregroundStyle(primaryInk)
+                        .minimumScaleFactor(0.75)
                         .lineLimit(1)
 
-                    HStack(spacing: 4) {
-                        if let dist = top.shortDistance {
-                            Text(dist)
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(.secondary)
-                        }
+                    Spacer(minLength: 4)
+
+                    // Clean 2-line readable footer (no tiny 10pt text)
+                    VStack(alignment: .leading, spacing: 2) {
                         if let street = top.street, !street.isEmpty {
-                            Text("· \(street)")
-                                .font(.system(size: 12, weight: .regular))
-                                .foregroundStyle(.secondary)
+                            Text(street)
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(primaryInk.opacity(0.85))
                                 .lineLimit(1)
+                        }
+                        Text([top.shortDistance, fuelLabel].compactMap { $0 }.joined(separator: " · "))
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(secondaryInk)
+                            .lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            } else {
+                emptyView
+            }
+        }
+    }
+
+    // Medium (364x170): Same clean price, address & grade hierarchy as Small & Home Screen card, plus rating, Go pill, and runner-up.
+    private var mediumView: some View {
+        Group {
+            if let top = topStation {
+                let metaText = [top.shortDistance, fuelLabel].compactMap { $0 }.joined(separator: " · ")
+                VStack(alignment: .leading, spacing: 0) {
+                    // Top block: [1st] [Wordmark] [★ 4.4] + Hero Price on left, [Go] pill top-right
+                    HStack(alignment: .top, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 11) {
+                            HStack(alignment: .center, spacing: 6) {
+                                WidgetRankSticker(rank: 1, scale: 0.96)
+                                WidgetStationBrand(station: top, targetInkHeight: 22, maxWidth: 112, fallbackFontSize: 19)
+                                if let rating = top.formattedRating {
+                                    HStack(spacing: 3) {
+                                        Image(systemName: "star.fill")
+                                            .font(.system(size: 12))
+                                            .foregroundStyle(starGold)
+                                        Text(rating)
+                                            .font(.system(size: 13.5, weight: .semibold))
+                                            .foregroundStyle(primaryInk)
+                                    }
+                                    .fixedSize(horizontal: true, vertical: true)
+                                }
+                            }
+
+                            Text(top.formattedPrice)
+                                .font(.system(size: 40, weight: .heavy, design: .rounded))
+                                .monospacedDigit()
+                                .tracking(-1.0)
+                                .foregroundStyle(primaryInk)
+                                .minimumScaleFactor(0.8)
+                                .lineLimit(1)
+                        }
+                        .layoutPriority(1)
+
+                        Spacer(minLength: 4)
+
+                        Text("Go")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 10)
+                            .background(goButtonGreen, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .fixedSize(horizontal: true, vertical: true)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    // Clean 2-line footer matching Small & Home Screen card + quiet runner-up link
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let street = top.street, !street.isEmpty {
+                            Text(street)
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(primaryInk.opacity(0.85))
+                                .lineLimit(1)
+                        }
+
+                        HStack(alignment: .center, spacing: 6) {
+                            HStack(spacing: 5) {
+                                if !metaText.isEmpty {
+                                    Text(metaText)
+                                }
+                                if !metaText.isEmpty && topAge != nil {
+                                    Text("·")
+                                }
+                                if let age = topAge {
+                                    HStack(spacing: 3.5) {
+                                        Image(systemName: "clock.fill")
+                                            .font(.system(size: 11))
+                                        Text(age)
+                                    }
+                                }
+                            }
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(secondaryInk)
+                            .lineLimit(1)
+
+                            Spacer(minLength: 6)
+
+                            if let second = stations.dropFirst().first {
+                                Link(destination: second.deepLinkURL) {
+                                    Text("2nd \(second.name) \(second.formattedPrice)")
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .foregroundStyle(secondaryInk)
+                                        .lineLimit(1)
+                                }
+                            }
                         }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             } else {
-                emptySmallView
-            }
-        }
-    }
-
-    private var mediumView: some View {
-        Group {
-            if let top = topStation {
-                HStack(spacing: 14) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 5) {
-                            Image(systemName: "fuelpump.fill")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(accentGreen)
-                            Text("Cheapest \(fuelLabel)")
-                                .font(.system(size: 12, weight: .semibold, design: .rounded))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-
-                        Spacer(minLength: 2)
-
-                        HStack(alignment: .firstTextBaseline, spacing: 2) {
-                            Text(top.formattedPrice)
-                                .font(.system(size: 34, weight: .bold, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(accentGreen)
-                                .minimumScaleFactor(0.75)
-                                .lineLimit(1)
-                            Text("/gal")
-                                .font(.system(size: 12, weight: .semibold, design: .rounded))
-                                .foregroundStyle(.secondary)
-                        }
-
-                        Text(top.name)
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-
-                        HStack(spacing: 4) {
-                            if let dist = top.shortDistance {
-                                Text(dist)
-                            }
-                            if let age = ageLabel {
-                                Text("· \(age)")
-                            }
-                        }
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(Array(stations.prefix(3).enumerated()), id: \.element.id) { index, station in
-                            Link(destination: station.deepLinkURL) {
-                                HStack(spacing: 6) {
-                                    Text("\(index + 1)")
-                                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                                        .foregroundStyle(index == 0 ? accentGreen : .secondary)
-                                        .frame(width: 14, alignment: .leading)
-
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(station.name)
-                                            .font(.system(size: 12, weight: .semibold, design: .rounded))
-                                            .foregroundStyle(.primary)
-                                            .lineLimit(1)
-                                        if let dist = station.shortDistance {
-                                            Text(dist)
-                                                .font(.system(size: 10, weight: .medium))
-                                                .foregroundStyle(.secondary)
-                                                .lineLimit(1)
-                                        }
-                                    }
-
-                                    Spacer(minLength: 4)
-
-                                    Text(station.formattedPrice)
-                                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                                        .monospacedDigit()
-                                        .foregroundStyle(index == 0 ? accentGreen : .primary)
-                                }
-                                .padding(.vertical, 4)
-                                .padding(.horizontal, 8)
-                                .background(.quaternary.opacity(index == 0 ? 0.65 : 0.35), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-                }
-            } else {
-                emptySmallView
+                emptyView
             }
         }
     }
@@ -473,27 +638,27 @@ private struct CheapestGasWidgetView: View {
     private var accessoryRectangularView: some View {
         VStack(alignment: .leading, spacing: 2) {
             if let top = topStation {
-                HStack(spacing: 4) {
-                    Image(systemName: "fuelpump.fill")
-                        .font(.system(size: 11, weight: .semibold))
-                    Text("\(top.formattedPrice)/gal")
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text(top.formattedPrice)
+                        .font(.system(size: 20, weight: .heavy, design: .rounded))
                         .monospacedDigit()
+                    Text(top.name)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .lineLimit(1)
                 }
-                Text(top.name)
-                    .font(.system(size: 13, weight: .semibold))
-                    .lineLimit(1)
+                if let street = top.street, !street.isEmpty {
+                    Text(street)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .lineLimit(1)
+                }
                 Text([top.shortDistance, fuelLabel].compactMap { $0 }.joined(separator: " · "))
-                    .font(.system(size: 11, weight: .regular))
+                    .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             } else {
-                HStack(spacing: 4) {
-                    Image(systemName: "fuelpump.fill")
-                    Text("Fuel Up")
-                        .font(.headline)
-                }
-                Text("Open app for nearby gas")
+                Label("Fuel Up!", systemImage: "fuelpump.fill")
+                    .font(.headline)
+                Text("Open Fuel Up to refresh")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -506,9 +671,9 @@ private struct CheapestGasWidgetView: View {
             AccessoryWidgetBackground()
             VStack(spacing: 1) {
                 Image(systemName: "fuelpump.fill")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold))
                 Text(topStation?.formattedPrice ?? "--")
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .font(.system(size: 14, weight: .heavy, design: .rounded))
                     .monospacedDigit()
                     .minimumScaleFactor(0.7)
                     .lineLimit(1)
@@ -521,7 +686,7 @@ private struct CheapestGasWidgetView: View {
         if let top = topStation {
             Label("\(top.formattedPrice) · \(top.name)", systemImage: "fuelpump.fill")
         } else {
-            Label("Fuel Up", systemImage: "fuelpump.fill")
+            Label("Fuel Up!", systemImage: "fuelpump.fill")
         }
     }
 }
